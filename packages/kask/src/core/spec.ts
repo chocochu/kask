@@ -67,6 +67,43 @@ export function detectNativeInvocationFeatures(frontmatter: Record<string, unkno
   return { hasNative: reasons.length > 0, reasons };
 }
 
+function recoverUnquotedColonScalars(rawFrontmatter: string) {
+  const repaired: string[] = [];
+  const fixedKeys: string[] = [];
+
+  for (const line of rawFrontmatter.split("\n")) {
+    const match = /^([a-zA-Z0-9_-]+):\s+(.+)$/.exec(line);
+
+    if (match) {
+      const [, key, rawValue] = match;
+
+      if (key && rawValue) {
+        const trimmed = rawValue.trim();
+
+        const isSimpleScalar =
+          !trimmed.startsWith('"') &&
+          !trimmed.startsWith("'") &&
+          !trimmed.startsWith("[") &&
+          !trimmed.startsWith("{") &&
+          !trimmed.startsWith("|") &&
+          !trimmed.startsWith(">");
+
+        if (isSimpleScalar && trimmed.includes(": ")) {
+          repaired.push(`${key}: ${JSON.stringify(trimmed)}`);
+
+          fixedKeys.push(key);
+
+          continue;
+        }
+      }
+    }
+
+    repaired.push(line);
+  }
+
+  return { text: repaired.join("\n"), fixedKeys };
+}
+
 export function parseSkillMarkdown(raw: string) {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -84,11 +121,29 @@ export function parseSkillMarkdown(raw: string) {
   try {
     data = YAML.parse(parts.rawFrontmatter);
   } catch (err) {
-    errors.push(
-      `SKILL.md YAML frontmatter failed to parse: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    const recovered = recoverUnquotedColonScalars(parts.rawFrontmatter);
 
-    return { errors, warnings };
+    if (recovered.fixedKeys.length > 0) {
+      try {
+        data = YAML.parse(recovered.text);
+
+        warnings.push(
+          `SKILL.md frontmatter field(s) (${recovered.fixedKeys.join(", ")}) contain unquoted ": "; quote the value for strict YAML compliance.`,
+        );
+      } catch {
+        errors.push(
+          `SKILL.md YAML frontmatter failed to parse: ${err instanceof Error ? err.message : String(err)}`,
+        );
+
+        return { errors, warnings };
+      }
+    } else {
+      errors.push(
+        `SKILL.md YAML frontmatter failed to parse: ${err instanceof Error ? err.message : String(err)}`,
+      );
+
+      return { errors, warnings };
+    }
   }
 
   if (!data || typeof data !== "object" || Array.isArray(data)) {

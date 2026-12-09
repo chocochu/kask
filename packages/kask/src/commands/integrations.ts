@@ -145,10 +145,44 @@ export const migrateCommand = defineCommand(
 
           stdout(bold(`Legacy/dangling agent symlinks (${report.legacyLinks.length}):`));
 
-          for (const link of report.legacyLinks) {
-            const tag = link.dangling ? yellow("dangling") : dim("global-link");
+          const byAgent = new Map<string, { dangling: number; live: number }>();
 
-            stdout(`  - [${link.agent}] ${link.linkPath} -> ${link.target} (${tag})`);
+          for (const link of report.legacyLinks) {
+            const counts = byAgent.get(link.agent) ?? { dangling: 0, live: 0 };
+
+            if (link.dangling) {
+              counts.dangling++;
+            } else {
+              counts.live++;
+            }
+
+            byAgent.set(link.agent, counts);
+          }
+
+          if (report.legacyLinks.length > 20) {
+            for (const [agent, counts] of [...byAgent.entries()].sort((a, b) =>
+              a[0].localeCompare(b[0]),
+            )) {
+              const parts: string[] = [];
+
+              if (counts.dangling > 0) parts.push(`${counts.dangling} dangling`);
+
+              if (counts.live > 0) parts.push(`${counts.live} global-link`);
+
+              stdout(`  - [${agent}] ${parts.join(", ")}`);
+            }
+
+            stdout(
+              dim(
+                "  Run `kask migrate --dry-run --json` for the full list, or `kask migrate --clean-links` to remove dangling links.",
+              ),
+            );
+          } else {
+            for (const link of report.legacyLinks) {
+              const tag = link.dangling ? yellow("dangling") : dim("global-link");
+
+              stdout(`  - [${link.agent}] ${link.linkPath} -> ${link.target} (${tag})`);
+            }
           }
         }
 

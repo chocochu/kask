@@ -20,6 +20,7 @@ Run from the repository root:
 - `bun run test` — Run `bun test packages/kask`.
 - `bun run build` — Build `packages/kask` via `crust build --no-typecheck`.
 - `bun run publint` — Build and validate `packages/kask/.crust/root` with `publint --strict`.
+- `bun run release` — Run [Tegami](https://tegami.fuma-nama.dev) (`tegami.config.mts`) for changelogs, versioning, and publishing (`version`, `publish`, `ci`, `npm pretrust`, `pr preview`).
 - `bun packages/kask/src/cli.ts <args>` — Run the CLI directly from source.
 
 ## Code & Lint Conventions
@@ -43,3 +44,11 @@ Preserve these contracts whenever changing `packages/kask`:
 4. **Zero phantom tool folders** — Universal agents read `.agents/skills/` directly. Only link non-universal adapter directories when detected on the machine or pinned in `config.json`.
 5. **MCP boundary & stdout hygiene** — `kask mcp` exposes the 7 direct tools (`vault_list`, `vault_search`, `vault_inspect`, `project_status`, `project_use`, `project_unuse`, `project_suggest`), enforces `realpath` ancestor checks against `--allow-root` / `KASK_MCP_ALLOWED_ROOTS`, and must never leak non-JSON-RPC output to `process.stdout`.
 6. **Agent Skills spec compliance** — All validated, generated, and projected skills must conform to the Agent Skills specification (`SKILL.md` YAML frontmatter, valid lowercase `[a-z0-9-]` `name` matching directory name).
+
+## Release & Changelog Workflow (Tegami)
+
+Versioning, changelogs, and npm/GitHub releases are managed with [Tegami](https://tegami.fuma-nama.dev) via `tegami.config.mts` (which builds and publishes `packages/kask/.crust/root` through `crust publish`).
+
+- Add pending release notes as `.tegami/YYYY-MM-DD-<slug>.md` with YAML frontmatter (`packages: { "kask": patch | minor | major }`) and at least one `#` / `##` / `###` heading with user-facing notes, or run `bun run release` interactively.
+- Never edit `.tegami/publish-lock.yaml` or `packages/kask/CHANGELOG.md` directly.
+- Never run raw `npm publish` inside `packages/kask/`; publish through `bun run release` / `.github/workflows/publish.yml`.

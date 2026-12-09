@@ -66,6 +66,17 @@ describe("Spec parser and validator", () => {
     );
 
     expect(badParse.errors.length).toBe(2);
+
+    const recoveredParse = parseSkillMarkdown(
+      "---\nname: supercomputer\ndescription: Speak as the supercomputer: brief, no narration.\n---\nbody",
+    );
+
+    expect(recoveredParse.errors).toEqual([]);
+    expect(recoveredParse.warnings.length).toBe(1);
+
+    expect(recoveredParse.parsed?.frontmatter.description).toBe(
+      "Speak as the supercomputer: brief, no narration.",
+    );
   });
 
   test("bundled kask-migrate-and-reroute skill conforms strictly to Agent Skills spec", async () => {

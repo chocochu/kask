@@ -1,56 +1,9 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parse as parseToml } from "smol-toml";
+import { addSignal, scanNpmProjectSignals, type DetectedSignal } from "./npm-signals";
 
-export interface DetectedSignal {
-  signal: string;
-  source: string;
-  weight: number;
-}
-
-const NPM_PACKAGE_SIGNAL_MAP: Record<string, string[]> = {
-  react: ["react", "frontend"],
-  "react-dom": ["react", "frontend"],
-  next: ["nextjs", "next", "react"],
-  vue: ["vue", "frontend"],
-  nuxt: ["nuxt", "vue"],
-  svelte: ["svelte", "frontend"],
-  "@sveltejs/kit": ["sveltekit", "svelte"],
-  astro: ["astro", "frontend"],
-  "solid-js": ["solid", "solidjs"],
-  tailwindcss: ["tailwind", "tailwindcss", "css"],
-  "framer-motion": ["motion", "animate", "animation", "framer-motion"],
-  motion: ["motion", "animate", "animation"],
-  gsap: ["gsap", "animate", "animation"],
-  typescript: ["typescript", "ts"],
-  vite: ["vite"],
-  vitest: ["vitest", "testing"],
-  jest: ["jest", "testing"],
-  playwright: ["playwright", "e2e", "testing"],
-  "@playwright/test": ["playwright", "e2e", "testing"],
-  cypress: ["cypress", "e2e", "testing"],
-  prisma: ["prisma", "database", "sql"],
-  "@prisma/client": ["prisma", "database"],
-  "drizzle-orm": ["drizzle", "database", "sql"],
-  hono: ["hono", "api"],
-  express: ["express", "node"],
-  fastify: ["fastify", "node"],
-  "@trpc/server": ["trpc", "typescript"],
-  graphql: ["graphql"],
-  stripe: ["stripe", "payments"],
-  "@supabase/supabase-js": ["supabase", "postgres"],
-  firebase: ["firebase"],
-  electron: ["electron", "desktop"],
-  expo: ["expo", "react-native", "mobile"],
-  "react-native": ["react-native", "mobile"],
-  remotion: ["remotion", "video"],
-  zod: ["zod", "validation"],
-  three: ["threejs", "three", "webgl", "3d"],
-  "@sentry/nextjs": ["sentry", "observability"],
-  "@sentry/node": ["sentry", "observability"],
-  "@sentry/react": ["sentry", "observability"],
-  "@crustjs/core": ["crust", "crustjs", "cli"],
-};
+export type { DetectedSignal };
 
 async function fileExists(p: string) {
   try {
@@ -69,23 +22,6 @@ async function dirExists(p: string) {
     return st.isDirectory();
   } catch {
     return false;
-  }
-}
-
-function addSignal(
-  map: Map<string, DetectedSignal>,
-  rawSignal: string,
-  source: string,
-  weight = 10,
-) {
-  const signal = rawSignal.trim().toLowerCase();
-
-  if (!signal || signal.length < 2) return;
-
-  const prev = map.get(signal);
-
-  if (!prev || weight > prev.weight) {
-    map.set(signal, { signal, source, weight });
   }
 }
 
@@ -223,70 +159,7 @@ export async function detectProjectSignals(projectDir: string) {
   const absDir = resolve(projectDir);
   const signals = new Map<string, DetectedSignal>();
 
-  const pkgPath = join(absDir, "package.json");
-
-  if (await fileExists(pkgPath)) {
-    addSignal(signals, "javascript", "package.json", 6);
-
-    addSignal(signals, "node", "package.json", 6);
-
-    try {
-      const pkg = JSON.parse(await readFile(pkgPath, "utf8")) as {
-        dependencies?: Record<string, string>;
-        devDependencies?: Record<string, string>;
-        peerDependencies?: Record<string, string>;
-        packageManager?: string;
-      };
-
-      const allDeps = [
-        ...Object.keys(pkg.dependencies ?? {}),
-        ...Object.keys(pkg.devDependencies ?? {}),
-        ...Object.keys(pkg.peerDependencies ?? {}),
-      ];
-
-      for (const dep of allDeps) {
-        const mapped = NPM_PACKAGE_SIGNAL_MAP[dep];
-
-        if (mapped) {
-          for (const sig of mapped) {
-            addSignal(signals, sig, `package.json:${dep}`, 18);
-          }
-        }
-
-        if (dep.startsWith("@radix-ui/")) {
-          addSignal(signals, "shadcn", `package.json:${dep}`, 14);
-
-          addSignal(signals, "radix", `package.json:${dep}`, 14);
-        }
-
-        if (dep.startsWith("@tanstack/")) {
-          addSignal(signals, "tanstack", `package.json:${dep}`, 16);
-        }
-
-        if (dep.startsWith("@vercel/") || dep === "vercel") {
-          addSignal(signals, "vercel", `package.json:${dep}`, 16);
-        }
-
-        if (dep.startsWith("@ai-sdk/") || dep === "ai") {
-          addSignal(signals, "ai-sdk", `package.json:${dep}`, 16);
-        }
-
-        const baseName = dep.startsWith("@") ? (dep.split("/")[1] ?? dep) : dep;
-
-        if (baseName.length >= 3 && !baseName.startsWith("types")) {
-          addSignal(signals, baseName, `package.json:${dep}`, 12);
-        }
-      }
-
-      if (typeof pkg.packageManager === "string") {
-        const pm = pkg.packageManager.split("@")[0];
-
-        if (pm) addSignal(signals, pm, "package.json:packageManager", 8);
-      }
-    } catch {
-      // WARNING: malformed package.json is ignored during heuristic stack scanning
-    }
-  }
+  await scanNpmProjectSignals(absDir, signals);
 
   const cargoPath = join(absDir, "Cargo.toml");
 

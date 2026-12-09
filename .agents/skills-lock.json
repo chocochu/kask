@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "projectionVersion": 1,
+  "entries": [
+    {
+      "id": "github.com/anthropics/skills#skill-creator",
+      "publicName": "skill-creator",
+      "kind": "skill",
+      "mode": "flat",
+      "delivery": "symlink",
+      "source": {
+        "type": "git",
+        "locator": "https://github.com/anthropics/skills.git",
+        "host": "github.com",
+        "owner": "anthropics",
+        "repo": "skills",
+        "ref": "main",
+        "commitSha": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+        "sourcePath": "skills/skill-creator"
+      },
+      "treeDigest": "sha256:7cce8927e96e52d3c063e577b35d6bc38478b5429ffa79d03dad507a00adfdb0"
+    }
+  ]
+}

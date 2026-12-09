@@ -1,5 +1,5 @@
-import { lstat, readdir, readlink } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { lstat, readdir, readlink, stat } from "node:fs/promises";
+import { join } from "node:path";
 import { needsAdapterLink } from "../agents/capabilities";
 import { buildAgentNotes, inspectAgents } from "../agents/detect";
 import { readConfig } from "../core/config";
@@ -153,9 +153,7 @@ export async function getProjectStatus(options?: {
     if (st.isSymbolicLink()) {
       const target = await readlink(absPath);
 
-      const resolvedTarget = resolve(dirname(absPath), target);
-
-      const exists = await lstat(resolvedTarget)
+      const exists = await stat(absPath)
         .then(() => true)
         .catch(() => false);
 
