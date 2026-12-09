@@ -168,7 +168,7 @@ export function BeforeAfterDiagram() {
         <div className="row-span-5 grid min-w-0 grid-rows-subgrid p-2 pt-4 @2xl/figure:ps-4 @2xl/figure:pt-2">
           <SideHeader label="With kask" title="Each project pins only what it uses" />
           <Node accent title={<Mono>~/.kask/</Mono>} meta="inactive until used">
-            <Detail>Immutable snapshots, searchable from the CLI or over MCP.</Detail>
+            <Detail>Saved once, searchable from the CLI or over MCP.</Detail>
           </Node>
           <Connector brand label="kask use" />
           <Node title="Web app">
@@ -220,7 +220,7 @@ export function ArchitectureDiagram() {
       <Node accent title="Vault" meta={<Mono>~/.kask/</Mono>}>
         <Entries
           items={[
-            { term: "store/trees/", detail: "Immutable, content-addressed skill snapshots" },
+            { term: "store/trees/", detail: "Read-only skill snapshots, pinned by hash" },
             { term: "store/projections/", detail: "Router packs and manual-only wrappers" },
             { term: "vault-lock.json", detail: "Catalog of fetched repositories and digests" },
             { term: "config.json", detail: "Presets, trust policy, and adapter pins" },
@@ -417,7 +417,7 @@ export function McpBoundaryDiagram() {
             },
             {
               term: "stdout",
-              detail: "JSON-RPC only. Banners, prompts, and git output never reach it.",
+              detail: "Clean JSON-RPC stream (logs and git output stay off stdout).",
             },
           ]}
         />

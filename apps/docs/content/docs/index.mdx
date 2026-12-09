@@ -4,7 +4,7 @@ description: A local library for Agent Skills—keep skills organized in one pla
 icon: book-open
 ---
 
-[Agent Skills](https://agentskills.io/specification) teach AI coding agents how to work with specific frameworks, workflows, and conventions. The catch is that once you install a few dozen skills globally, every project inherits all of them—crowding your agent's context, scattering tool-specific folders across repos, and making updates risky.
+[Agent Skills](https://agentskills.io/specification) teach AI coding agents how to work with specific frameworks, workflows, and conventions. Install a few dozen globally, though, and every project loads all of them—crowding agent context, scattering tool folders across repos, and making updates risky.
 
 `kask` fixes that by separating **downloading a skill** from **using it in a project**:
 
@@ -27,8 +27,8 @@ Next, run \`kask agents --json\`, \`kask migrate --dry-run --json\`, and \`kask 
 />
 
 <Callout type="info">
-  **Agent-readable docs**: Every page on this site is available as raw Markdown by appending `.md`
-  to the URL (or sending `Accept: text/markdown`). Full indexes live at `/llms.txt` and
+  **Docs for agents**: Every page on this site is available as raw Markdown by appending `.md` to
+  the URL (or sending `Accept: text/markdown`). Full indexes live at `/llms.txt` and
   `/llms-full.txt`.
 </Callout>
 
@@ -54,9 +54,9 @@ kask add ./local-skill --use                                # import a local fol
 Activate a single skill, bundle an entire repository behind one router skill, or make a skill manual-only:
 
 ```sh
-kask use vercel-labs/agent-skills#react-best-practices      # flat top-level skill
-kask use anthropics/skills --pack                           # multi-skill repo as a single router pack
-kask use anthropics/skills#pdf --manual                     # explicit / or $ invocation only
+kask use vercel-labs/agent-skills#react-best-practices         # flat top-level skill
+kask add anthropics/skills --use --pack                        # multi-skill repo as one router pack
+kask use anthropics/skills#pdf --manual                        # explicit / or $ invocation only
 kask use vercel-labs/agent-skills#react-best-practices --copy  # self-contained copy you can commit to git
 ```
 </Step>
@@ -81,7 +81,7 @@ Updating `~/.kask/` never silently changes an existing repo—each project stays
 ```sh
 kask outdated
 kask update --diff      # pull latest into ~/.kask/ (existing projects stay pinned)
-kask upgrade --diff     # advance this project to the latest snapshots in ~/.kask/
+kask upgrade --diff     # update this project's pins to the latest versions in ~/.kask/
 ```
 </Step>
 

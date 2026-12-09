@@ -4,7 +4,7 @@ description: Flat activation, generated and upstream router packs, manual-invoca
 icon: layers
 ---
 
-When you activate skills with `kask use`, `kask` either links directly to `~/.kask/store/trees/sha256-<digest>` or builds an immutable wrapper in `~/.kask/store/projections/sha256-<digest>` without ever mutating the underlying vault tree.
+When you activate skills with `kask use`, `kask` either links directly to `~/.kask/store/trees/sha256-<digest>` or builds a read-only wrapper in `~/.kask/store/projections/sha256-<digest>` so the original downloaded files stay untouched.
 
 <ProjectionModesDiagram />
 
@@ -54,7 +54,7 @@ kask unuse anthropics/skills#frontend-design --from-pack  # remove member from r
 
 ### Manual invocation wrapper (`--manual`)
 
-`--manual` builds an immutable projection that links untouched sibling directories (`references/`, `scripts/`, `assets/`) individually to the tree while privately materializing:
+`--manual` builds a wrapper that links untouched sibling directories (`references/`, `scripts/`, `assets/`) straight to the original tree while writing its own copies of:
 
 - `SKILL.md` with `disable-model-invocation: true` merged into frontmatter
 - `agents/openai.yaml` with `policy.allow_implicit_invocation: false` merged while preserving unrelated keys
@@ -68,4 +68,4 @@ kask use anthropics/skills#pdf --manual
 ## Delivery: Symlink vs Copy
 
 - **Symlink (default)**: `.agents/skills/<name>` points to `~/.kask/store/...`, and the exact path is excluded via `.git/info/exclude`.
-- **Copy (`--copy`)**: Materializes a complete, self-contained, git-trackable skill directory in `.agents/skills/<name>` that works even when `~/.kask/` is absent.
+- **Copy (`--copy`)**: Copies the full skill directory into `.agents/skills/<name>` so you can commit it to git and use it without `~/.kask/`.

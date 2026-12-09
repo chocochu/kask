@@ -219,6 +219,16 @@ bun run publint   # Verify built package layout
 bun run check     # Run format check, lint, tests, and publint
 ```
 
+## Credits
+
+`kask` stands on the shoulders of the projects and open specs that shaped the Agent Skills ecosystem:
+
+- [Agent Skills](https://agentskills.io) — the open `SKILL.md` format that `kask` validates and manages.
+- [Vercel `skills`](https://github.com/vercel-labs/skills) — pioneered the `npx skills` CLI and `.agents/skills/` convention that inspired `kask` and its migration path.
+- [Sentry `dotagents`](https://github.com/getsentry/dotagents) — early inspiration for project-scoped agent configuration and lockfile workflows.
+- [CrustJS](https://crustjs.com), [Fumadocs](https://fumadocs.dev) / [Fumapress](https://press.fumadocs.dev), [Tegami](https://tegami.fuma-nama.dev), [Bun](https://bun.sh), and the [Model Context Protocol](https://modelcontextprotocol.io) — the CLI, documentation, release, runtime, and MCP foundations powering `kask`.
+- [@lobehub/icons](https://github.com/lobehub/lobe-icons) and [Simple Icons](https://simpleicons.org) — coding-agent icons on the documentation site.
+
 ## License
 
 [MIT](LICENSE)

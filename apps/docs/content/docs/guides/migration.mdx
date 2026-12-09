@@ -4,7 +4,7 @@ description: Inventory-first migration from Vercel skills, Sentry dotagents, and
 icon: arrow-right-left
 ---
 
-`kask migrate` safely imports existing skill installations into `~/.kask/` without guessing provenance or deleting originals behind your back.
+`kask migrate` imports existing skill installations into `~/.kask/` without guessing where folders came from or deleting your originals.
 
 ## Let Your Agent Migrate for You
 
@@ -48,9 +48,9 @@ kask migrate --dry-run --project ~/workspace/my-app
 </Step>
 
 <Step>
-### Import observed bytes into the vault
+### Snapshot existing skills into `~/.kask/`
 
-Apply the migration to snapshot discovered skills into `~/.kask/store/trees/` while preserving the original directories:
+Copy discovered skills into `~/.kask/store/trees/` while leaving your original directories in place:
 
 ```sh
 kask migrate --apply

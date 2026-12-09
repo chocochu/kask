@@ -12,7 +12,7 @@ import {
   type ResultField,
   type ToolCall,
 } from "./discovery-data";
-import { InlineCode } from "./inline-code";
+import { InlineCode } from "../inline-code";
 import { TreePane } from "./vault-showcase";
 
 const expand = {

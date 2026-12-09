@@ -35,7 +35,7 @@ Wait for my confirmation before running \`kask setup --all --allow-root <my-work
 
 In packaged npm builds, `kask setup --skills` installs **two** bundled skills: `kask` (CLI reference) and `kask-migrate-and-reroute` (including `references/command-mapping.md`). Running from source installs `kask-migrate-and-reroute`.
 
-Each skill is materialized as an immutable snapshot under `~/.kask/bundled/<name>/sha256-<digest>/` (pruning older digests automatically on upgrade) and symlinked into `~/.agents/skills/` plus detected or pinned global adapter directories:
+Each skill is stored under `~/.kask/bundled/<name>/sha256-<digest>/` (old versions are pruned on upgrade) and symlinked into `~/.agents/skills/` plus detected or pinned global adapter directories:
 
 ```sh
 kask setup --skills
@@ -44,7 +44,7 @@ kask setup --skills --force   # replace conflicting symlinks
 
 ### MCP Registration (`--mcp`)
 
-Writes the `kask mcp` server configuration into detected supported agents. When `kask` is on `PATH` and matches the running binary, `kask` emits a portable `{ command: "kask", args: ["mcp", ...] }` launch entry so future upgrades keep working cleanly:
+Writes the `kask mcp` server configuration into detected supported agents. When `kask` is on `PATH` and matches the running binary, `kask` writes `{ command: "kask", args: ["mcp", ...] }` so future upgrades keep working without re-running setup:
 
 - <AgentLabel id="claude-code" />: `$CLAUDE_CONFIG_DIR/.claude.json` (defaults to `~/.claude.json`)
 - <AgentLabel id="codex" />: `$CODEX_HOME/config.toml` (defaults to `~/.codex/config.toml`, inside a fenced `# >>> kask mcp` block)

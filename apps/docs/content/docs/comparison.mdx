@@ -11,9 +11,9 @@ icon: scale
 | Feature | `kask` | `npx skills` |
 | --- | :---: | :---: |
 | Standard Agent Skills (`SKILL.md`) repos | <Yes /> | <Yes /> |
-| Passive local library (`~/.kask/`) without polluting `~/.agents/skills/` | <Yes /> | <No /> |
+| Local library (`~/.kask/`) that leaves `~/.agents/skills/` untouched | <Yes /> | <No /> |
 | Only links adapter folders for tools installed on your machine | <Yes /> | <No /> |
-| Immutable per-project version pins (`store/trees/sha256-...`) | <Yes /> | <No /> |
+| Per-project version pins (updates don't affect other repos) | <Yes /> | <No /> |
 | Self-sufficient project lockfile (`install --frozen` from empty vault) | <Yes /> | <Partial label=".skill-lock.json" /> |
 | Multi-skill router packs (`--pack` / `--pack=upstream`) | <Yes /> | <No /> |
 | Manual-only invocation wrapper (`--manual`) | <Yes /> | <No /> |
@@ -22,25 +22,25 @@ icon: scale
 | Non-interactive by default with `--json` on every command | <Yes /> | <Partial label="Flags vary" /> |
 | Built-in MCP server (search, inspect, suggest, same-turn activation) | <Yes /> | <No /> |
 | Stack-aware skill suggestions (`kask suggest`) | <Yes /> | <No /> |
-| Reroute hooks & shell shim for existing `npx skills` workflows | <Yes /> | <No /> |
+| Reroute hooks and shell shim for `npx skills` workflows | <Yes /> | <No /> |
 
 ## Where You Feel the Difference
 
-### Quiet global scope, clean agent context
+### Clean global scope
 
-With `npx skills`, adding skills globally drops them straight into `~/.agents/skills/` and links them across selected tool folders, so every repo sees every skill. With `kask`, `kask add` only saves snapshots into `~/.kask/`; nothing enters a project or global `~/.agents/skills/` until you run `kask use` (or pass `-g`).
+With `npx skills`, global installs go straight into `~/.agents/skills/` and link across selected tool folders, so every repo loads every skill. With `kask`, `kask add` only saves skills into `~/.kask/`; nothing enters a project or `~/.agents/skills/` until you run `kask use` (or pass `-g`).
 
-### Updates that never break other repos
+### Updates that don't affect other repos
 
-Because `kask` keeps every fetched snapshot immutable under `~/.kask/store/trees/sha256-<digest>/`, running `kask update` refreshes your local library without changing any active project. Each project stays on its pinned revision until you explicitly run `kask upgrade`.
+Because `kask` keeps each downloaded revision in its own read-only folder (`~/.kask/store/trees/sha256-<digest>/`), `kask update` refreshes `~/.kask/` without changing any active project. Each repo stays on its pinned version until you run `kask upgrade`.
 
-### Compact router packs for large skill repos
+### Compact router packs for multi-skill repos
 
-When a repository ships 10 or 20 skills, exposing all of them top-level crowds `/` and `$` pickers and burns context on every turn. `kask use <owner>/<repo>` defaults to a single `--pack` router skill that links member skills inside `kask-skills/`, while still letting you promote individual skills top-level when you want them.
+When a repository ships 10 or 20 skills, exposing all of them top-level crowds `/` and `$` pickers and adds context on every turn. `kask use <owner>/<repo>` defaults to a single `--pack` router skill that links member skills inside `kask-skills/`, while letting you promote individual skills top-level when you want them.
 
 ### On-demand discovery over MCP
 
-Instead of pre-loading skills you might need once a month, `kask mcp` gives coding agents direct read-only search over `~/.kask/` (`vault_list`, `vault_search`, `vault_inspect`) and root-checked project activation (`project_status`, `project_suggest`, `project_use`, `project_unuse`), including `includeContent: true` so the agent can use a newly activated skill in the same turn.
+Instead of pre-loading skills you rarely need, `kask mcp` lets coding agents search `~/.kask/` (`vault_list`, `vault_search`, `vault_inspect`), get stack-based suggestions (`project_suggest`), and activate skills inside allowed roots (`project_use` with `includeContent: true`) so the agent can use a newly linked skill in the same reply.
 
 ## Ready to Switch?
 

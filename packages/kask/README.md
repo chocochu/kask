@@ -97,6 +97,10 @@ Prefix any command with `KASK_BYPASS=1` to bypass hooks or shell shims intention
 
 Full guides, command reference, and architecture docs live at [kask.chocology.dev](https://kask.chocology.dev) and in the [chocochu/kask](https://github.com/chocochu/kask) repository.
 
+## Credits
+
+Built on the open [Agent Skills](https://agentskills.io) specification and inspired by [Vercel `skills`](https://github.com/vercel-labs/skills) and [Sentry `dotagents`](https://github.com/getsentry/dotagents). Powered by [CrustJS](https://crustjs.com), [Fumapress](https://press.fumadocs.dev), [Tegami](https://tegami.fuma-nama.dev), [Bun](https://bun.sh), and the [Model Context Protocol](https://modelcontextprotocol.io).
+
 ## License
 
 [MIT](https://github.com/chocochu/kask/blob/main/LICENSE)

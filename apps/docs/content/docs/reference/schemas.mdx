@@ -4,7 +4,7 @@ description: JSON schemas for config.json, vault-lock.json, projects.json, skill
 icon: file-json
 ---
 
-All `kask` state and lock files are versioned plain JSON (`"version": 1`) and validated with strict Zod schemas on load. Malformed or unrecognized files fail fast with `INVALID_SCHEMA` rather than silently corrupting state.
+All `kask` state and lock files are versioned plain JSON (`"version": 1`) and validated strictly on load. Malformed or unrecognized files fail fast with `INVALID_SCHEMA` rather than silently corrupting state.
 
 ## `~/.kask/config.json`
 

@@ -1,10 +1,10 @@
 ---
 title: MCP Server
-description: Expose kask's 7 direct tools over stdio MCP with strict --allow-root boundaries.
+description: Let coding agents search ~/.kask/, inspect skills, and activate them inside allowed project roots over stdio MCP.
 icon: plug
 ---
 
-`kask mcp` runs a stdio [Model Context Protocol](https://modelcontextprotocol.io) server exposing **7 direct tools** so coding agents can search your local vault, inspect skill files, suggest skills for the current project stack, and activate them on demand.
+`kask mcp` runs a stdio [Model Context Protocol](https://modelcontextprotocol.io) server with **7 tools** so coding agents can search `~/.kask/`, inspect skill files, get suggestions for the current project, and activate skills on demand.
 
 <McpBoundaryDiagram />
 
@@ -23,8 +23,8 @@ kask mcp --allow-root ~/workspace --allow-root ~/oss
 ```
 
 <Callout type="info">
-  During MCP mode, all banners, spinners, prompts, and child `git`/`gh` stdout are captured or
-  suppressed so `process.stdout` remains clean JSON-RPC.
+  In MCP mode, banners, spinners, prompts, and `git`/`gh` output are suppressed or kept off
+  `process.stdout` so the JSON-RPC stream stays clean.
 </Callout>
 
 ## Registering with Coding Agents
@@ -35,7 +35,7 @@ Register automatically for detected supported agents (<AgentLabel id="claude-cod
 kask setup --mcp --allow-root ~/workspace
 ```
 
-When `kask` is installed on `PATH` and resolves to the running binary, `kask setup --mcp` and `kask mcp config` emit a portable `{ command: "kask", args: ["mcp", ...] }` config so upgrades don't break registered paths (falling back to the current runtime binary + script path otherwise).
+When `kask` is on `PATH` and resolves to the running binary, `kask setup --mcp` and `kask mcp config` write `{ command: "kask", args: ["mcp", ...] }` so future upgrades don't break registered paths (otherwise they fall back to the current runtime and script path).
 
 Or print ready-to-paste JSON for a specific client (`--agent` defaults to `claude`):
 

@@ -4,7 +4,7 @@ description: Self-sufficient project lockfiles, local ownership state, git exclu
 icon: lock
 ---
 
-`kask` separates **committed project intent** from **machine-local filesystem state** so teams share reproducible skill sets without polluting git diffs or overwriting handwritten skills.
+`kask` splits what you commit (`.agents/skills-lock.json`) from machine-local links (`.agents/.kask-state.json`), so teammates get the same skills without noisy git diffs or overwritten local files.
 
 ## Project Filesystem Layout
 
@@ -43,11 +43,11 @@ Every symlink, projection, copied directory, and adapter directory `kask` create
 
 Before writing or removing any path, `kask`:
 
-1. Acquires an advisory concurrency lock (`.agents/.kask.lock` for projects, `~/.kask/vault.lock` for vault mutations).
-2. Preflights every target path with `lstat`.
-3. Refuses to overwrite unowned files or locally modified `--copy` directories unless `--force` is explicitly passed.
-4. Stages copied or generated directories before swapping them atomically.
-5. Cleans up empty kask-created adapter directories (such as `.claude/skills/`) when the last skill is deactivated.
+1. Takes an advisory lock (`.agents/.kask.lock` for projects, `~/.kask/vault.lock` for vault writes) so parallel commands don't race.
+2. Checks every destination path with `lstat`.
+3. Refuses to overwrite unowned files or locally edited `--copy` directories unless you pass `--force`.
+4. Builds copied or generated directories in a staging folder first, then swaps them into place.
+5. Removes empty adapter folders it created (such as `.claude/skills/`) when the last skill is deactivated.
 
 ## `.git/info/exclude` Without Touching `.gitignore`
 
