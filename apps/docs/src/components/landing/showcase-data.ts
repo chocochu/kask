@@ -101,7 +101,7 @@ function rows<K extends string>(entries: Record<K, TreeEntry>, list: Row<K>[]): 
 }
 
 const vault = (list: Row<keyof typeof vaultEntries>[]) => rows(vaultEntries, list);
-const project = (list: Row<keyof typeof projectEntries>[]) => rows(projectEntries, list);
+export const projectRows = (list: Row<keyof typeof projectEntries>[]) => rows(projectEntries, list);
 
 export const showcaseSteps: ShowcaseStep[] = [
   {
@@ -128,7 +128,7 @@ export const showcaseSteps: ShowcaseStep[] = [
       ["vercelReact", "added"],
       ["vercelWeb", "added"],
     ]),
-    project: project(["src", "manifest"]),
+    project: projectRows(["src", "manifest"]),
     projectNote: "Untouched. No .agents/ folder, no tool folders, nothing in ~/.agents/skills/.",
   },
   {
@@ -155,7 +155,7 @@ export const showcaseSteps: ShowcaseStep[] = [
       "vercelReact",
       "vercelWeb",
     ]),
-    project: project([
+    project: projectRows([
       ["agents", "added"],
       ["skills", "added"],
       ["skillReact", "added"],
@@ -193,7 +193,7 @@ export const showcaseSteps: ShowcaseStep[] = [
       "vercelReact",
       "vercelWeb",
     ]),
-    project: project([
+    project: projectRows([
       "agents",
       "skills",
       ["skillPack", "added"],
@@ -223,7 +223,7 @@ export const showcaseSteps: ShowcaseStep[] = [
       ["pack", "added"],
     ]),
     vaultNote: "Starts empty. Only the snapshots the lockfile pins are fetched.",
-    project: project([
+    project: projectRows([
       ["agents", "added"],
       ["skills", "added"],
       ["skillPack", "added"],

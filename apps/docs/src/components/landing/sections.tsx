@@ -4,6 +4,7 @@ import { KaskMark } from "../brand";
 import { invariants } from "./content";
 import { InlineCode } from "../inline-code";
 import { Reveal, RevealList, RevealListItem, Sequence, SequenceItem, SequenceLine } from "./motion";
+import { SkillDiscovery } from "./skill-discovery";
 import { StartPanel } from "./start-panel";
 import { VaultShowcase } from "./vault-showcase";
 
@@ -118,6 +119,36 @@ export function Hero() {
           </SequenceItem>
         </div>
       </Sequence>
+    </section>
+  );
+}
+
+export function Discovery() {
+  return (
+    <section aria-labelledby="discovery-heading" className={container}>
+      <div className="border-t border-fd-border py-20 sm:py-28">
+        <Reveal className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between md:gap-12">
+          <div className="max-w-2xl">
+            <h2 id="discovery-heading" className={headline}>
+              Agents find the skills each repo needs.
+            </h2>
+            <p className={lede}>
+              With the kask MCP server registered, your coding agent checks a project&apos;s
+              dependencies against the skills in{" "}
+              <code className="font-mono text-[0.9em]">~/.kask/</code>, links the ones that fit, and
+              starts using them in the same reply. You don&apos;t browse folders or load every skill
+              into every project.
+            </p>
+          </div>
+          <Link href="/docs/guides/mcp-server" className={`${accentLink} shrink-0`}>
+            MCP server guide
+            <Arrow />
+          </Link>
+        </Reveal>
+        <Reveal className="mt-10 sm:mt-14">
+          <SkillDiscovery />
+        </Reveal>
+      </div>
     </section>
   );
 }

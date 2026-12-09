@@ -12,6 +12,7 @@ import { LandingMotion } from "../components/landing/motion";
 import {
   Agents,
   Closing,
+  Discovery,
   Footer,
   Hero,
   Invariants,
@@ -78,6 +79,16 @@ ${agentSetupPrompt}
 
 Agent-readable docs live at [\`/llms.txt\`](https://kask.chocology.dev/llms.txt) and [\`/llms-full.txt\`](https://kask.chocology.dev/llms-full.txt). Append \`.md\` to any docs URL for clean Markdown (or send \`Accept: text/markdown\`).
 
+## How agents find and activate skills
+
+With the kask MCP server registered (\`kask setup --mcp --allow-root ~/code\`), a coding agent can wire skills into a project without you naming them:
+
+1. \`project_suggest\` reads the project's manifests (\`package.json\`, \`Cargo.toml\`, \`pyproject.toml\`, \`go.mod\`) and ranks matching skills saved in \`~/.kask/\`. When no dependency matches the task, \`vault_search\` finds skills by keyword.
+2. \`vault_inspect\` returns a skill's description, file list, and whether it ships scripts, before anything is linked.
+3. \`project_use\` with \`includeContent: true\` links the skill into \`.agents/skills/\`, records it in \`.agents/skills-lock.json\`, links adapter folders for agents that are installed or pinned, such as \`.claude/skills/\`, and returns \`SKILL.md\` so the agent applies it in the same turn.
+
+Project tools only work inside directories passed to \`--allow-root\`. See [MCP Server](/docs/guides/mcp-server).
+
 ## How kask keeps repos clean
 
 ${invariantList}
@@ -111,6 +122,7 @@ See [Supported Agents](/docs/guides/supported-agents) for the full capability ma
     <LandingMotion>
       <div className="flex flex-1 flex-col">
         <Hero />
+        <Discovery />
         <Workflow />
         <Invariants />
         <Agents />

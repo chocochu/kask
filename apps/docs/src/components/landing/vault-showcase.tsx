@@ -143,7 +143,7 @@ function StepSummary({ step }: { step: ShowcaseStep }) {
   );
 }
 
-function TreePane({
+export function TreePane({
   path,
   caption,
   rows,
