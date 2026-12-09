@@ -52,7 +52,6 @@
     "@crustjs/core": "^0.7.0",
     "@crustjs/extensions": "^0.7.0",
     "@crustjs/mcp": "^0.3.0",
-    "@crustjs/progress": "^0.3.0",
     "@crustjs/prompts": "^0.4.0",
     "@crustjs/skills": "^0.7.0",
     "@crustjs/store": "^0.6.0",

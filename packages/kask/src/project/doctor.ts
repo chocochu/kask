@@ -13,14 +13,14 @@ import {
 } from "./io";
 import type { RuntimeEnv } from "../types";
 
-export interface DoctorIssue {
+interface DoctorIssue {
   severity: "error" | "warning";
   category: "spec" | "dangling-link" | "ownership" | "store" | "drift";
   path?: string;
   message: string;
 }
 
-export interface DoctorReport {
+interface DoctorReport {
   ok: boolean;
   scopeRoot: string;
   issues: DoctorIssue[];

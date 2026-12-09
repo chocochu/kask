@@ -26,7 +26,7 @@ async function linkTreeEntry(srcAbs: string, relTarget: string, destAbs: string)
   await symlink(relTarget, destAbs);
 }
 
-export interface RouterProjectionResult {
+interface RouterProjectionResult {
   digest: string;
   dir: string;
   existed: boolean;
@@ -40,7 +40,7 @@ function escapeSingleLineYaml(value: string) {
   return JSON.stringify(singleLine);
 }
 
-export function updateSkillFrontmatter(rawSkillMd: string, updates: Record<string, unknown>) {
+function updateSkillFrontmatter(rawSkillMd: string, updates: Record<string, unknown>) {
   const hasBom = rawSkillMd.startsWith("\uFEFF");
   const normalized = hasBom ? rawSkillMd.slice(1) : rawSkillMd;
   const parts = extractFrontmatterParts(normalized);
@@ -79,7 +79,7 @@ export function updateSkillFrontmatter(rawSkillMd: string, updates: Record<strin
   return `${hasBom ? "\uFEFF" : ""}---\n${nextFm}\n---\n${parts.body}`;
 }
 
-export function mergeOpenAiYamlDisableImplicit(existingYaml?: string) {
+function mergeOpenAiYamlDisableImplicit(existingYaml?: string) {
   if (!existingYaml || existingYaml.trim() === "") {
     return "policy:\n  allow_implicit_invocation: false\n";
   }
@@ -134,7 +134,7 @@ async function readMemberSummary(member: RouterMemberInput, env: RuntimeEnv) {
   };
 }
 
-export async function buildGeneratedRouterProjection(options: {
+async function buildGeneratedRouterProjection(options: {
   publicName: string;
   repoLabel: string;
   members: ReadonlyArray<RouterMemberInput>;
@@ -229,7 +229,7 @@ export async function buildGeneratedRouterProjection(options: {
   } satisfies RouterProjectionResult;
 }
 
-export async function buildUpstreamRouterProjection(options: {
+async function buildUpstreamRouterProjection(options: {
   publicName: string;
   repoLabel: string;
   upstreamRouterMember: RouterMemberInput;

@@ -11,17 +11,19 @@
     "format": "bun fmt",
     "lint": "bunx oxlint --type-aware --deny-warnings",
     "typecheck": "bunx tsrs --noEmit -p packages/kask/tsconfig.src.json",
+    "knip": "bunx knip --no-progress --treat-config-hints-as-errors",
     "test": "bun test packages/kask",
     "build": "bun run --cwd packages/kask build",
     "publint": "bun run build && bunx publint packages/kask/.crust/root --strict",
     "release": "./tegami.config.mts",
     "tegami": "./tegami.config.mts",
-    "check": "bun fmt --check && bun run lint && bun run typecheck && bun run test && bun run publint"
+    "check": "bun fmt --check && bun run lint && bun run typecheck && bun run knip && bun run test && bun run publint"
   },
   "devDependencies": {
     "@interfere/landmines": "^0.4.0",
     "@types/bun": "^1.4.5",
     "@types/node": "^24",
+    "knip": "^6.55.0",
     "oxlint": "^1.97.0",
     "publint": "^0.3.25",
     "tegami": "^1.5.0",

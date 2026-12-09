@@ -1,0 +1,19 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {},
+    "packages/kask": {
+      "project": ["src/**/*.ts!", "!src/**/*.test.ts", "test/**/*.ts"]
+    },
+    "apps/docs": {
+      "entry": [
+        "press.config.tsx!",
+        "src/components/mdx.tsx!",
+        "src/pages/**/*.{ts,tsx}!",
+        "src/app.css!",
+        "content/**/*.mdx!"
+      ],
+      "project": ["src/**/*.{ts,tsx,css}!", "content/**/*.mdx!"]
+    }
+  }
+}

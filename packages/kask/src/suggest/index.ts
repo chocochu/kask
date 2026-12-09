@@ -5,7 +5,7 @@ import { flattenVaultSkills } from "../vault/query";
 import { detectProjectSignals, type DetectedSignal } from "./signals";
 import type { RuntimeEnv } from "../types";
 
-export interface SuggestedSkill {
+interface SuggestedSkill {
   id: string;
   repoKey: string;
   name: string;
@@ -15,7 +15,7 @@ export interface SuggestedSkill {
   alreadyActive: boolean;
 }
 
-export interface SuggestReport {
+interface SuggestReport {
   projectDir: string;
   signals: DetectedSignal[];
   suggestions: SuggestedSkill[];

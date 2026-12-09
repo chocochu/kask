@@ -23,7 +23,7 @@ import {
 } from "./scan";
 import type { RuntimeEnv, VaultRepoRecord, VaultSkillRecord } from "../types";
 
-export interface MigrateItemPlan {
+interface MigrateItemPlan {
   name: string;
   observedPath: string;
   scope: "global" | "project";

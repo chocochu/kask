@@ -1,6 +1,6 @@
 import type { SVGProps } from "react";
 
-export const brand = {
+const brand = {
   copper: "#C2571A",
   ink: "#14120F",
   paper: "#ECE7E1",
@@ -9,7 +9,7 @@ export const brand = {
   accent: "#F0904F",
 } as const;
 
-export const markPath =
+const markPath =
   "M9.5 2H11.5V30H9.5Q2 16 9.5 2ZM13.5 2H21.49L13.5 14.18ZM13.5 30H21.49L13.5 17.82ZM14.7 16L23.11 3.18Q29.39 16 23.11 28.82Z";
 
 export function KaskMark(props: SVGProps<SVGSVGElement>) {

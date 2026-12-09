@@ -86,7 +86,7 @@ function splitRefSuffix(base: string) {
   return { target, ref };
 }
 
-export function isLocalPathSpec(base: string) {
+function isLocalPathSpec(base: string) {
   return (
     base.startsWith("./") ||
     base.startsWith("../") ||
@@ -309,7 +309,7 @@ export function parseAddress(rawInput: string, options?: { cwd?: string; env?: R
   throw new KaskError("INVALID_REF", `Could not parse reference "${raw}".`);
 }
 
-export interface ResolvedVaultTarget {
+interface ResolvedVaultTarget {
   kind: "skill" | "repo";
   repoKey: string;
   skillName?: string;

@@ -45,7 +45,7 @@ interface DesiredDestination {
   expectedDigest?: string;
 }
 
-export interface ReconcileResult {
+interface ReconcileResult {
   lock: ProjectLock;
   state: ProjectState;
   adapters: string[];

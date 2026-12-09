@@ -14,7 +14,7 @@ import {
 import { KnownProjectsRegistrySchema, VaultLockSchema, parsePersistedJson } from "../schemas";
 import type { KnownProjectsRegistry, RuntimeEnv, VaultLock, VaultRepoRecord } from "../types";
 
-export function emptyVaultLock() {
+function emptyVaultLock() {
   const lock: VaultLock = { version: 1, repos: {} };
 
   return lock;
@@ -48,7 +48,7 @@ export async function writeVaultLock(vault: VaultLock, env: RuntimeEnv = process
   await rebuildVaultCatalog(vault, env);
 }
 
-export function getVaultCatalogLinkPath(
+function getVaultCatalogLinkPath(
   repoKey: string,
   repoRec: VaultRepoRecord,
   skillName: string,
@@ -257,8 +257,4 @@ export async function registerKnownProjectUnlocked(
   };
 
   await writeJsonAtomic(getProjectsRegistryPath(env), next);
-}
-
-export async function registerKnownProject(projectDir: string, env: RuntimeEnv = process.env) {
-  return withVaultLock(() => registerKnownProjectUnlocked(projectDir, env), env);
 }

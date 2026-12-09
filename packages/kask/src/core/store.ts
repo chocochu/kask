@@ -92,7 +92,7 @@ async function safeRemoveDir(dir: string) {
   await rm(dir, { recursive: true, force: true });
 }
 
-export async function ensureStoreDirs(env: RuntimeEnv = process.env) {
+async function ensureStoreDirs(env: RuntimeEnv = process.env) {
   await mkdir(getStoreTreesDir(env), { recursive: true });
 
   await mkdir(getStoreProjectionsDir(env), { recursive: true });
@@ -184,7 +184,7 @@ export async function putTree(
   }
 }
 
-export async function verifyProjection(digest: string, env: RuntimeEnv = process.env) {
+async function verifyProjection(digest: string, env: RuntimeEnv = process.env) {
   const dir = getProjectionDir(digest, env);
 
   if (!(await pathExists(dir))) {
@@ -277,10 +277,6 @@ export async function putProjection(
 
 export async function hasTree(digest: string, env: RuntimeEnv = process.env) {
   return pathExists(getTreeDir(digest, env));
-}
-
-export async function hasProjection(digest: string, env: RuntimeEnv = process.env) {
-  return pathExists(getProjectionDir(digest, env));
 }
 
 export async function verifyTree(digest: string, env: RuntimeEnv = process.env) {

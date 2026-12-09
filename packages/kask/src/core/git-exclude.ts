@@ -9,7 +9,7 @@ import { toPosixPath } from "./paths";
 const MARKER_START = "# >>> kask managed";
 const MARKER_END = "# <<< kask managed";
 
-export async function resolveGitDir(projectDir: string) {
+async function resolveGitDir(projectDir: string) {
   const dotGit = join(projectDir, ".git");
 
   try {

@@ -3,7 +3,7 @@ import { KaskConfigSchema, PartialKaskConfigSchema, validateWithSchema } from ".
 import { getConfigPath, getKaskHome } from "./paths";
 import type { KaskConfig, RuntimeEnv } from "../types";
 
-export function defaultConfig(env: RuntimeEnv = process.env) {
+function defaultConfig(env: RuntimeEnv = process.env) {
   const config: KaskConfig = {
     version: 1,
     vaultDir: env.KASK_HOME ? getKaskHome(env) : "~/.kask",
@@ -85,28 +85,6 @@ export async function readConfig(env: RuntimeEnv = process.env) {
   const raw = await store.read();
 
   return mergeConfigWithDefaults(raw, env);
-}
-
-export async function writeConfig(config: KaskConfig, env: RuntimeEnv = process.env) {
-  const normalized = validateWithSchema(
-    KaskConfigSchema,
-    config,
-    "config.json",
-    getConfigPath(env),
-  );
-
-  const store = getConfigStore(env);
-
-  await store.write({
-    version: normalized.version,
-    vaultDir: normalized.vaultDir,
-    agents: normalized.agents,
-    trust: normalized.trust,
-    presets: normalized.presets,
-    defaults: normalized.defaults,
-  });
-
-  return normalized;
 }
 
 export async function updateConfig(

@@ -8,7 +8,7 @@ import { readVaultLock } from "../vault/catalog";
 import { makeStateKey, readProjectLock, readProjectState } from "./io";
 import type { DeliveryMode, RuntimeEnv } from "../types";
 
-export interface ExternalSkillEntry {
+interface ExternalSkillEntry {
   name: string;
   path: string;
   kind: "symlink" | "directory";
@@ -16,7 +16,7 @@ export interface ExternalSkillEntry {
   dangling?: boolean;
 }
 
-export interface ProjectStatusEntry {
+interface ProjectStatusEntry {
   id: string;
   publicName: string;
   kind: "skill" | "pack";

@@ -1,28 +1,26 @@
 import { z } from "zod";
 import { KaskError } from "./core/errors";
 
-export const AgentModeSchema = z.enum(["auto", "pinned"]);
+const AgentModeSchema = z.enum(["auto", "pinned"]);
 
-export const TrustModeSchema = z.enum(["open", "warn", "strict"]);
+const TrustModeSchema = z.enum(["open", "warn", "strict"]);
 
-export const WholeRepoModeSchema = z.enum(["router", "flat"]);
+const WholeRepoModeSchema = z.enum(["router", "flat"]);
 
-export const RouterStrategySchema = z.enum(["generate", "upstream"]);
+const RouterStrategySchema = z.enum(["generate", "upstream"]);
 
-export const ActivationModeSchema = z.enum(["flat", "manual", "router"]);
-
-export const DeliveryModeSchema = z.enum(["symlink", "copy"]);
+const DeliveryModeSchema = z.enum(["symlink", "copy"]);
 
 const SPEC_SKILL_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SHA256_DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
 
-export const SpecSkillNameSchema = z
+const SpecSkillNameSchema = z
   .string()
   .min(1)
   .max(64)
   .regex(SPEC_SKILL_NAME_RE, "must be a valid Agent Skills name (lowercase [a-z0-9-])");
 
-export const Sha256DigestSchema = z
+const Sha256DigestSchema = z
   .string()
   .regex(SHA256_DIGEST_RE, "must be a canonical sha256:<64-hex> digest");
 
@@ -111,7 +109,7 @@ export const PartialKaskConfigSchema = z.object({
   defaults: KaskDefaultsConfigSchema.partial().optional(),
 });
 
-export const VaultSkillRecordSchema = z.object({
+const VaultSkillRecordSchema = z.object({
   name: SpecSkillNameSchema,
   sourcePath: z.string(),
   commitSha: z.string(),
@@ -124,7 +122,7 @@ export const VaultSkillRecordSchema = z.object({
   tags: z.array(z.string()).exactOptional(),
 });
 
-export const VaultRepoRecordSchema = z.object({
+const VaultRepoRecordSchema = z.object({
   source: z.string(),
   sourceType: z.enum(["git", "local"]).exactOptional(),
   host: SafeSingleSegmentSchema,
@@ -143,7 +141,7 @@ export const VaultLockSchema = z.object({
   repos: z.record(z.string(), VaultRepoRecordSchema),
 });
 
-export const SkillSourceMetaSchema = z.object({
+const SkillSourceMetaSchema = z.object({
   type: z.enum(["git", "local"]),
   locator: z.string(),
   host: z.string(),
@@ -154,7 +152,7 @@ export const SkillSourceMetaSchema = z.object({
   sourcePath: z.string().exactOptional(),
 });
 
-export const ProjectSkillEntrySchema = z.object({
+const ProjectSkillEntrySchema = z.object({
   id: z.string().min(1),
   publicName: SpecSkillNameSchema,
   kind: z.literal("skill"),
@@ -167,7 +165,7 @@ export const ProjectSkillEntrySchema = z.object({
   treeDigest: Sha256DigestSchema,
 });
 
-export const PackMemberRecordSchema = z.object({
+const PackMemberRecordSchema = z.object({
   name: SpecSkillNameSchema,
   sourcePath: z.string(),
   commitSha: z.string(),
@@ -176,7 +174,7 @@ export const PackMemberRecordSchema = z.object({
   description: z.string().exactOptional(),
 });
 
-export const ProjectPackEntrySchema = z.object({
+const ProjectPackEntrySchema = z.object({
   id: z.string().min(1),
   publicName: SpecSkillNameSchema,
   kind: z.literal("pack"),
@@ -189,7 +187,7 @@ export const ProjectPackEntrySchema = z.object({
   projectionDigest: Sha256DigestSchema.exactOptional(),
 });
 
-export const ProjectLockEntrySchema = z.discriminatedUnion("kind", [
+const ProjectLockEntrySchema = z.discriminatedUnion("kind", [
   ProjectSkillEntrySchema,
   ProjectPackEntrySchema,
 ]);
@@ -226,7 +224,7 @@ const ManagedCopyRecordSchema = z.object({
   createdDirs: z.array(ManagedStateKeySchema).exactOptional(),
 });
 
-export const ManagedPathRecordSchema = z.discriminatedUnion("kind", [
+const ManagedPathRecordSchema = z.discriminatedUnion("kind", [
   ManagedSymlinkRecordSchema,
   ManagedProjectionRecordSchema,
   ManagedCopyRecordSchema,
@@ -242,15 +240,7 @@ export const KnownProjectsRegistrySchema = z.object({
   projects: z.array(z.string()),
 });
 
-export type AgentMode = z.infer<typeof AgentModeSchema>;
-
-export type TrustMode = z.infer<typeof TrustModeSchema>;
-
-export type WholeRepoMode = z.infer<typeof WholeRepoModeSchema>;
-
 export type RouterStrategy = z.infer<typeof RouterStrategySchema>;
-
-export type ActivationMode = z.infer<typeof ActivationModeSchema>;
 
 export type DeliveryMode = z.infer<typeof DeliveryModeSchema>;
 
@@ -262,15 +252,11 @@ export type VaultRepoRecord = z.infer<typeof VaultRepoRecordSchema>;
 
 export type VaultLock = z.infer<typeof VaultLockSchema>;
 
-export type SkillSourceMeta = z.infer<typeof SkillSourceMetaSchema>;
-
 export type ProjectSkillEntry = z.infer<typeof ProjectSkillEntrySchema>;
 
 export type PackMemberRecord = z.infer<typeof PackMemberRecordSchema>;
 
 export type ProjectPackEntry = z.infer<typeof ProjectPackEntrySchema>;
-
-export type ProjectLockEntry = z.infer<typeof ProjectLockEntrySchema>;
 
 export type ProjectLock = z.infer<typeof ProjectLockSchema>;
 

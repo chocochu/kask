@@ -14,9 +14,10 @@ Guidance for coding agents working in the `kask` repository.
 
 Run from the repository root:
 
-- `bun run check` — Full verification gate (`bun fmt --check`, `lint`, `typecheck`, `test`, `publint`).
+- `bun run check` — Full verification gate (`bun fmt --check`, `lint`, `typecheck`, `knip`, `test`, `publint`).
 - `bun run format` — Format files with `bun fmt` (`printWidth = 100` in `bunfig.toml`).
 - `bun run lint` — `oxlint --type-aware --deny-warnings` (includes type checking and `@interfere/landmines` rules).
+- `bun run knip` — `knip --no-progress --treat-config-hints-as-errors` (unused files, exports, types, and dependencies across all workspaces; `knip.json`).
 - `bun run test` — Run `bun test packages/kask`.
 - `bun run build` — Build `packages/kask` via `crust build --no-typecheck`.
 - `bun run publint` — Build and validate `packages/kask/.crust/root` with `publint --strict`.

@@ -8,7 +8,7 @@ import { putTree } from "../core/store";
 import { cloneGitRepoToTemp, isGitRepositoryPath } from "./git";
 import type { KaskConfig, RuntimeEnv, VaultSkillRecord } from "../types";
 
-export interface TrustDecision {
+interface TrustDecision {
   trusted: boolean;
   action: "allow" | "warn" | "deny";
   reason?: string;
@@ -66,7 +66,7 @@ export interface DiscoveredSkill {
 
 const SKIP_SCAN_DIRS = new Set([".git", "node_modules", ".crust", "dist", "target", "__pycache__"]);
 
-export async function discoverSkillsInDirectory(rootDir: string) {
+async function discoverSkillsInDirectory(rootDir: string) {
   const skills: DiscoveredSkill[] = [];
   const invalid: Array<{ path: string; errors: string[] }> = [];
   const seenNames = new Set<string>();
@@ -142,7 +142,7 @@ export async function discoverSkillsInDirectory(rootDir: string) {
   return { skills, invalid };
 }
 
-export function detectUpstreamRouterSkill(skills: ReadonlyArray<DiscoveredSkill>, owner?: string) {
+function detectUpstreamRouterSkill(skills: ReadonlyArray<DiscoveredSkill>, owner?: string) {
   if (skills.length < 2) return null;
 
   const skillNames = skills.map((s) => s.name);
@@ -185,7 +185,7 @@ export function detectUpstreamRouterSkill(skills: ReadonlyArray<DiscoveredSkill>
   return bestCandidate?.name ?? null;
 }
 
-export interface FetchedRepoResult {
+interface FetchedRepoResult {
   repoKey: string;
   sourceType: "git" | "local";
   locator: string;

@@ -61,7 +61,7 @@ export function flattenVaultSkills(vault: VaultLock, groupFilter?: string) {
   return items;
 }
 
-export interface VaultSearchMatch extends VaultListItem {
+interface VaultSearchMatch extends VaultListItem {
   score: number;
   matchedFields: string[];
 }
@@ -129,7 +129,7 @@ export function searchVaultSkills(vault: VaultLock, query: string, options?: { l
   return options?.limit ? scored.slice(0, options.limit) : scored;
 }
 
-export interface InspectedSkill {
+interface InspectedSkill {
   id: string;
   repoKey: string;
   name: string;

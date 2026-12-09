@@ -46,7 +46,7 @@ export interface AddToVaultOptions {
   env?: RuntimeEnv | undefined;
 }
 
-export interface AddToVaultResult {
+interface AddToVaultResult {
   repoKey: string;
   source: string;
   ref: string;

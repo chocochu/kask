@@ -28,7 +28,7 @@ import {
 import { hookRerouteCommand, setupCommand } from "./commands/setup";
 import pkg from "../package.json" with { type: "json" };
 
-export const KASK_VERSION = pkg.version;
+const KASK_VERSION = pkg.version;
 
 export function createApp() {
   const app = new Crust("kask", {

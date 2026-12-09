@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { lstat, mkdir, readFile, readlink, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { defaultConfig } from "../src/core/config";
+import { readConfig } from "../src/core/config";
 import {
   createBareGitSkillRepo,
   createTestSandbox,
@@ -306,7 +306,7 @@ describe("Phase 1: Core invariants, incremental transitions, adapters, --copy, g
       await readFile(join(pinnedProj, ".agents", "skills", "y", "SKILL.md"), "utf8"),
     ).toContain("Skill Y");
 
-    const strictCfg = defaultConfig(sb.env);
+    const strictCfg = await readConfig(sb.env);
 
     strictCfg.trust.mode = "strict";
 

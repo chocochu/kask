@@ -7,7 +7,7 @@ import { putTree } from "../core/store";
 import { assertSafeSourcePath, assertValidPinnedLocator, resolveContainedSkillDir } from "./pinned";
 import type { KaskConfig, RuntimeEnv, VaultRepoRecord } from "../types";
 
-export async function execQuiet(
+async function execQuiet(
   cmd: string[],
   options?: { cwd?: string; env?: Record<string, string | undefined>; timeoutMs?: number },
 ) {
@@ -97,7 +97,7 @@ export async function isGitRepositoryPath(absPath: string) {
   }
 }
 
-export function looksLikeCommitSha(ref: string) {
+function looksLikeCommitSha(ref: string) {
   return /^[0-9a-f]{7,40}$/i.test(ref);
 }
 

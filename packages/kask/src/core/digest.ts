@@ -28,7 +28,7 @@ function assertPortableEntryName(name: string, parentDir: string) {
   }
 }
 
-export interface TreeEntry {
+interface TreeEntry {
   kind: "F" | "L";
   relPath: string;
   absPath: string;
@@ -80,10 +80,7 @@ async function assertResolvedSymlinkWithinRoot(
   }
 }
 
-export async function walkSkillTree(
-  rootDir: string,
-  options?: { allowExternalSymlinks?: boolean },
-) {
+async function walkSkillTree(rootDir: string, options?: { allowExternalSymlinks?: boolean }) {
   const canonicalRoot = await realpath(rootDir);
 
   const entries: TreeEntry[] = [];

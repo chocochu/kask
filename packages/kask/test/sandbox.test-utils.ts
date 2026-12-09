@@ -142,7 +142,7 @@ export interface FixtureFile {
   executable?: boolean;
 }
 
-export interface GitSkillRepoFixture {
+interface GitSkillRepoFixture {
   bareDir: string;
   workDir: string;
   commitFiles: (files: FixtureFile[], message: string) => Promise<string>;

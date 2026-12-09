@@ -313,10 +313,6 @@ export function getAgentCapability(id: string) {
   return CAPABILITY_BY_ID.get(id);
 }
 
-export function getUniversalAgentCapabilities() {
-  return AGENT_CAPABILITIES.filter((c) => c.universal);
-}
-
 export function needsAdapterLink(cap: AgentCapability, globalScope: boolean) {
   return !cap.universal || (globalScope && cap.globalAdapter === true);
 }

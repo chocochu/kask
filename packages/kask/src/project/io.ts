@@ -21,7 +21,7 @@ export function emptyProjectLock() {
   return lock;
 }
 
-export function emptyProjectState() {
+function emptyProjectState() {
   const state: ProjectState = { version: 1, managed: {} };
 
   return state;
@@ -65,11 +65,11 @@ export async function readProjectState(scopeRoot: string) {
   }
 }
 
-export async function assertSafeProjectMetadataDir(scopeRoot: string) {
+async function assertSafeProjectMetadataDir(scopeRoot: string) {
   await assertNoEscapingSymlinkAncestors(scopeRoot, getProjectAgentsDir(scopeRoot));
 }
 
-export async function assertNotSymlinkLeaf(filePath: string) {
+async function assertNotSymlinkLeaf(filePath: string) {
   const st = await lstat(filePath).catch(() => null);
 
   if (st?.isSymbolicLink()) {

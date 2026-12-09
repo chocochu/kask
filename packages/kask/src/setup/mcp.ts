@@ -26,7 +26,7 @@ const EPHEMERAL_CACHE_RE = /(?:^|[\\/])(?:_npx|bunx-[^\\/]*|pnpm-dlx[^\\/]*)(?:[
 const PACKAGED_KASK_ENTRY_RE =
   /(?:^|[\\/])node_modules[\\/]kask[\\/]|(?:^|[\\/])\.pnpm[\\/].*kask/i;
 
-export interface ResolvedCliLaunch {
+interface ResolvedCliLaunch {
   command: string;
   baseArgs: string[];
   ephemeralCache: boolean;
@@ -42,7 +42,7 @@ function isPackagedKaskEntry(entryPath: string) {
   return normalized.endsWith("/bin/kask.js") && !normalized.includes("/.crust/");
 }
 
-export function isEphemeralCachePath(entryPath: string) {
+function isEphemeralCachePath(entryPath: string) {
   return EPHEMERAL_CACHE_RE.test(entryPath);
 }
 

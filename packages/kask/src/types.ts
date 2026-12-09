@@ -1,23 +1,17 @@
 export type {
-  ActivationMode,
-  AgentMode,
   DeliveryMode,
   KaskConfig,
   KnownProjectsRegistry,
   ManagedPathRecord,
   PackMemberRecord,
   ProjectLock,
-  ProjectLockEntry,
   ProjectPackEntry,
   ProjectSkillEntry,
   ProjectState,
   RouterStrategy,
-  SkillSourceMeta,
-  TrustMode,
   VaultLock,
   VaultRepoRecord,
   VaultSkillRecord,
-  WholeRepoMode,
 } from "./schemas";
 
 export interface SkillFrontmatter {
@@ -50,7 +44,7 @@ export interface SpecValidationResult {
   hasScripts: boolean;
 }
 
-export type PromptPickerType = "/" | "$" | "none";
+type PromptPickerType = "/" | "$" | "none";
 
 export interface AgentCapability {
   id: string;

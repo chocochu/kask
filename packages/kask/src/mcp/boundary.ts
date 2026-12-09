@@ -4,7 +4,7 @@ import { KaskError } from "../core/errors";
 import { expandTilde, getHomeDir, isFilesystemRoot } from "../core/paths";
 import type { RuntimeEnv } from "../types";
 
-export async function canonicalizePathWithAncestors(inputPath: string, baseDir?: string) {
+async function canonicalizePathWithAncestors(inputPath: string, baseDir?: string) {
   const abs = isAbsolute(inputPath)
     ? resolve(inputPath)
     : resolve(baseDir ?? process.cwd(), inputPath);

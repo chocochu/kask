@@ -11,7 +11,7 @@ import { readKnownProjects, readVaultLock, withVaultLock } from "../vault/catalo
 import { readProjectLock, readProjectState } from "./io";
 import type { RuntimeEnv } from "../types";
 
-export interface GcResult {
+interface GcResult {
   dryRun: boolean;
   keptTrees: number;
   keptProjections: number;

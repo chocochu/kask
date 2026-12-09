@@ -327,7 +327,7 @@ function matchLegacyCommandNode(cmd: Command) {
   return { kind: "matched" as const, translated };
 }
 
-export function translateLegacySkillsCommand(command: string, env: RuntimeEnv = process.env) {
+function translateLegacySkillsCommand(command: string, env: RuntimeEnv = process.env) {
   const trimmed = command.trim();
 
   if (!trimmed) {
@@ -390,7 +390,7 @@ export function translateLegacySkillsCommand(command: string, env: RuntimeEnv = 
   } satisfies RerouteMatch;
 }
 
-export function extractCommandFromHookPayload(payload: Record<string, unknown>, agent?: HookAgent) {
+function extractCommandFromHookPayload(payload: Record<string, unknown>, agent?: HookAgent) {
   const hookEvent = typeof payload.hook_event_name === "string" ? payload.hook_event_name : "";
 
   const resolvedAgent: HookAgent =
@@ -419,7 +419,7 @@ export function extractCommandFromHookPayload(payload: Record<string, unknown>, 
   return { command: nestedCommand, detectedAgent: resolvedAgent };
 }
 
-export function formatHookResponse(match: RerouteMatch, agent: HookAgent) {
+function formatHookResponse(match: RerouteMatch, agent: HookAgent) {
   if (!match.matched) {
     return (agent === "cursor" ? { permission: "ask" } : {}) as Record<string, unknown>;
   }

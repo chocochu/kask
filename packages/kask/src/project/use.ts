@@ -32,7 +32,7 @@ export interface UseTargetsOptions {
   env?: RuntimeEnv | undefined;
 }
 
-export interface UseTargetsResult {
+interface UseTargetsResult {
   scopeRoot: string;
   global: boolean;
   activated: Array<{

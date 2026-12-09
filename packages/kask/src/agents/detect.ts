@@ -66,7 +66,7 @@ function detectionCandidates(cap: AgentCapability, env: RuntimeEnv) {
   return { dirs: [...new Set(dirs)], settingsFiles: [...new Set(settingsFiles)] };
 }
 
-export async function detectAgent(cap: AgentCapability, env: RuntimeEnv = process.env) {
+async function detectAgent(cap: AgentCapability, env: RuntimeEnv = process.env) {
   const reasons: string[] = [];
   const { dirs: candidateDirs, settingsFiles } = detectionCandidates(cap, env);
 

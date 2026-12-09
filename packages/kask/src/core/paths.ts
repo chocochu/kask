@@ -58,7 +58,7 @@ export function getProjectsRegistryPath(env: RuntimeEnv = process.env) {
   return join(getKaskHome(env), "projects.json");
 }
 
-export function getStoreDir(env: RuntimeEnv = process.env) {
+function getStoreDir(env: RuntimeEnv = process.env) {
   return join(getKaskHome(env), "store");
 }
 

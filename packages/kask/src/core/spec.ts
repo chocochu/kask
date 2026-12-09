@@ -3,9 +3,9 @@ import { basename, join } from "node:path";
 import YAML from "yaml";
 import type { ParsedSkill, SkillFrontmatter, SpecValidationResult } from "../types";
 
-export const SKILL_NAME_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-export const MAX_SKILL_NAME_LENGTH = 64;
-export const MAX_SKILL_DESCRIPTION_LENGTH = 1024;
+const SKILL_NAME_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const MAX_SKILL_NAME_LENGTH = 64;
+const MAX_SKILL_DESCRIPTION_LENGTH = 1024;
 
 export function isValidSpecSkillName(name: string) {
   return (
@@ -49,7 +49,7 @@ export function extractFrontmatterParts(raw: string) {
   };
 }
 
-export function detectNativeInvocationFeatures(frontmatter: Record<string, unknown>, body: string) {
+function detectNativeInvocationFeatures(frontmatter: Record<string, unknown>, body: string) {
   const reasons: string[] = [];
 
   if (frontmatter.context === "fork") {
@@ -192,7 +192,7 @@ export function parseSkillMarkdown(raw: string) {
   return { parsed, errors, warnings };
 }
 
-export async function directoryHasScripts(skillDir: string) {
+async function directoryHasScripts(skillDir: string) {
   const scriptsDir = join(skillDir, "scripts");
 
   try {

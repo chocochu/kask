@@ -11,7 +11,7 @@ import { evaluateTrust, fetchSource, storeDiscoveredSkills } from "./discover";
 import { checkUpstreamHead, fetchPinnedSkillToStore } from "./git";
 import type { RuntimeEnv, VaultRepoRecord, VaultSkillRecord } from "../types";
 
-export interface CheckRepoResult {
+interface CheckRepoResult {
   repoKey: string;
   ref: string;
   status: "up-to-date" | "update-available" | "local" | "error";
@@ -94,7 +94,7 @@ export async function checkVaultUpdates(repoFilter?: string, env: RuntimeEnv = p
   return results;
 }
 
-export interface VaultSkillUpdateDiff {
+interface VaultSkillUpdateDiff {
   repoKey: string;
   skillName: string;
   change: "added" | "updated" | "removed" | "unchanged";

@@ -11,7 +11,7 @@ export interface ToolPart {
   output: string;
 }
 
-export interface TextPart {
+interface TextPart {
   kind: "text";
   text: string;
 }

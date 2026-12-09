@@ -17,7 +17,7 @@ export interface UnuseOptions {
   env?: RuntimeEnv | undefined;
 }
 
-export interface UnuseResult {
+interface UnuseResult {
   scopeRoot: string;
   global: boolean;
   deactivated: string[];
