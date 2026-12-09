@@ -25,6 +25,9 @@ Requires `git` and [Node.js](https://nodejs.org) >= 24 (or [Bun](https://bun.sh)
 # npm
 npm install -g kask
 
+# pnpm
+pnpm add -g kask
+
 # bun
 bun add -g kask
 

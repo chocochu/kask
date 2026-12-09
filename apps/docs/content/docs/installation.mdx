@@ -10,6 +10,32 @@ description: Requirements and ways to install or run kask.
 
 Development and builds use [Bun](https://bun.sh), while the compiled package targets Node.js >= 24.
 
+## Install
+
+<Tabs items={["npm", "pnpm", "bun"]}>
+  <Tab value="npm">
+    ```sh
+    npm install -g kask
+    ```
+  </Tab>
+  <Tab value="pnpm">
+    ```sh
+    pnpm add -g kask
+    ```
+  </Tab>
+  <Tab value="bun">
+    ```sh
+    bun add -g kask
+    ```
+  </Tab>
+</Tabs>
+
+Or run on demand without installing globally:
+
+```sh
+npx kask --help
+```
+
 ## Install from Source
 
 Clone the repository and build the standalone Node bundle via CrustJS:
