@@ -1,17 +1,22 @@
 ---
 title: MCP Server
 description: Expose kask's 7 direct tools over stdio MCP with strict --allow-root boundaries.
+icon: plug
 ---
 
 `kask mcp` runs a stdio [Model Context Protocol](https://modelcontextprotocol.io) server exposing **7 direct tools** so coding agents can search your local vault, inspect skill files, suggest skills for the current project stack, and activate them on demand.
+
+<McpBoundaryDiagram />
 
 ## Authorization Boundary (`--allow-root`)
 
 Every project operation enforces canonical `realpath` ancestor checks against permitted roots:
 
-- Pass one or more `--allow-root <dir>` flags when launching `kask mcp`, or set `KASK_MCP_ALLOWED_ROOTS` (delimiter-separated paths).
-- When omitted, the server defaults to its launch `cwd`.
-- Any `projectDir` outside the allowed roots is rejected before touching disk.
+- Pass one or more `--allow-root <dir>` flags when launching `kask mcp`, or set `KASK_MCP_ALLOWED_ROOTS` (separated by your OS path delimiter `:` / `;` or commas `,`).
+- Explicit `--allow-root` flags take precedence over `KASK_MCP_ALLOWED_ROOTS`.
+- When neither is provided, the server defaults to its launch `cwd`.
+- Omitting `projectDir` on a project tool call defaults to the first allowed root.
+- Any `projectDir` outside the allowed roots is rejected with `BOUNDARY_VIOLATION` before touching disk.
 
 ```sh
 kask mcp --allow-root ~/workspace --allow-root ~/oss
@@ -24,15 +29,17 @@ kask mcp --allow-root ~/workspace --allow-root ~/oss
 
 ## Registering with Coding Agents
 
-Register automatically for all detected supported agents (Claude Code, Cursor, Codex, Gemini CLI, OpenCode):
+Register automatically for detected supported agents (<AgentLabel id="claude-code" />, <AgentLabel id="cursor" />, <AgentLabel id="codex" />, <AgentLabel id="gemini-cli" />, <AgentLabel id="opencode" />):
 
 ```sh
 kask setup --mcp --allow-root ~/workspace
 ```
 
-Or print ready-to-paste JSON for a specific client:
+When `kask` is installed on `PATH` and resolves to the running binary, `kask setup --mcp` and `kask mcp config` emit a portable `{ command: "kask", args: ["mcp", ...] }` config so upgrades don't break registered paths (falling back to the current runtime binary + script path otherwise).
 
-<Tabs items={["Claude Code", "Cursor", "VS Code"]}>
+Or print ready-to-paste JSON for a specific client (`--agent` defaults to `claude`):
+
+<Tabs items={["Claude Code", "Cursor", "VS Code"]} groupId="mcp-client" persist>
   <Tab value="Claude Code">
     ```sh
     kask mcp config --agent claude --allow-root ~/workspace
@@ -52,27 +59,179 @@ Or print ready-to-paste JSON for a specific client:
 
 ## Tool Reference
 
-All 7 tools are exposed directly in `tools/list` with MCP annotations (`readOnlyHint` / `idempotentHint`).
+All 7 tools are exposed directly in `tools/list` with MCP annotations (`readOnlyHint`, `idempotentHint`, `destructiveHint: false`, `openWorldHint: false`).
 
 ### Vault Tools (Read-Only)
 
-| Tool | Parameters | Description |
-| --- | --- | --- |
-| `vault_list` | `group?` | List skills stored in the local vault with compact summaries and digests. |
-| `vault_search` | `query` (required), `limit?` (1–100, default 20) | Search vault skills by name, description, repository, or tags. |
-| `vault_inspect` | `ref` (required), `includeBody?` (default `false`) | Inspect frontmatter, files (`scripts/`, `references/`, `assets/`), digest, and optional `SKILL.md` body. |
+#### `vault_list`
 
-### Project Tools
+List skills stored in the local vault with compact summaries and tree digests (`readOnlyHint: true`).
 
-| Tool | Parameters | Annotations | Description |
-| --- | --- | --- | --- |
-| `project_status` | `projectDir?` | `readOnlyHint` | Return active skills, modes, linked adapters, prompt pickers, and vault drift. |
-| `project_suggest` | `projectDir?`, `limit?` (1–50, default 10) | `readOnlyHint` | Scan project manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, configs) and match local vault skills. |
-| `project_use` | `targets` (required array), `projectDir?`, `mode?` (`auto` \| `flat` \| `pack` \| `manual`), `packStrategy?` (`generate` \| `upstream`), `copy?`, `noPromote?`, `intoPack?`, `name?`, `includeContent?` | `idempotentHint` | Activate vault skills, repositories, or `@presets` inside an allowed project directory. |
-| `project_unuse` | `targets` (required array), `projectDir?`, `unpromote?`, `fromPack?` | `idempotentHint` | Deactivate skills or router packs from an allowed project directory. |
+<TypeTable
+  type={{
+    group: {
+      type: "string",
+      description: "Optional owner or repository filter (e.g. emilkowalski or emilkowalski/skills).",
+    },
+  }}
+/>
+
+#### `vault_search`
+
+Search vault skills by name, description, repository, or tags (`readOnlyHint: true`).
+
+<TypeTable
+  type={{
+    query: {
+      type: "string",
+      required: true,
+      description: "Search keywords matched against skill metadata.",
+    },
+    limit: {
+      type: "number",
+      default: "20",
+      description: "Maximum results to return (1–100).",
+    },
+  }}
+/>
+
+#### `vault_inspect`
+
+Inspect frontmatter, files (`scripts/`, `references/`, `assets/`), digest, and optional `SKILL.md` body (`readOnlyHint: true`).
+
+<TypeTable
+  type={{
+    ref: {
+      type: "string",
+      required: true,
+      description: "Canonical skill reference or unambiguous shorthand.",
+    },
+    includeBody: {
+      type: "boolean",
+      default: "false",
+      description: "Include the full SKILL.md markdown body in the response.",
+    },
+  }}
+/>
+
+### Project Tools (Root-Checked)
+
+#### `project_status`
+
+Return active skills, modes, linked adapters, prompt pickers, and vault drift (`readOnlyHint: true`).
+
+<TypeTable
+  type={{
+    projectDir: {
+      type: "string",
+      default: "first --allow-root",
+      description: "Target project path inside an allowed root.",
+    },
+  }}
+/>
+
+#### `project_suggest`
+
+Scan project manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, configs) and match local vault skills (`readOnlyHint: true`).
+
+<TypeTable
+  type={{
+    projectDir: {
+      type: "string",
+      default: "first --allow-root",
+      description: "Target project path inside an allowed root.",
+    },
+    limit: {
+      type: "number",
+      default: "10",
+      description: "Maximum suggestions to return (1–50).",
+    },
+  }}
+/>
+
+#### `project_use`
+
+Activate vault skills, repositories, or `@presets` inside an allowed project directory (`idempotentHint: true`).
+
+<TypeTable
+  type={{
+    targets: {
+      type: "string[]",
+      required: true,
+      description: "Vault skill refs, repositories, or @presets to activate.",
+    },
+    projectDir: {
+      type: "string",
+      default: "first --allow-root",
+      description: "Target project path inside an allowed root.",
+    },
+    mode: {
+      type: '"auto" | "flat" | "pack" | "manual"',
+      default: '"auto"',
+      description: "Activation mode for the target(s).",
+    },
+    packStrategy: {
+      type: '"generate" | "upstream"',
+      description: "Router pack generation strategy when activating a pack.",
+    },
+    copy: {
+      type: "boolean",
+      default: "false",
+      description: "Materialize self-contained git-trackable copies instead of symlinks.",
+    },
+    noPromote: {
+      type: "boolean",
+      default: "false",
+      description: "Fold previously active flat skills into the router pack.",
+    },
+    intoPack: {
+      type: "boolean",
+      default: "false",
+      description: "Add a skill inside an active router pack without top-level promotion.",
+    },
+    name: {
+      type: "string",
+      description: "Override the public skill or router pack directory name.",
+    },
+    includeContent: {
+      type: "boolean",
+      default: "false",
+      description: "Return activated SKILL.md contents directly in the tool response for same-turn use.",
+    },
+  }}
+/>
+
+#### `project_unuse`
+
+Deactivate skills or router packs from an allowed project directory (`idempotentHint: true`).
+
+<TypeTable
+  type={{
+    targets: {
+      type: "string[]",
+      required: true,
+      description: "Active skill refs or router packs to deactivate.",
+    },
+    projectDir: {
+      type: "string",
+      default: "first --allow-root",
+      description: "Target project path inside an allowed root.",
+    },
+    unpromote: {
+      type: "boolean",
+      default: "false",
+      description: "Remove top-level promotion while keeping the skill inside its router pack.",
+    },
+    fromPack: {
+      type: "boolean",
+      default: "false",
+      description: "Remove the member skill from its router pack.",
+    },
+  }}
+/>
 
 ## Same-Turn Activation (`includeContent`)
 
-Passing `includeContent: true` to `project_use` returns the activated `SKILL.md` text directly in the tool response. That lets an agent read and follow the newly activated skill immediately in the current turn while also installing the filesystem links for future turns.
+Passing `includeContent: true` to `project_use` populates a `contents` map in the response containing each activated skill's `SKILL.md` text alongside a `sameTurnNotice`. That lets an agent follow the newly activated skill immediately in the current turn while also installing the filesystem links for future turns.
 
-`project_use` and `project_status` report **filesystem installation** separately from **harness prompt-picker behavior** (`/` or `$`), since prompt pickers and native invocation flags (`context: fork`, `$ARGUMENTS`) remain host-managed.
+`project_use` and `project_status` report **filesystem installation** (`filesystem`) separately from **harness prompt-picker behavior** (`agentPromptPickers`, such as `/` or `$`), since prompt pickers and native invocation flags (`context: fork`, `$ARGUMENTS`) remain host-managed.

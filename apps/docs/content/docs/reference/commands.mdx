@@ -1,6 +1,7 @@
 ---
 title: Command Reference
 description: Complete CLI command and flag reference for kask.
+icon: terminal
 ---
 
 Every command accepts global flags:
@@ -22,10 +23,10 @@ Fetch a skill repository (`owner/repo`, `host/owner/repo`, git URL) or local dir
 | `--all` | Fetch all skills and follow newly added skills on `update` |
 | `--pick` | Interactively choose skills from a multi-skill repository |
 | `-u, --use` | Also activate fetched skill(s) in the current project (or globally with `-g`) |
-| `-g, --global` | Activate in `~/.agents/skills/` when combined with `--use` |
+| `-g, --global` | Fetch and activate in `~/.agents/skills/` (activates globally even without `--use`) |
 | `--copy` | Materialize copied directories when combined with `--use` |
 | `--flat` | Activate whole repository as flat skills when combined with `--use` |
-| `--pack` | Activate whole repository as a router pack when combined with `--use` |
+| `--pack`, `--pack=<generate\|upstream>` | Activate whole repository as a router pack when combined with `--use` |
 | `--pack-strategy <generate\|upstream>` | Choose router pack generation strategy |
 | `--manual` | Wrap skill to disable model auto-invocation when combined with `--use` |
 | `--name <name>` | Override public skill or router pack directory name |
@@ -41,7 +42,7 @@ List repositories and skills stored in the local vault, optionally filtered by o
 
 Search local vault skills by name, description, repository, or tags.
 
-- `--limit <int>` — maximum results to return (default `20`)
+- `--limit <int>` — maximum results to return (`1`–`100`, default `20`)
 
 ### `kask inspect <ref>`
 
@@ -86,7 +87,7 @@ Activate vault skills, repositories, or `@presets` in the current project (or gl
 
 | Option | Description |
 | --- | --- |
-| `--pack` | Activate repository as a router pack |
+| `--pack`, `--pack=<generate\|upstream>` | Activate repository as a router pack |
 | `--pack-strategy <generate\|upstream>` | Router pack strategy (`generate` or `upstream`) |
 | `--flat` | Activate whole repository as individual flat skills |
 | `--manual` | Wrap skill to disable model auto-invocation (`disable-model-invocation` & `agents/openai.yaml`) |
@@ -139,7 +140,7 @@ Show active skills, activation modes, linked adapters, prompt pickers, and drift
 Scan project manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, configs) and recommend matching skills from the local vault.
 
 - `--project <path>` — target project directory (defaults to `cwd`)
-- `--limit <int>` — maximum suggestions to show (default `10`)
+- `--limit <int>` — maximum suggestions to show (`1`–`50`, default `10`)
 
 ### `kask doctor`
 
@@ -166,10 +167,10 @@ Inventory-first migration from Vercel `.skill-lock.json`, Sentry `agents.toml`, 
 
 Install the bundled reroute skill, MCP server config, agent hooks, or shell shim.
 
-- `--skills` — install bundled reroute skill into `~/.agents/skills/` and detected adapters
+- `--skills` — install bundled skills (`kask` and `kask-migrate-and-reroute` in packaged builds) into `~/.agents/skills/` and detected adapters
 - `--mcp` — register `kask mcp` in detected coding agents
-- `--hooks` — install `kask hook-reroute` hooks in detected agents
-- `--shell <auto\|zsh\|bash\|fish>` — print shell shim intercepting `npx|pnpx|bunx skills`
+- `--hooks` — install reroute hooks/plugins in detected agents
+- `--shell [auto\|zsh\|bash\|fish]` — print shell shim intercepting `npx|pnpx|bunx skills` (bare `--shell` defaults to `auto`)
 - `--write` — write the `--shell` shim into your shell rc file
 - `--all` — run `--skills`, `--mcp`, and `--hooks` together
 - `--allow-root <path>...` — allowed root directory(ies) to embed in registered `--mcp` configs
@@ -181,7 +182,7 @@ Install the bundled reroute skill, MCP server config, agent hooks, or shell shim
 Serve the 7 direct MCP tools over stdio, or print JSON config snippets.
 
 - `kask mcp --allow-root <path>...` — repeatable allowed project roots (defaults to launch `cwd`)
-- `kask mcp config --agent <claude\|cursor\|vscode> --allow-root <path>...` — print client config JSON
+- `kask mcp config --agent <claude\|cursor\|vscode> --allow-root <path>...` — print client config JSON (`--agent` defaults to `claude`)
 
 ### `kask agents`
 

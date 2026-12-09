@@ -1,8 +1,11 @@
 import type { WakuRouteConfig } from "fumapress";
 import { Link } from "fumapress/client";
 import { asMarkdown, md } from "fumapress/markdown";
+import { File, Files, Folder } from "fumadocs-ui/components/files";
+import { AgentIcon, SUPPORTED_AGENTS } from "../components/agent-icons";
 import { KaskMark, OgCard } from "../components/brand";
 import { CopySnippet } from "../components/copy-snippet";
+import { ArchitectureDiagram } from "../components/diagrams";
 
 export function getConfig() {
   return {
@@ -23,6 +26,7 @@ export function getConfig() {
 }
 
 const quickstartLines = [
+  { command: "npm install -g kask", comment: "or pnpm add -g kask / bun add -g kask" },
   { command: "kask add emilkowalski/skills", comment: "fetch into passive ~/.kask/ vault" },
   { command: "kask use emilkowalski/skills#animate", comment: "activate in this project" },
   { command: "kask use emilkowalski/skills --pack", comment: "or bundle behind a router pack" },
@@ -32,7 +36,7 @@ const quickstartLines = [
 const principles = [
   {
     title: "Passive vault, immutable pins",
-    body: "kask add fetches skills into ~/.kask/ without touching ~/.agents/skills/. Every snapshot lives in content-addressed store/trees/<sha256>/ so updating the vault never mutates another project's pinned revision.",
+    body: "kask add fetches skills into ~/.kask/ without touching ~/.agents/skills/. Every snapshot lives in content-addressed store/trees/sha256-<digest>/ so updating the vault never mutates another project's pinned revision.",
     href: "/docs/concepts/vault-and-store",
     linkLabel: "Vault & store",
   },
@@ -56,30 +60,8 @@ const principles = [
   },
 ] as const;
 
-const universalAgents = [
-  "Codex",
-  "OpenCode",
-  "Gemini CLI",
-  "Cursor",
-  "GitHub Copilot",
-  "Antigravity",
-  "Amp",
-  "Windsurf",
-  "Kiro CLI",
-  "Zed",
-  "Goose",
-  "OpenHands",
-  "Qwen Code",
-  "Junie",
-  "Augment",
-] as const;
-
-const adapterAgents = [
-  { name: "Claude Code", dir: ".claude/skills" },
-  { name: "Cline", dir: ".cline/skills" },
-  { name: "Trae", dir: ".trae/skills" },
-  { name: "Continue", dir: ".continue/skills" },
-] as const;
+const universalAgents = SUPPORTED_AGENTS.filter((agent) => agent.kind === "universal");
+const adapterAgents = SUPPORTED_AGENTS.filter((agent) => agent.kind === "adapter");
 
 export default function HomePage() {
   if (asMarkdown()) {
@@ -93,6 +75,7 @@ Store [Agent Skills](https://agentskills.io/specification) in a passive, repo-gr
 ## Quick Start
 
 ~~~sh
+npm install -g kask
 kask add emilkowalski/skills
 kask use emilkowalski/skills#animate
 kask use emilkowalski/skills --pack
@@ -189,39 +172,42 @@ kask install --frozen
           </p>
         </div>
 
-        <div className="mt-6 grid gap-6 md:grid-cols-2">
-          <div className="overflow-hidden rounded-lg border border-fd-border bg-fd-card">
-            <div className="border-b border-fd-border px-4 py-2 font-mono text-xs text-fd-muted-foreground">
-              ~/.kask/ (passive vault)
-            </div>
-            <pre className="overflow-x-auto p-4 font-mono text-xs leading-6 text-fd-foreground">
-              <code>{`~/.kask/
-├── config.json
-├── vault-lock.json
-├── store/
-│   ├── trees/sha256-.../
-│   └── projections/sha256-.../
-└── vault/
-    └── emilkowalski/skills/
-        └── animate -> store/trees/...`}</code>
-            </pre>
-          </div>
+        <ArchitectureDiagram />
 
-          <div className="overflow-hidden rounded-lg border border-fd-border bg-fd-card">
-            <div className="border-b border-fd-border px-4 py-2 font-mono text-xs text-fd-muted-foreground">
-              &lt;project&gt;/ (active scope)
-            </div>
-            <pre className="overflow-x-auto p-4 font-mono text-xs leading-6 text-fd-foreground">
-              <code>{`<project>/
-├── .agents/
-│   ├── skills-lock.json       # committed
-│   ├── .kask-state.json       # git-excluded
-│   └── skills/
-│       ├── animate -> ~/.kask/store/trees/...
-│       └── emilkowalski -> store/projections/...
-└── .claude/skills/animate     # only if detected`}</code>
-            </pre>
-          </div>
+        <div className="mt-6 grid gap-6 md:grid-cols-2">
+          <Files className="m-0">
+            <Folder name="~/.kask (passive vault)" defaultOpen>
+              <File name="config.json" />
+              <File name="vault-lock.json" />
+              <File name="projects.json" />
+              <Folder name="store" defaultOpen>
+                <File name="trees/sha256-.../" />
+                <File name="projections/sha256-.../" />
+              </Folder>
+              <Folder name="bundled">
+                <File name="kask-migrate-and-reroute/sha256-.../" />
+              </Folder>
+              <Folder name="vault/emilkowalski/skills" defaultOpen>
+                <File name="animate -> store/trees/..." />
+              </Folder>
+            </Folder>
+          </Files>
+
+          <Files className="m-0">
+            <Folder name="<project> (active scope)" defaultOpen>
+              <Folder name=".agents" defaultOpen>
+                <File name="skills-lock.json (committed)" />
+                <File name=".kask-state.json (git-excluded)" />
+                <Folder name="skills" defaultOpen>
+                  <File name="animate -> ~/.kask/store/trees/..." />
+                  <File name="emilkowalski -> store/projections/..." />
+                </Folder>
+              </Folder>
+              <Folder name=".claude/skills (only if detected)">
+                <File name="animate -> ../../.agents/skills/animate" />
+              </Folder>
+            </Folder>
+          </Files>
         </div>
       </section>
 
@@ -238,28 +224,42 @@ kask install --frozen
           </Link>
         </div>
 
-        <div className="mt-6 space-y-6 text-sm">
-          <div className="space-y-1.5">
+        <div className="mt-8 space-y-8 text-sm">
+          <div className="space-y-3">
             <h3 className="font-medium text-fd-foreground">
               Universal agents (read <code className="font-mono text-xs">.agents/skills/</code>{" "}
               directly)
             </h3>
-            <p className="leading-6 text-fd-muted-foreground">{universalAgents.join(" · ")}</p>
+            <ul className="grid grid-cols-2 gap-x-6 gap-y-2.5 sm:grid-cols-3 md:grid-cols-5">
+              {universalAgents.map((agent) => (
+                <li
+                  key={agent.id}
+                  className="flex items-center gap-2.5 text-fd-muted-foreground transition-colors hover:text-fd-foreground"
+                >
+                  <AgentIcon id={agent.id} size={18} />
+                  <span className="truncate">{agent.shortName ?? agent.name}</span>
+                </li>
+              ))}
+            </ul>
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-3">
             <h3 className="font-medium text-fd-foreground">
               Adapter-linked agents (symlinked only when detected or pinned)
             </h3>
-            <p className="leading-6 text-fd-muted-foreground">
-              {adapterAgents.map((agent, index) => (
-                <span key={agent.name}>
-                  {index > 0 ? " · " : ""}
-                  <span className="text-fd-foreground">{agent.name}</span>{" "}
-                  <code className="font-mono text-xs">({agent.dir})</code>
-                </span>
+            <ul className="grid grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-2 md:grid-cols-4">
+              {adapterAgents.map((agent) => (
+                <li key={agent.id} className="flex items-center gap-2.5">
+                  <AgentIcon id={agent.id} size={18} />
+                  <span className="min-w-0">
+                    <span className="block font-medium text-fd-foreground">{agent.name}</span>
+                    <code className="block font-mono text-xs text-fd-muted-foreground">
+                      {agent.projectDir}
+                    </code>
+                  </span>
+                </li>
               ))}
-            </p>
+            </ul>
           </div>
         </div>
       </section>
@@ -281,6 +281,9 @@ kask install --frozen
           </Link>
           <a href="/llms.txt" className="font-mono text-xs hover:text-fd-foreground">
             llms.txt
+          </a>
+          <a href="/rss.xml" className="font-mono text-xs hover:text-fd-foreground">
+            rss.xml
           </a>
           <a
             href="https://github.com/chocochu/kask"

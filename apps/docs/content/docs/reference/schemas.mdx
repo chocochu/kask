@@ -1,9 +1,10 @@
 ---
-title: File Schemas
-description: JSON schemas for config.json, vault-lock.json, skills-lock.json, and .kask-state.json.
+title: File Schemas & Error Codes
+description: JSON schemas for config.json, vault-lock.json, projects.json, skills-lock.json, .kask-state.json, and KaskError codes.
+icon: file-json
 ---
 
-All `kask` state and lock files are versioned plain JSON (`"version": 1`).
+All `kask` state and lock files are versioned plain JSON (`"version": 1`) and validated with strict Zod schemas on load. Malformed or unrecognized files fail fast with `INVALID_SCHEMA` rather than silently corrupting state.
 
 ## `~/.kask/config.json`
 
@@ -15,7 +16,7 @@ Global user preferences, adapter overrides, trust policy, and named `@presets`:
   "vaultDir": "~/.kask",
   "agents": {
     "mode": "auto",            // "auto" | "pinned"
-    "pinned": [],              // explicit non-universal agent IDs when mode = "pinned"
+    "pinned": [],              // valid agent IDs to always link (works in both "auto" and "pinned" modes)
     "disabled": []             // detected agents to ignore
   },
   "trust": {
@@ -32,7 +33,7 @@ Global user preferences, adapter overrides, trust policy, and named `@presets`:
   },
   "defaults": {
     "wholeRepoMode": "router", // "router" | "flat"
-    "routerStrategy": "generate",
+    "routerStrategy": "generate", // "generate" | "upstream"
     "copy": false,
     "gitExclude": true
   }
@@ -49,6 +50,7 @@ Catalog of repositories and snapshots currently stored in the local vault:
   "repos": {
     "github.com/emilkowalski/skills": {
       "source": "https://github.com/emilkowalski/skills.git",
+      "sourceType": "git",                // optional: "git" | "local"
       "host": "github.com",
       "owner": "emilkowalski",
       "repo": "skills",
@@ -63,6 +65,7 @@ Catalog of repositories and snapshots currently stored in the local vault:
           "commitSha": "abc123...",
           "treeDigest": "sha256:...",
           "description": "...",
+          "tags": ["motion", "css"],      // optional metadata tags
           "hasScripts": false,
           "hasNativeInvocationFeatures": false,
           "installedAt": "2026-12-09T09:00:00Z",
@@ -71,6 +74,20 @@ Catalog of repositories and snapshots currently stored in the local vault:
       }
     }
   }
+}
+```
+
+## `~/.kask/projects.json`
+
+Registry of known project directories activated on this machine (used by `kask gc` to avoid pruning trees still pinned by active projects):
+
+```jsonc
+{
+  "version": 1,
+  "projects": [
+    "/Users/you/workspace/app-a",
+    "/Users/you/workspace/app-b"
+  ]
 }
 ```
 
@@ -87,7 +104,7 @@ Committed, self-sufficient project lockfile used by `kask install --frozen`:
       "id": "github.com/emilkowalski/skills#animate",
       "publicName": "animate",
       "kind": "skill",                    // "skill" | "pack"
-      "mode": "flat",                     // "flat" | "manual" | "router"
+      "mode": "flat",                     // "flat" | "manual" (for kind: "skill")
       "delivery": "symlink",              // "symlink" | "copy"
       "source": {
         "type": "git",                    // "git" | "local"
@@ -105,9 +122,10 @@ Committed, self-sufficient project lockfile used by `kask install --frozen`:
       "id": "github.com/emilkowalski/skills",
       "publicName": "emilkowalski",
       "kind": "pack",
-      "mode": "router",
+      "mode": "router",                   // "router" (for kind: "pack")
       "routerStrategy": "generate",       // "generate" | "upstream"
       "upstreamRouterSkill": null,
+      "projectionDigest": "sha256:...",   // optional digest of generated projection
       "delivery": "symlink",
       "members": [
         {
@@ -115,6 +133,7 @@ Committed, self-sufficient project lockfile used by `kask install --frozen`:
           "sourcePath": "skills/animate",
           "commitSha": "abc123...",
           "treeDigest": "sha256:...",
+          "description": "...",           // optional cached member summary
           "promoted": true
         }
       ],
@@ -155,3 +174,25 @@ Machine-local ownership tracking (automatically added to `.git/info/exclude`):
   }
 }
 ```
+
+## Error Codes (`KaskError`)
+
+All CLI (`--json`) and MCP errors return structured codes from the following set:
+
+| Code | Meaning |
+| --- | --- |
+| `INVALID_REF` | Malformed skill, repository, or preset reference |
+| `AMBIGUOUS_REF` | Shorthand reference matches multiple skills in the vault |
+| `NOT_FOUND` | Requested skill, repository, preset, or file does not exist |
+| `SPEC_INVALID` | Skill directory or `SKILL.md` violates the Agent Skills specification |
+| `SECURITY_VIOLATION` | Path traversal or symlink escaping the skill root was rejected |
+| `TRUST_DENIED` | Source blocked by `trust.mode: "strict"` without `--allow-untrusted` |
+| `OWNERSHIP_CONFLICT` | Target path is unowned or locally modified without `--force` |
+| `COLLISION` | Two active entries resolve to the same public skill name |
+| `FROZEN_LOCKFILE` | Lockfile missing or drifted under `kask install --frozen` |
+| `DIGEST_MISMATCH` | Restored tree bytes do not match the pinned `treeDigest` |
+| `LOCK_TIMEOUT` | Could not acquire the advisory vault or project lock in time |
+| `FETCH_FAILED` | Git fetch, checkout, or remote metadata query failed |
+| `BOUNDARY_VIOLATION` | MCP `projectDir` falls outside `--allow-root` / `KASK_MCP_ALLOWED_ROOTS` |
+| `INVALID_ARGS` | Incompatible or invalid CLI flags or MCP tool arguments |
+| `INVALID_SCHEMA` | Persisted JSON state or lockfile failed strict Zod validation |

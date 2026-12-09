@@ -1,6 +1,7 @@
 ---
 title: Introduction
 description: Local-first Agent Skills package manager and MCP server for AI coding agents.
+icon: book-open
 ---
 
 `kask` stores downloaded [Agent Skills](https://agentskills.io/specification) in a **passive, repo-grouped vault** (`~/.kask/`) instead of dumping them into global `~/.agents/skills/`. Projects activate only the skills they need, symlink **only** to coding agents installed on your machine, and reproduce cleanly from `.agents/skills-lock.json`.
@@ -8,7 +9,7 @@ description: Local-first Agent Skills package manager and MCP server for AI codi
 ## Why kask
 
 - **No implicit global pollution** — `kask add` stores snapshots in the passive vault only. `~/.agents/skills/` is never modified unless you explicitly pass `-g` / `--global` or run `kask setup`.
-- **Immutable content-addressed pins** — Every fetched snapshot lives under `~/.kask/store/trees/<sha256>/`. Updating the vault or another repository never mutates a project's pinned revision.
+- **Immutable content-addressed pins** — Every fetched snapshot lives under `~/.kask/store/trees/sha256-<digest>/`. Updating the vault or another repository never mutates a project's pinned revision.
 - **Reproducible project lockfiles** — `.agents/skills-lock.json` is self-sufficient for `kask install --frozen` on CI or a fresh machine with an empty vault.
 - **Zero phantom tool folders** — 15 universal agents read `.agents/skills/` directly. Non-universal adapters (`.claude/skills`, `.cline/skills`, `.trae/skills`, `.continue/skills`) are linked only when detected or pinned.
 - **Strict ownership & atomic writes** — Managed entries live in git-excluded `.agents/.kask-state.json` and exact entries in `.git/info/exclude` (never mutating `.gitignore`). Unowned or locally edited files are never overwritten without `--force`.

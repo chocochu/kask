@@ -1,6 +1,7 @@
 ---
 title: Migration
 description: Inventory-first migration from Vercel skills, Sentry dotagents, and unmanaged ~/.agents/skills directories.
+icon: arrow-right-left
 ---
 
 `kask migrate` safely imports existing skill installations into `~/.kask/` without guessing provenance or deleting originals behind your back.
@@ -9,14 +10,16 @@ description: Inventory-first migration from Vercel skills, Sentry dotagents, and
 
 `kask migrate` scans:
 
-- Vercel `skills` lockfiles (`~/.agents/.skill-lock.json` and project `skills-lock.json`)
+- Vercel `skills` lockfiles (`~/.agents/.skill-lock.json`, project `skills-lock.json`, and project `.agents/skills-lock.json` when not already a `kask` lockfile)
 - Sentry `dotagents` manifests (`agents.toml` / `agents.lock`)
-- Unmanaged directories in `~/.agents/skills/*`
+- Unmanaged directories in `~/.agents/skills/*` (and `<project>/.agents/skills/*` when `--project` is passed)
 
 <Callout type="info">
-  Observed unmanaged directories are imported into the immutable store as `_local/<name>` snapshots
-  unless their bytes match a verified lockfile/upstream tree. `kask` never guesses upstream git
-  provenance from a directory name alone.
+  Observed unmanaged directories are hashed and checked against skills **already in your local
+  `kask` vault** by `treeDigest`. If a directory matches an existing vault snapshot, it is reported
+  as already verified in the vault; otherwise it is imported as a `_local/<name>` snapshot. Legacy
+  lockfiles are inventoried and reported only—`kask` never fetches upstream URLs during migration or
+  guesses git provenance from a directory name alone.
 </Callout>
 
 ## Recommended Workflow
@@ -42,7 +45,7 @@ Apply the migration to snapshot discovered skills into `~/.kask/store/trees/` wh
 kask migrate --apply
 ```
 
-To also snapshot externally managed symlinks (pointing outside `~/.agents` and `~/.kask`), pass `--include-external`:
+Externally managed symlinks (pointing outside `~/.agents` and `~/.kask`) are skipped by default (`skip-external`). To snapshot them into the vault too, pass `--include-external`:
 
 ```sh
 kask migrate --apply --include-external
@@ -52,11 +55,13 @@ kask migrate --apply --include-external
 <Step>
 ### Clean up dangling legacy symlinks (optional)
 
-As a separate explicit step, remove dangling legacy symlinks across global agent skill directories (`~/.claude/skills`, `~/.cursor/skills`, and other known agents):
+As a separate explicit step, remove **dangling** legacy symlinks across global agent skill directories (`~/.claude/skills`, `~/.cursor/skills`, and other known agents). Live symlinks are never deleted:
 
 ```sh
 kask migrate --clean-links
 ```
+
+When more than 20 legacy links are detected, human output summarizes counts per agent—pass `--dry-run --json` to inspect every individual path.
 </Step>
 </Steps>
 

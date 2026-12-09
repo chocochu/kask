@@ -4,6 +4,7 @@ import takumiWasm from "fumapress/plugins/takumi.wasm";
 import { metaSchema, pageSchema } from "fumapress/schema";
 import { defineDocs } from "fumadocs-mdx/macro";
 import { KaskMark, OgCard } from "./src/components/brand";
+import { resolveDocIcon } from "./src/components/doc-icons";
 
 const docs = defineDocs({
   dir: "content/docs",
@@ -22,9 +23,14 @@ const sectionTitles: Record<string, string> = {
   reference: "Reference",
 };
 
-export const app = createPress({
-  docs: docs.toFumadocsSource({ baseDir: "docs" }),
-}).plugins(linkValidationPlugin());
+export const app = createPress(
+  {
+    docs: docs.toFumadocsSource({ baseDir: "docs" }),
+  },
+  {
+    icon: resolveDocIcon,
+  },
+).plugins(linkValidationPlugin());
 
 export default app.config({
   site: {
@@ -39,6 +45,10 @@ export default app.config({
   preset: recommendedPreset({
     llms: {
       routes: "all",
+    },
+    rss: {
+      title: "kask Documentation",
+      description: "Local-first Agent Skills package manager and MCP server.",
     },
     ogImage: {
       options: {
@@ -83,15 +93,15 @@ export default app.config({
         ),
       },
       links: [
-        { url: "/docs", text: "Docs", active: "nested-url" },
-        { url: "/docs/reference/commands", text: "Commands" },
-        { url: "/docs/guides/mcp-server", text: "MCP" },
+        { url: "/docs", text: "Docs", active: "nested-url", on: "nav" },
+        { url: "/docs/reference/commands", text: "Commands", on: "nav" },
+        { url: "/docs/guides/mcp-server", text: "MCP", on: "nav" },
       ],
     },
     renderPage(props) {
       if (props.type === "docs") {
         return props.renderDefault({
-          layout: "docs",
+          layout: "glass",
           layoutProps: {
             tree: selectTreeRoot(props.layoutProps.tree, "docs"),
           },

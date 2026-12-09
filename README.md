@@ -11,7 +11,7 @@ Local-first skill package manager and MCP server for AI coding agents, built wit
 ## Why kask
 
 - **No implicit global pollution** — `kask add` fetches into the passive vault only; `~/.agents/skills/` is never modified unless you explicitly pass `-g` / `--global` or run `kask setup`.
-- **Immutable content-addressed pins** — Every fetched skill snapshot lives under `~/.kask/store/trees/<sha256>/`. Updating the vault or Project B never silently mutates Project A's pinned Markdown or binary assets.
+- **Immutable content-addressed pins** — Every fetched skill snapshot lives under `~/.kask/store/trees/sha256-<digest>/`. Updating the vault or Project B never silently mutates Project A's pinned Markdown or binary assets.
 - **Reproducible lockfiles** — `.agents/skills-lock.json` is self-sufficient for `kask install --frozen` on CI or a clean machine with an empty vault.
 - **Zero phantom tool folders** — Universal agents (Codex, OpenCode, Gemini CLI, Cursor, GitHub Copilot, Zed, and more) read `.agents/skills/` directly. Non-universal adapters (`.claude/skills`, `.cline/skills`, etc.) are linked only when detected or explicitly pinned.
 - **Strict ownership & atomic writes** — Managed paths are tracked in git-excluded `.agents/.kask-state.json` and added as exact entries to `.git/info/exclude` (never mutating `.gitignore`). Unowned or locally modified files are never overwritten unless `--force` is passed.
@@ -164,7 +164,7 @@ kask migrate --apply           # import observed bytes into the immutable store 
 kask migrate --clean-links     # remove dangling legacy agent symlinks
 ```
 
-Install `kask`'s bundled `kask-migrate-and-reroute` skill, MCP config, agent hooks (Claude Code, Cursor, Codex, Gemini CLI, OpenCode), and shell shim (`npx|pnpx|bunx skills` → `kask`):
+Install `kask`'s bundled skills (`kask` and `kask-migrate-and-reroute` in packaged builds), MCP config, agent hooks (Claude Code, Cursor, Codex, Gemini CLI, OpenCode), and shell shim (`npx|pnpx|bunx skills` → `kask`):
 
 ```sh
 kask setup --all                     # --skills, --mcp, and --hooks for detected agents
@@ -189,11 +189,13 @@ Prefix any command with `KASK_BYPASS=1` to bypass hooks or shell shims intention
 ~/.kask/                                 # Overridable via KASK_HOME
 ├── config.json                          # Preferences, pinned/disabled agents, trust policy, presets
 ├── vault-lock.json                      # Vault catalog: repos, selections, commits, tree digests
+├── projects.json                        # Known project directories tracked for `kask gc`
 ├── vault.lock                           # Advisory write lock
+├── bundled/<name>/sha256-<digest>/      # Immutable snapshots of bundled skills (`kask setup --skills`)
 ├── store/
 │   ├── trees/sha256-<digest>/           # Immutable skill snapshots
 │   └── projections/sha256-<digest>/     # Immutable router & --manual wrappers
-└── vault/<owner>/<repo>/<skill>         # Human-browsable symlinks -> store/trees/<latest>
+└── vault/<owner>/<repo>/<skill>         # Human-browsable symlinks -> store/trees/<latest> (non-GitHub: <host>/<owner>/<repo>)
 
 <project>/
 ├── .agents/
@@ -206,7 +208,7 @@ Prefix any command with `KASK_BYPASS=1` to bypass hooks or shell shims intention
 
 ## Development
 
-See [docs/SPEC.md](docs/SPEC.md) for the full architecture, schemas, and invariants.
+Full documentation, architecture concepts, and file schemas live at [kask.chocology.dev](https://kask.chocology.dev).
 
 ```sh
 bun run format    # Format with bun fmt

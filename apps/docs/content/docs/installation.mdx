@@ -1,6 +1,7 @@
 ---
 title: Installation
 description: Requirements and ways to install or run kask.
+icon: download
 ---
 
 ## Requirements
@@ -8,11 +9,11 @@ description: Requirements and ways to install or run kask.
 - `git` (used for sparse/partial repository fetches and `ls-remote` update checks)
 - **Node.js >= 24** or **Bun >= 1.4**
 
-Development and builds use [Bun](https://bun.sh), while the compiled package targets Node.js >= 24.
+Development and builds use [Bun](https://bun.sh), while the published npm package targets Node.js >= 24.
 
 ## Install
 
-<Tabs items={["npm", "pnpm", "bun"]}>
+<Tabs items={["npm", "pnpm", "bun"]} groupId="pkg-manager" persist>
   <Tab value="npm">
     ```sh
     npm install -g kask
@@ -38,31 +39,34 @@ npx kask --help
 
 ## Install from Source
 
-Clone the repository and build the standalone Node bundle via CrustJS:
+Clone the repository and install workspace dependencies:
 
 ```sh
 git clone https://github.com/chocochu/kask.git
 cd kask
 bun install
-bun run build
 ```
 
-Link the `kask` binary globally from the package directory:
+Choose how you want to link or run the CLI locally:
 
-```sh
-cd packages/kask && bun link
-kask --help
-```
+<Tabs items={["Link source with Bun", "Build & run Node bundle", "Run directly from source"]} groupId="source-run" persist>
+  <Tab value="Link source with Bun">
+    Links `packages/kask/src/cli.ts` globally via Bun (`bin.kask` points at the TypeScript entry):
 
-## Running Without Global Link
-
-<Tabs items={["Built Node bundle", "Directly from source"]}>
-  <Tab value="Built Node bundle">
     ```sh
+    cd packages/kask && bun link
+    kask --help
+    ```
+  </Tab>
+  <Tab value="Build & run Node bundle">
+    Builds the standalone Node >= 24 package into `packages/kask/.crust/root/`:
+
+    ```sh
+    bun run build
     node packages/kask/.crust/root/bin/kask.js --help
     ```
   </Tab>
-  <Tab value="Directly from source">
+  <Tab value="Run directly from source">
     ```sh
     bun packages/kask/src/cli.ts --help
     ```

@@ -1,9 +1,12 @@
 ---
 title: Vault & Immutable Store
 description: How ~/.kask/ separates fetched skills from active projects with content-addressed snapshots.
+icon: database
 ---
 
 Unlike tools that install every downloaded skill straight into global `~/.agents/skills/`, `kask` keeps a **passive, repo-grouped vault** in `~/.kask/` (overridable via `KASK_HOME`). Nothing enters your projects or global agent directories until you explicitly activate it.
+
+<ArchitectureDiagram />
 
 ## Vault Layout
 
@@ -11,7 +14,13 @@ Unlike tools that install every downloaded skill straight into global `~/.agents
   <Folder name="~/.kask" defaultOpen>
     <File name="config.json" />
     <File name="vault-lock.json" />
+    <File name="projects.json" />
     <File name="vault.lock" />
+    <Folder name="bundled">
+      <Folder name="kask-migrate-and-reroute">
+        <File name="sha256-<digest>/" />
+      </Folder>
+    </Folder>
     <Folder name="store" defaultOpen>
       <Folder name="trees">
         <File name="sha256-<digest>/" />
@@ -25,6 +34,9 @@ Unlike tools that install every downloaded skill straight into global `~/.agents
         <File name="animate -> ../../../store/trees/sha256-..." />
         <File name="choreograph -> ../../../store/trees/sha256-..." />
       </Folder>
+      <Folder name="gitlab.com/org/skills">
+        <File name="deploy -> ../../../../store/trees/sha256-..." />
+      </Folder>
       <Folder name="_local">
         <File name="custom-skill -> ../../store/trees/sha256-..." />
       </Folder>
@@ -34,7 +46,9 @@ Unlike tools that install every downloaded skill straight into global `~/.agents
 
 - `store/trees/` holds immutable snapshots of fetched skill directories (`SKILL.md`, `references/`, `scripts/`, `assets/`).
 - `store/projections/` holds immutable generated wrappers for `--pack` router packs and `--manual` invocation wrappers.
-- `vault/` provides a human-browsable symlink catalog grouped by host/owner/repo pointing at the latest vault snapshot of each skill.
+- `bundled/` holds immutable snapshots of `kask`'s own bundled skills materialized by `kask setup --skills` (with stale digests pruned on upgrade).
+- `projects.json` records known project directories activated on this machine so `kask gc` preserves their pinned trees.
+- `vault/` provides a human-browsable symlink catalog pointing at the latest vault snapshot of each skill: GitHub repositories use `vault/<owner>/<repo>/<skill>`, non-GitHub hosts include the host prefix (`vault/<host>/<owner>/<repo>/<skill>`), and local imports live under `vault/_local/<skill>` (or `vault/_local/<repo>/<skill>` for multi-skill local directories).
 
 ## Deterministic Tree Digests
 
@@ -46,6 +60,15 @@ Every skill snapshot is content-addressed by a SHA-256 tree digest computed over
 4. Hash each entry's kind (`F` or `L`), POSIX relative path, user-executable mode bit (`1` if `0o100` else `0`), byte length, and raw bytes (or symlink target UTF-8 bytes) without blind line-ending normalization.
 
 Because projects bind to specific `treeDigest` values, Project A can remain pinned to revision 1 (both Markdown and binary assets intact) even after you run `kask update` and activate revision 2 in Project B.
+
+## Skill Spec Validation
+
+Every fetched, generated, and projected skill is validated against the [Agent Skills specification](https://agentskills.io/specification):
+
+- `SKILL.md` must contain valid YAML frontmatter with required `name` and `description` fields.
+- `name` must be 1–64 lowercase `[a-z0-9-]` characters (no leading, trailing, or consecutive hyphens) and must match its containing directory name.
+- `description` must be non-empty and at most 1,024 characters.
+- If third-party YAML frontmatter contains an unquoted scalar with an embedded colon (such as a description containing `: `), `kask` recovers the scalar safely and surfaces a warning rather than silently mangling metadata.
 
 ## Incremental Vault Updates
 

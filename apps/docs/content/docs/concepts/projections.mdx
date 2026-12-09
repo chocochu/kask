@@ -1,9 +1,12 @@
 ---
 title: Projections & Router Packs
 description: Flat activation, generated and upstream router packs, manual-invocation wrappers, and copy delivery.
+icon: layers
 ---
 
-When you activate skills with `kask use`, `kask` either links directly to `~/.kask/store/trees/<digest>` or builds an immutable wrapper in `~/.kask/store/projections/<digest>` without ever mutating the underlying vault tree.
+When you activate skills with `kask use`, `kask` either links directly to `~/.kask/store/trees/sha256-<digest>` or builds an immutable wrapper in `~/.kask/store/projections/sha256-<digest>` without ever mutating the underlying vault tree.
+
+<ProjectionModesDiagram />
 
 ## Activation Modes
 
@@ -16,23 +19,27 @@ kask use emilkowalski/skills#animate
 kask use emilkowalski/skills --flat   # expose every skill in a repo top-level
 ```
 
-### Generated router pack (`--pack` / `--pack-strategy generate`)
+### Generated router pack (`--pack` / `--pack=generate`)
 
-For multi-skill repositories, `--pack` bundles the repository behind a single generated navigator `SKILL.md` with member skills linked under `kask-skills/<member>/` (avoiding collisions with any upstream `skills/` folder):
+Activating a whole multi-skill repository (`kask use emilkowalski/skills`) defaults to router pack mode (`defaults.wholeRepoMode: "router"` in `config.json`). You can also request it explicitly with `--pack`, `--pack=generate`, or `--pack --pack-strategy generate`.
+
+Router pack mode bundles the repository behind a single generated navigator `SKILL.md` with member skills linked under `kask-skills/<member>/` (avoiding collisions with any upstream `skills/` folder):
 
 ```sh
 kask use emilkowalski/skills --pack
+kask use emilkowalski/skills --pack=generate
 ```
 
 - The public directory name defaults to `<owner>` when the repository name is literally `skills` or `agent-skills` and unambiguous, otherwise `<owner>-<repo>`. Override with `--name <custom>`.
 - If you already had individual flat skills active from that repo, `kask` keeps them **promoted** top-level so their `/` or `$` prompt triggers don't disappear—pass `--no-promote` to fold them inside the pack.
 - If a sub-skill uses native invocation-only features (`context: fork`, `$ARGUMENTS`, or `` !`...` ``), `kask` warns and recommends keeping that skill flat/promoted.
 
-### Upstream router pack (`--pack --pack-strategy upstream`)
+### Upstream router pack (`--pack=upstream` / `--pack --pack-strategy upstream`)
 
-If a repository ships its own router skill (detected in `vault-lock.json` as `detectedRouter`), `--pack-strategy upstream` preserves that router `SKILL.md` verbatim and appends a fenced `<!-- kask:router-index -->` mapping member skills to `./kask-skills/<name>/SKILL.md`:
+If a repository ships its own router skill (detected in `vault-lock.json` as `detectedRouter`), `--pack=upstream` (or `--pack --pack-strategy upstream`) preserves that router `SKILL.md` verbatim and appends a fenced `<!-- kask:router-index -->` mapping member skills to `./kask-skills/<name>/SKILL.md`:
 
 ```sh
+kask use emilkowalski/skills --pack=upstream
 kask use emilkowalski/skills --pack --pack-strategy upstream
 ```
 

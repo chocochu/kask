@@ -9,9 +9,9 @@ Local-first skill package manager and MCP server for AI coding agents, built wit
 ## Why kask
 
 - **No implicit global pollution** — `kask add` fetches into the passive vault only; `~/.agents/skills/` is never modified unless you explicitly pass `-g` / `--global` or run `kask setup`.
-- **Immutable content-addressed pins** — Every fetched skill snapshot lives under `~/.kask/store/trees/<sha256>/`. Updating the vault or Project B never silently mutates Project A's pinned Markdown or binary assets.
+- **Immutable content-addressed pins** — Every fetched skill snapshot lives under `~/.kask/store/trees/sha256-<digest>/`. Updating the vault or Project B never silently mutates Project A's pinned Markdown or binary assets.
 - **Reproducible lockfiles** — `.agents/skills-lock.json` is self-sufficient for `kask install --frozen` on CI or a clean machine with an empty vault.
-- **Zero phantom tool folders** — Universal agents (`codex`, `opencode`, `gemini-cli`, `antigravity`, `amp`, `github-copilot`) read `.agents/skills/` directly. Non-universal adapters (`.claude/skills`, `.cursor/skills`, etc.) are linked only when detected or explicitly pinned.
+- **Zero phantom tool folders** — 15 universal agents (`codex`, `opencode`, `gemini-cli`, `cursor`, `github-copilot`, `antigravity`, `amp`, `windsurf`, `kiro-cli`, `zed`, `goose`, `openhands`, `qwen-code`, `junie`, `augment`) read `.agents/skills/` directly. The 4 non-universal adapters (`.claude/skills`, `.cline/skills`, `.trae/skills`, `.continue/skills`) are linked only when detected or explicitly pinned.
 - **Strict ownership & atomic writes** — Managed paths are tracked in git-excluded `.agents/.kask-state.json` and added as exact entries to `.git/info/exclude` (never mutating `.gitignore`). Unowned or locally modified files are never overwritten unless `--force` is passed.
 - **Direct 7-tool MCP server** — Agents can list, search, inspect, suggest, activate (with `includeContent: true` for same-turn use), and remove skills inside explicit `--allow-root` boundaries.
 
@@ -84,7 +84,7 @@ kask migrate --apply           # import observed bytes into the immutable store 
 kask migrate --clean-links     # remove dangling legacy agent symlinks
 ```
 
-Install `kask`'s bundled `kask-migrate-and-reroute` skill, MCP config, agent hooks (Claude Code, Cursor, Codex, Gemini CLI, OpenCode), and shell shim (`npx|pnpx|bunx skills` → `kask`):
+Install `kask`'s bundled skills (`kask` and `kask-migrate-and-reroute` in packaged builds), MCP config, agent hooks (Claude Code, Cursor, Codex, Gemini CLI, OpenCode), and shell shim (`npx|pnpx|bunx skills` → `kask`):
 
 ```sh
 kask setup --all                     # --skills, --mcp, and --hooks for detected agents
@@ -95,7 +95,7 @@ Prefix any command with `KASK_BYPASS=1` to bypass hooks or shell shims intention
 
 ## Documentation
 
-Full guides, command reference, and architecture docs live at [kask.chocology.dev](https://kask.chocology.dev), in the [chocochu/kask](https://github.com/chocochu/kask) repository, and in [docs/SPEC.md](https://github.com/chocochu/kask/blob/main/docs/SPEC.md).
+Full guides, command reference, and architecture docs live at [kask.chocology.dev](https://kask.chocology.dev) and in the [chocochu/kask](https://github.com/chocochu/kask) repository.
 
 ## License
 

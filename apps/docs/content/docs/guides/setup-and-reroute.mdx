@@ -1,13 +1,14 @@
 ---
 title: Setup & Reroute
-description: Install the bundled reroute skill, register MCP, wire agent hooks, and add a shell shim.
+description: Install bundled skills, register MCP, wire agent hooks, and add a shell shim.
+icon: wrench
 ---
 
 `kask setup` configures your environment so both coding agents and terminal commands use `kask` consistently, touching only agents actually detected on your machine.
 
 ## Quick Setup
 
-Install the bundled reroute skill, register the MCP server, and install reroute hooks for all detected agents in one command:
+Install the bundled skills, register the MCP server, and install reroute hooks for all detected agents in one command:
 
 ```sh
 kask setup --all --allow-root ~/workspace
@@ -21,9 +22,11 @@ kask setup --all --allow-root ~/workspace --dry-run
 
 ## Individual Setup Targets
 
-### Bundled Reroute Skill (`--skills`)
+### Bundled Skills (`--skills`)
 
-Installs `kask`'s bundled `kask-migrate-and-reroute` skill (including `references/command-mapping.md`) into `~/.agents/skills/` and detected adapter directories:
+In packaged npm builds, `kask setup --skills` installs **two** bundled skills: `kask` (CLI reference) and `kask-migrate-and-reroute` (including `references/command-mapping.md`). Running from source installs `kask-migrate-and-reroute`.
+
+Each skill is materialized as an immutable snapshot under `~/.kask/bundled/<name>/sha256-<digest>/` (pruning older digests automatically on upgrade) and symlinked into `~/.agents/skills/` plus detected or pinned global adapter directories:
 
 ```sh
 kask setup --skills
@@ -32,13 +35,13 @@ kask setup --skills --force   # replace conflicting symlinks
 
 ### MCP Registration (`--mcp`)
 
-Writes the `kask mcp` server configuration into detected agents:
+Writes the `kask mcp` server configuration into detected supported agents. When `kask` is on `PATH` and matches the running binary, `kask` emits a portable `{ command: "kask", args: ["mcp", ...] }` launch entry so future upgrades keep working cleanly:
 
-- **Claude Code**: `$CLAUDE_CONFIG_DIR/.claude.json` (defaults to `~/.claude.json`)
-- **Codex**: `$CODEX_HOME/config.toml` (defaults to `~/.codex/config.toml`)
-- **Cursor**: `~/.cursor/mcp.json`
-- **Gemini CLI**: `~/.gemini/settings.json`
-- **OpenCode**: `opencode.json` / `opencode.jsonc` (`mcp.servers.kask`, removing legacy V1 `mcp.kask`)
+- <AgentLabel id="claude-code" />: `$CLAUDE_CONFIG_DIR/.claude.json` (defaults to `~/.claude.json`)
+- <AgentLabel id="codex" />: `$CODEX_HOME/config.toml` (defaults to `~/.codex/config.toml`, inside a fenced `# >>> kask mcp` block)
+- <AgentLabel id="cursor" />: `~/.cursor/mcp.json`
+- <AgentLabel id="gemini-cli" />: `~/.gemini/settings.json`
+- <AgentLabel id="opencode" />: `$XDG_CONFIG_HOME/opencode/opencode.json` / `.jsonc` (defaults to `~/.config/opencode/`, writes `mcp.servers.kask` and removes legacy V1 `mcp.kask`)
 
 ```sh
 kask setup --mcp --allow-root ~/workspace
@@ -46,44 +49,44 @@ kask setup --mcp --allow-root ~/workspace
 
 ### Multi-Harness Agent Hooks (`--hooks`)
 
-Installs `kask hook-reroute` to intercept legacy `npx skills` / `pnpx skills` / `bunx skills` shell calls made by coding agents:
+Installs agent hooks that intercept legacy `npx skills`, `pnpx skills`, `bunx skills`, and direct `skills <subcommand>` shell calls made by coding agents. Claude Code, Cursor, Codex, and Gemini CLI invoke `kask hook-reroute`, while OpenCode installs a standalone TypeScript plugin that rejects legacy commands inline:
 
 | Agent | Hook Location | Notes |
 | --- | --- | --- |
-| **Claude Code** | `$CLAUDE_CONFIG_DIR/settings.json` (`PreToolUse`, matcher `Bash`) | Replaces stale kask entries in place |
-| **Cursor** | `~/.cursor/hooks.json` (`beforeShellExecution`) | Regex matcher; leaves non-matching commands unaffected |
-| **Codex** | `$CODEX_HOME/hooks.json` (`PreToolUse`, matcher `Bash`) | Trust once in Codex via `/hooks` |
-| **Gemini CLI** | `~/.gemini/settings.json` (`BeforeTool`, matcher `^run_shell_command$`) | Preserves other hooks |
-| **OpenCode** | `~/.config/opencode/plugins/kask-reroute.ts` | OpenCode 2.x plugin hooking `execute.before` on `shell` |
+| <AgentLabel id="claude-code" /> | `$CLAUDE_CONFIG_DIR/settings.json` (`PreToolUse`, matcher `Bash`) | Invokes `kask hook-reroute`; replaces stale entries in place |
+| <AgentLabel id="cursor" /> | `~/.cursor/hooks.json` (`beforeShellExecution`) | Regex matcher invoking `kask hook-reroute` |
+| <AgentLabel id="codex" /> | `$CODEX_HOME/hooks.json` (`PreToolUse`, matcher `Bash`) | Invokes `kask hook-reroute`; trust once in Codex via `/hooks` |
+| <AgentLabel id="gemini-cli" /> | `~/.gemini/settings.json` (`BeforeTool`, matcher `^run_shell_command$`) | Invokes `kask hook-reroute`; preserves other hooks |
+| <AgentLabel id="opencode" /> | `$XDG_CONFIG_HOME/opencode/plugins/kask-reroute.ts` | Standalone OpenCode 2.x plugin throwing inline in `execute.before` |
 
 Re-running `kask setup --hooks` updates existing kask hook entries in place without disturbing other hooks.
 
 ### Shell Shim (`--shell`)
 
-Print a shell function that intercepts `npx skills`, `pnpx skills`, and `bunx skills` (passing all other invocations straight through untouched) and translates flags to `kask`:
+Print a shell function that intercepts `npx skills`, `pnpx skills`, and `bunx skills` (passing all other invocations straight through untouched) and translates flags to `kask`. Pass `--write` to append or update a fenced `# >>> kask shell shim` block in your shell config:
 
-<Tabs items={["zsh", "bash", "fish"]}>
+<Tabs items={["zsh", "bash", "fish"]} groupId="shell" persist>
   <Tab value="zsh">
     ```sh
     kask setup --shell zsh          # print shim to stdout
-    kask setup --shell zsh --write  # append managed block to ~/.zshrc
+    kask setup --shell zsh --write  # update ~/.zshrc
     ```
   </Tab>
   <Tab value="bash">
     ```sh
     kask setup --shell bash
-    kask setup --shell bash --write
+    kask setup --shell bash --write # update ~/.bashrc
     ```
   </Tab>
   <Tab value="fish">
     ```sh
     kask setup --shell fish
-    kask setup --shell fish --write
+    kask setup --shell fish --write # write $XDG_CONFIG_HOME/fish/conf.d/kask.fish
     ```
   </Tab>
 </Tabs>
 
-You can also pass `--shell auto` to detect your current shell.
+You can also pass bare `--shell` or `--shell auto` to detect your current shell automatically.
 
 ## Bypassing Hooks and Shims
 
