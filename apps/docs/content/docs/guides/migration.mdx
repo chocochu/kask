@@ -1,0 +1,67 @@
+---
+title: Migration
+description: Inventory-first migration from Vercel skills, Sentry dotagents, and unmanaged ~/.agents/skills directories.
+---
+
+`kask migrate` safely imports existing skill installations into `~/.kask/` without guessing provenance or deleting originals behind your back.
+
+## Supported Sources
+
+`kask migrate` scans:
+
+- Vercel `skills` lockfiles (`~/.agents/.skill-lock.json` and project `skills-lock.json`)
+- Sentry `dotagents` manifests (`agents.toml` / `agents.lock`)
+- Unmanaged directories in `~/.agents/skills/*`
+
+<Callout type="info">
+  Observed unmanaged directories are imported into the immutable store as `_local/<name>` snapshots
+  unless their bytes match a verified lockfile/upstream tree. `kask` never guesses upstream git
+  provenance from a directory name alone.
+</Callout>
+
+## Recommended Workflow
+
+<Steps>
+<Step>
+### Inspect the migration plan (dry run)
+
+Running `kask migrate` without `--apply` previews the inventory and proposed changes without modifying disk:
+
+```sh
+kask migrate --dry-run
+kask migrate --dry-run --project ~/workspace/my-app
+```
+</Step>
+
+<Step>
+### Import observed bytes into the vault
+
+Apply the migration to snapshot discovered skills into `~/.kask/store/trees/` while preserving the original directories:
+
+```sh
+kask migrate --apply
+```
+
+To also snapshot externally managed symlinks (pointing outside `~/.agents` and `~/.kask`), pass `--include-external`:
+
+```sh
+kask migrate --apply --include-external
+```
+</Step>
+
+<Step>
+### Clean up dangling legacy symlinks (optional)
+
+As a separate explicit step, remove dangling legacy symlinks across global agent skill directories (`~/.claude/skills`, `~/.cursor/skills`, and other known agents):
+
+```sh
+kask migrate --clean-links
+```
+</Step>
+</Steps>
+
+`kask migrate` is repeatable and idempotent, and supports `--json` for scripted audits.
+
+## Next Step: Reroute Legacy Commands
+
+Once your existing skills are in `~/.kask/`, run [`kask setup`](./setup-and-reroute.mdx) so both your shell and your coding agents automatically route `npx skills` / `bunx skills` workflows through `kask`.

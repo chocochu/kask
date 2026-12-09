@@ -1,0 +1,10 @@
+{
+  "title": "Guides",
+  "defaultOpen": true,
+  "pages": [
+    "supported-agents",
+    "mcp-server",
+    "migration",
+    "setup-and-reroute"
+  ]
+}

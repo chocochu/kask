@@ -1,0 +1,94 @@
+---
+title: Setup & Reroute
+description: Install the bundled reroute skill, register MCP, wire agent hooks, and add a shell shim.
+---
+
+`kask setup` configures your environment so both coding agents and terminal commands use `kask` consistently, touching only agents actually detected on your machine.
+
+## Quick Setup
+
+Install the bundled reroute skill, register the MCP server, and install reroute hooks for all detected agents in one command:
+
+```sh
+kask setup --all --allow-root ~/workspace
+```
+
+Preview every file change before writing anything:
+
+```sh
+kask setup --all --allow-root ~/workspace --dry-run
+```
+
+## Individual Setup Targets
+
+### Bundled Reroute Skill (`--skills`)
+
+Installs `kask`'s bundled `kask-migrate-and-reroute` skill (including `references/command-mapping.md`) into `~/.agents/skills/` and detected adapter directories:
+
+```sh
+kask setup --skills
+kask setup --skills --force   # replace conflicting symlinks
+```
+
+### MCP Registration (`--mcp`)
+
+Writes the `kask mcp` server configuration into detected agents:
+
+- **Claude Code**: `$CLAUDE_CONFIG_DIR/.claude.json` (defaults to `~/.claude.json`)
+- **Codex**: `$CODEX_HOME/config.toml` (defaults to `~/.codex/config.toml`)
+- **Cursor**: `~/.cursor/mcp.json`
+- **Gemini CLI**: `~/.gemini/settings.json`
+- **OpenCode**: `opencode.json` / `opencode.jsonc` (`mcp.servers.kask`, removing legacy V1 `mcp.kask`)
+
+```sh
+kask setup --mcp --allow-root ~/workspace
+```
+
+### Multi-Harness Agent Hooks (`--hooks`)
+
+Installs `kask hook-reroute` to intercept legacy `npx skills` / `pnpx skills` / `bunx skills` shell calls made by coding agents:
+
+| Agent | Hook Location | Notes |
+| --- | --- | --- |
+| **Claude Code** | `$CLAUDE_CONFIG_DIR/settings.json` (`PreToolUse`, matcher `Bash`) | Replaces stale kask entries in place |
+| **Cursor** | `~/.cursor/hooks.json` (`beforeShellExecution`) | Regex matcher; leaves non-matching commands unaffected |
+| **Codex** | `$CODEX_HOME/hooks.json` (`PreToolUse`, matcher `Bash`) | Trust once in Codex via `/hooks` |
+| **Gemini CLI** | `~/.gemini/settings.json` (`BeforeTool`, matcher `^run_shell_command$`) | Preserves other hooks |
+| **OpenCode** | `~/.config/opencode/plugins/kask-reroute.ts` | OpenCode 2.x plugin hooking `execute.before` on `shell` |
+
+Re-running `kask setup --hooks` updates existing kask hook entries in place without disturbing other hooks.
+
+### Shell Shim (`--shell`)
+
+Print a shell function that intercepts `npx skills`, `pnpx skills`, and `bunx skills` (passing all other invocations straight through untouched) and translates flags to `kask`:
+
+<Tabs items={["zsh", "bash", "fish"]}>
+  <Tab value="zsh">
+    ```sh
+    kask setup --shell zsh          # print shim to stdout
+    kask setup --shell zsh --write  # append managed block to ~/.zshrc
+    ```
+  </Tab>
+  <Tab value="bash">
+    ```sh
+    kask setup --shell bash
+    kask setup --shell bash --write
+    ```
+  </Tab>
+  <Tab value="fish">
+    ```sh
+    kask setup --shell fish
+    kask setup --shell fish --write
+    ```
+  </Tab>
+</Tabs>
+
+You can also pass `--shell auto` to detect your current shell.
+
+## Bypassing Hooks and Shims
+
+Prefix any command with `KASK_BYPASS=1` when you intentionally want to run the underlying command without interception:
+
+```sh
+KASK_BYPASS=1 npx skills --help
+```

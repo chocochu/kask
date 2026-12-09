@@ -1,0 +1,88 @@
+---
+title: Introduction
+description: Local-first Agent Skills package manager and MCP server for AI coding agents.
+---
+
+`kask` stores downloaded [Agent Skills](https://agentskills.io/specification) in a **passive, repo-grouped vault** (`~/.kask/`) instead of dumping them into global `~/.agents/skills/`. Projects activate only the skills they need, symlink **only** to coding agents installed on your machine, and reproduce cleanly from `.agents/skills-lock.json`.
+
+## Why kask
+
+- **No implicit global pollution** — `kask add` stores snapshots in the passive vault only. `~/.agents/skills/` is never modified unless you explicitly pass `-g` / `--global` or run `kask setup`.
+- **Immutable content-addressed pins** — Every fetched snapshot lives under `~/.kask/store/trees/<sha256>/`. Updating the vault or another repository never mutates a project's pinned revision.
+- **Reproducible project lockfiles** — `.agents/skills-lock.json` is self-sufficient for `kask install --frozen` on CI or a fresh machine with an empty vault.
+- **Zero phantom tool folders** — 15 universal agents read `.agents/skills/` directly. Non-universal adapters (`.claude/skills`, `.cline/skills`, `.trae/skills`, `.continue/skills`) are linked only when detected or pinned.
+- **Strict ownership & atomic writes** — Managed entries live in git-excluded `.agents/.kask-state.json` and exact entries in `.git/info/exclude` (never mutating `.gitignore`). Unowned or locally edited files are never overwritten without `--force`.
+- **Direct 7-tool MCP server** — Coding agents can list, search, inspect, suggest, activate (with `includeContent: true` for same-turn use), and deactivate skills inside explicit `--allow-root` boundaries.
+
+## Quick Start
+
+<Steps>
+<Step>
+### Fetch skills into the passive vault
+
+```sh
+kask add emilkowalski/skills
+kask add emilkowalski/skills -s animate        # fetch a single skill
+kask add emilkowalski/skills --pick            # interactive selection
+kask add ./local-skill --use                   # add a local directory and activate
+```
+</Step>
+
+<Step>
+### Activate skills in a project
+
+```sh
+kask use emilkowalski/skills#animate           # flat top-level skill
+kask use emilkowalski/skills --pack            # multi-skill repo as a router pack
+kask use emilkowalski/skills#animate --manual  # disable model auto-invocation
+kask use emilkowalski/skills#animate --copy    # git-trackable self-contained copy
+```
+</Step>
+
+<Step>
+### Inspect status, suggestions, and health
+
+```sh
+kask status
+kask suggest
+kask doctor
+```
+</Step>
+
+<Step>
+### Update the vault and upgrade per project
+
+```sh
+kask outdated
+kask update --diff      # updates vault catalog; pinned projects stay unchanged
+kask upgrade --diff     # advances the current project's pins to latest vault
+```
+</Step>
+
+<Step>
+### Reproduce cleanly on CI or a fresh clone
+
+```sh
+kask install --frozen
+```
+</Step>
+</Steps>
+
+Every command supports `--json` for machine-readable output.
+
+## Next Steps
+
+<Cards>
+  <Card title="Installation" href="/docs/installation">
+    Requirements, building from source, and linking the CLI globally.
+  </Card>
+  <Card title="Vault & Immutable Store" href="/docs/concepts/vault-and-store">
+    How ~/.kask/ stores snapshots, computes tree digests, and handles GC.
+  </Card>
+  <Card title="Supported Agents" href="/docs/guides/supported-agents">
+    Capability matrix for all 19 supported coding agents.
+  </Card>
+  <Card title="MCP Server" href="/docs/guides/mcp-server">
+    Expose vault search and project activation over stdio MCP.
+  </Card>
+</Cards>

@@ -1,0 +1,64 @@
+---
+title: Installation
+description: Requirements and ways to install or run kask.
+---
+
+## Requirements
+
+- `git` (used for sparse/partial repository fetches and `ls-remote` update checks)
+- **Node.js >= 24** or **Bun >= 1.4**
+
+Development and builds use [Bun](https://bun.sh), while the compiled package targets Node.js >= 24.
+
+## Install from Source
+
+Clone the repository and build the standalone Node bundle via CrustJS:
+
+```sh
+git clone https://github.com/chocochu/kask.git
+cd kask
+bun install
+bun run build
+```
+
+Link the `kask` binary globally from the package directory:
+
+```sh
+cd packages/kask && bun link
+kask --help
+```
+
+## Running Without Global Link
+
+<Tabs items={["Built Node bundle", "Directly from source"]}>
+  <Tab value="Built Node bundle">
+    ```sh
+    node packages/kask/.crust/root/bin/kask.js --help
+    ```
+  </Tab>
+  <Tab value="Directly from source">
+    ```sh
+    bun packages/kask/src/cli.ts --help
+    ```
+  </Tab>
+</Tabs>
+
+## Shell Completions
+
+Generate tab-completion scripts for your shell:
+
+```sh
+kask completion --help
+```
+
+## Customizing Vault Location
+
+By default `kask` stores its vault, immutable store, and config in `~/.kask/`. Override that path with `KASK_HOME`:
+
+```sh
+KASK_HOME=~/custom-kask kask list
+```
+
+## Migrating an Existing Setup
+
+If you already use Vercel `skills` (`.skill-lock.json`), Sentry `dotagents` (`agents.toml`), or unmanaged `~/.agents/skills/` directories, see the [Migration guide](./guides/migration.mdx) and [Setup & Reroute](./guides/setup-and-reroute.mdx).

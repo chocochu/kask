@@ -1,0 +1,157 @@
+---
+title: File Schemas
+description: JSON schemas for config.json, vault-lock.json, skills-lock.json, and .kask-state.json.
+---
+
+All `kask` state and lock files are versioned plain JSON (`"version": 1`).
+
+## `~/.kask/config.json`
+
+Global user preferences, adapter overrides, trust policy, and named `@presets`:
+
+```jsonc
+{
+  "version": 1,
+  "vaultDir": "~/.kask",
+  "agents": {
+    "mode": "auto",            // "auto" | "pinned"
+    "pinned": [],              // explicit non-universal agent IDs when mode = "pinned"
+    "disabled": []             // detected agents to ignore
+  },
+  "trust": {
+    "mode": "warn",            // "open" | "warn" | "strict"
+    "hosts": ["github.com"],
+    "orgs": [],                // e.g. ["github.com/emilkowalski"]
+    "repos": []                // e.g. ["github.com/getsentry/skills"]
+  },
+  "presets": {
+    "frontend": [
+      "emilkowalski/skills#animate",
+      "vercel-labs/agent-skills#react-best-practices"
+    ]
+  },
+  "defaults": {
+    "wholeRepoMode": "router", // "router" | "flat"
+    "routerStrategy": "generate",
+    "copy": false,
+    "gitExclude": true
+  }
+}
+```
+
+## `~/.kask/vault-lock.json`
+
+Catalog of repositories and snapshots currently stored in the local vault:
+
+```jsonc
+{
+  "version": 1,
+  "repos": {
+    "github.com/emilkowalski/skills": {
+      "source": "https://github.com/emilkowalski/skills.git",
+      "host": "github.com",
+      "owner": "emilkowalski",
+      "repo": "skills",
+      "ref": "main",
+      "selection": "all",                 // "all" | string[]
+      "detectedRouter": "ask-emil",       // optional detected upstream router skill
+      "availableSkills": ["animate", "ask-emil", "choreograph"],
+      "skills": {
+        "animate": {
+          "name": "animate",
+          "sourcePath": "skills/animate",
+          "commitSha": "abc123...",
+          "treeDigest": "sha256:...",
+          "description": "...",
+          "hasScripts": false,
+          "hasNativeInvocationFeatures": false,
+          "installedAt": "2026-12-09T09:00:00Z",
+          "updatedAt": "2026-12-09T09:00:00Z"
+        }
+      }
+    }
+  }
+}
+```
+
+## `.agents/skills-lock.json`
+
+Committed, self-sufficient project lockfile used by `kask install --frozen`:
+
+```jsonc
+{
+  "version": 1,
+  "projectionVersion": 1,
+  "entries": [
+    {
+      "id": "github.com/emilkowalski/skills#animate",
+      "publicName": "animate",
+      "kind": "skill",                    // "skill" | "pack"
+      "mode": "flat",                     // "flat" | "manual" | "router"
+      "delivery": "symlink",              // "symlink" | "copy"
+      "source": {
+        "type": "git",                    // "git" | "local"
+        "locator": "https://github.com/emilkowalski/skills.git",
+        "host": "github.com",
+        "owner": "emilkowalski",
+        "repo": "skills",
+        "ref": "main",
+        "commitSha": "abc123...",
+        "sourcePath": "skills/animate"
+      },
+      "treeDigest": "sha256:..."
+    },
+    {
+      "id": "github.com/emilkowalski/skills",
+      "publicName": "emilkowalski",
+      "kind": "pack",
+      "mode": "router",
+      "routerStrategy": "generate",       // "generate" | "upstream"
+      "upstreamRouterSkill": null,
+      "delivery": "symlink",
+      "members": [
+        {
+          "name": "animate",
+          "sourcePath": "skills/animate",
+          "commitSha": "abc123...",
+          "treeDigest": "sha256:...",
+          "promoted": true
+        }
+      ],
+      "source": {
+        "type": "git",
+        "locator": "https://github.com/emilkowalski/skills.git",
+        "host": "github.com",
+        "owner": "emilkowalski",
+        "repo": "skills",
+        "ref": "main"
+      }
+    }
+  ]
+}
+```
+
+## `.agents/.kask-state.json`
+
+Machine-local ownership tracking (automatically added to `.git/info/exclude`):
+
+```jsonc
+{
+  "version": 1,
+  "managed": {
+    ".agents/skills/animate": {
+      "entryId": "github.com/emilkowalski/skills#animate",
+      "kind": "symlink",                  // "symlink" | "copy" | "projection"
+      "target": "/home/user/.kask/store/trees/sha256-...",
+      "treeDigest": "sha256:..."
+    },
+    ".claude/skills/animate": {
+      "entryId": "github.com/emilkowalski/skills#animate",
+      "kind": "symlink",
+      "target": "../../.agents/skills/animate",
+      "adapter": "claude-code",
+      "createdDirs": [".claude/skills"]
+    }
+  }
+}
+```

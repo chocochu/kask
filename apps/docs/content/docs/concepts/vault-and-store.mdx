@@ -1,0 +1,79 @@
+---
+title: Vault & Immutable Store
+description: How ~/.kask/ separates fetched skills from active projects with content-addressed snapshots.
+---
+
+Unlike tools that install every downloaded skill straight into global `~/.agents/skills/`, `kask` keeps a **passive, repo-grouped vault** in `~/.kask/` (overridable via `KASK_HOME`). Nothing enters your projects or global agent directories until you explicitly activate it.
+
+## Vault Layout
+
+<Files>
+  <Folder name="~/.kask" defaultOpen>
+    <File name="config.json" />
+    <File name="vault-lock.json" />
+    <File name="vault.lock" />
+    <Folder name="store" defaultOpen>
+      <Folder name="trees">
+        <File name="sha256-<digest>/" />
+      </Folder>
+      <Folder name="projections">
+        <File name="sha256-<digest>/" />
+      </Folder>
+    </Folder>
+    <Folder name="vault" defaultOpen>
+      <Folder name="emilkowalski/skills" defaultOpen>
+        <File name="animate -> ../../../store/trees/sha256-..." />
+        <File name="choreograph -> ../../../store/trees/sha256-..." />
+      </Folder>
+      <Folder name="_local">
+        <File name="custom-skill -> ../../store/trees/sha256-..." />
+      </Folder>
+    </Folder>
+  </Folder>
+</Files>
+
+- `store/trees/` holds immutable snapshots of fetched skill directories (`SKILL.md`, `references/`, `scripts/`, `assets/`).
+- `store/projections/` holds immutable generated wrappers for `--pack` router packs and `--manual` invocation wrappers.
+- `vault/` provides a human-browsable symlink catalog grouped by host/owner/repo pointing at the latest vault snapshot of each skill.
+
+## Deterministic Tree Digests
+
+Every skill snapshot is content-addressed by a SHA-256 tree digest computed over its normalized directory contents:
+
+1. Recursively walk all files, directories, and symlinks, ignoring `.git/` and `.DS_Store`.
+2. Reject any symlink whose resolved target escapes the skill root.
+3. Sort entries lexicographically by POSIX relative path.
+4. Hash each entry's kind (`F` or `L`), POSIX relative path, user-executable mode bit (`1` if `0o100` else `0`), byte length, and raw bytes (or symlink target UTF-8 bytes) without blind line-ending normalization.
+
+Because projects bind to specific `treeDigest` values, Project A can remain pinned to revision 1 (both Markdown and binary assets intact) even after you run `kask update` and activate revision 2 in Project B.
+
+## Incremental Vault Updates
+
+Fetching individual skills from a repository preserves existing pins:
+
+```sh
+kask add emilkowalski/skills -s animate       # selection: ["animate"]
+kask add emilkowalski/skills -s choreograph   # merges to ["animate", "choreograph"] without mutating animate
+kask add emilkowalski/skills --all            # upgrades selection to "all" (follows new skills on update)
+```
+
+Use `kask outdated` for a fast `git ls-remote` check without downloading trees, then `kask update --diff` to advance the vault catalog. Active projects stay pinned until you run `kask upgrade`.
+
+## Trust Policy & Scripts Detection
+
+`config.json` includes a `trust` policy (`open`, `warn`, or `strict`) scoped by `hosts`, `orgs`, and `repos`. `kask` also inspects fetched trees for `scripts/` files and surfaces warnings during `add` and `update`. Pass `--allow-untrusted` to override strict mode for a single source.
+
+## Restoring & Garbage Collection
+
+Re-hydrate a fresh machine's vault from an existing `vault-lock.json`:
+
+```sh
+kask vault restore
+```
+
+Prune immutable trees and projections no longer referenced by `vault-lock.json` or known projects:
+
+```sh
+kask gc --dry-run
+kask gc --project ~/work/app-a --project ~/work/app-b
+```

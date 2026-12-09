@@ -8,7 +8,7 @@ export default defineConfig({
     typeAware: true,
     typeCheck: true,
   },
-  ignorePatterns: ["dist/**", ".crust/**", ".crust.lock/**", "**/node_modules/**"],
+  ignorePatterns: ["dist/**", ".crust/**", ".crust.lock/**", "**/node_modules/**", "apps/docs/**"],
   rules: {
     "no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
     "typescript/no-floating-promises": "error",

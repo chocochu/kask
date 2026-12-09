@@ -1,0 +1,78 @@
+---
+title: MCP Server
+description: Expose kask's 7 direct tools over stdio MCP with strict --allow-root boundaries.
+---
+
+`kask mcp` runs a stdio [Model Context Protocol](https://modelcontextprotocol.io) server exposing **7 direct tools** so coding agents can search your local vault, inspect skill files, suggest skills for the current project stack, and activate them on demand.
+
+## Authorization Boundary (`--allow-root`)
+
+Every project operation enforces canonical `realpath` ancestor checks against permitted roots:
+
+- Pass one or more `--allow-root <dir>` flags when launching `kask mcp`, or set `KASK_MCP_ALLOWED_ROOTS` (delimiter-separated paths).
+- When omitted, the server defaults to its launch `cwd`.
+- Any `projectDir` outside the allowed roots is rejected before touching disk.
+
+```sh
+kask mcp --allow-root ~/workspace --allow-root ~/oss
+```
+
+<Callout type="info">
+  During MCP mode, all banners, spinners, prompts, and child `git`/`gh` stdout are captured or
+  suppressed so `process.stdout` remains clean JSON-RPC.
+</Callout>
+
+## Registering with Coding Agents
+
+Register automatically for all detected supported agents (Claude Code, Cursor, Codex, Gemini CLI, OpenCode):
+
+```sh
+kask setup --mcp --allow-root ~/workspace
+```
+
+Or print ready-to-paste JSON for a specific client:
+
+<Tabs items={["Claude Code", "Cursor", "VS Code"]}>
+  <Tab value="Claude Code">
+    ```sh
+    kask mcp config --agent claude --allow-root ~/workspace
+    ```
+  </Tab>
+  <Tab value="Cursor">
+    ```sh
+    kask mcp config --agent cursor --allow-root ~/workspace
+    ```
+  </Tab>
+  <Tab value="VS Code">
+    ```sh
+    kask mcp config --agent vscode --allow-root ~/workspace
+    ```
+  </Tab>
+</Tabs>
+
+## Tool Reference
+
+All 7 tools are exposed directly in `tools/list` with MCP annotations (`readOnlyHint` / `idempotentHint`).
+
+### Vault Tools (Read-Only)
+
+| Tool | Parameters | Description |
+| --- | --- | --- |
+| `vault_list` | `group?` | List skills stored in the local vault with compact summaries and digests. |
+| `vault_search` | `query` (required), `limit?` (1–100, default 20) | Search vault skills by name, description, repository, or tags. |
+| `vault_inspect` | `ref` (required), `includeBody?` (default `false`) | Inspect frontmatter, files (`scripts/`, `references/`, `assets/`), digest, and optional `SKILL.md` body. |
+
+### Project Tools
+
+| Tool | Parameters | Annotations | Description |
+| --- | --- | --- | --- |
+| `project_status` | `projectDir?` | `readOnlyHint` | Return active skills, modes, linked adapters, prompt pickers, and vault drift. |
+| `project_suggest` | `projectDir?`, `limit?` (1–50, default 10) | `readOnlyHint` | Scan project manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, configs) and match local vault skills. |
+| `project_use` | `targets` (required array), `projectDir?`, `mode?` (`auto` \| `flat` \| `pack` \| `manual`), `packStrategy?` (`generate` \| `upstream`), `copy?`, `noPromote?`, `intoPack?`, `name?`, `includeContent?` | `idempotentHint` | Activate vault skills, repositories, or `@presets` inside an allowed project directory. |
+| `project_unuse` | `targets` (required array), `projectDir?`, `unpromote?`, `fromPack?` | `idempotentHint` | Deactivate skills or router packs from an allowed project directory. |
+
+## Same-Turn Activation (`includeContent`)
+
+Passing `includeContent: true` to `project_use` returns the activated `SKILL.md` text directly in the tool response. That lets an agent read and follow the newly activated skill immediately in the current turn while also installing the filesystem links for future turns.
+
+`project_use` and `project_status` report **filesystem installation** separately from **harness prompt-picker behavior** (`/` or `$`), since prompt pickers and native invocation flags (`context: fork`, `$ARGUMENTS`) remain host-managed.

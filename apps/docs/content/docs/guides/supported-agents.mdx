@@ -1,0 +1,70 @@
+---
+title: Supported Agents
+description: Built-in capability metadata, machine detection, and adapter linking for 19 coding agents.
+---
+
+`kask` tracks capability metadata and local machine detection for **19 coding agents**—15 universal agents that read `.agents/skills/` directly and 4 adapter-linked agents whose project folders are linked only when detected or pinned.
+
+## Universal Agents
+
+No extra project folders are created for these agents. Global (`-g`) installs land in `~/.agents/skills/`, which universal agents also read.
+
+| Agent | ID | Picker | `--manual` Support | `kask setup` Automation |
+| --- | --- | --- | --- | --- |
+| **Codex** | `codex` | `$` | `agents/openai.yaml` | MCP (`$CODEX_HOME/config.toml`), Hooks (`$CODEX_HOME/hooks.json`) |
+| **OpenCode** | `opencode` | `/` | — | MCP (`opencode.json` / `.jsonc`), Hooks (`plugins/kask-reroute.ts`, 2.x only) |
+| **Gemini CLI** | `gemini-cli` | `/` | — | MCP & Hooks (`~/.gemini/settings.json`) |
+| **Cursor** | `cursor` | `/` | `disable-model-invocation` | MCP (`~/.cursor/mcp.json`), Hooks (`~/.cursor/hooks.json`) |
+| **GitHub Copilot** | `github-copilot` | `/` | `disable-model-invocation` (VS Code) | — |
+| **Antigravity** | `antigravity` | `/` | — | — |
+| **Amp** | `amp` | `/` | — | — |
+| **Windsurf (Devin Desktop)** | `windsurf` | `/` | — | — |
+| **Kiro CLI** | `kiro-cli` | `/` | — | — |
+| **Zed** | `zed` | `/` | — | — |
+| **Goose** | `goose` | none | — | — |
+| **OpenHands** | `openhands` | none | — | — |
+| **Qwen Code** | `qwen-code` | `/` | — | — |
+| **Junie** | `junie` | none | — | — |
+| **Augment** | `augment` | `/` | — | — |
+
+<Callout type="info">
+  **Antigravity global installs**: Antigravity reads project `.agents/skills/` directly, but reads
+  global skills only from `~/.gemini/config/skills/` (not `~/.agents/skills/`). When `-g` is used
+  and Antigravity is detected, `kask` links global skills into `~/.gemini/config/skills/`.
+</Callout>
+
+## Adapter-Linked Agents
+
+Adapter links are relative symlinks (`<adapter-skills-dir>/<skill>` → `../../.agents/skills/<skill>`) created **only** when the agent is detected on your machine or pinned in `config.json`. Empty kask-created adapter directories are cleaned up automatically when unused.
+
+| Agent | ID | Project Skills Dir | Global Skills Dir | Picker | `--manual` Support | `kask setup` Automation |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Claude Code** | `claude-code` | `.claude/skills` | `~/.claude/skills` | `/` | `disable-model-invocation` | MCP (`~/.claude.json`), Hooks (`~/.claude/settings.json`) |
+| **Cline** | `cline` | `.cline/skills` | `~/.cline/skills` | `/` | — | — |
+| **Trae** | `trae` | `.trae/skills` | `~/.trae/skills` | `/` | — | — |
+| **Continue** | `continue` | `.continue/skills` | `~/.continue/skills` | `/` | — | — |
+
+<Callout type="info">
+  When `$CLAUDE_CONFIG_DIR` is set, Claude Code's global skills directory, hooks (`settings.json`),
+  and user MCP config (`.claude.json`) relocate into `$CLAUDE_CONFIG_DIR`.
+</Callout>
+
+## Managing Detection & Adapters
+
+Inspect which agents `kask` detects on your machine:
+
+```sh
+kask agents
+kask agents --all
+```
+
+Override automatic detection in `~/.kask/config.json`:
+
+```sh
+kask agents --pin claude-code        # always link .claude/skills even if undetected
+kask agents --unpin claude-code
+kask agents --disable cline          # ignore a detected adapter
+kask agents --enable cline
+kask agents --mode pinned            # only link explicitly pinned adapters
+kask agents --mode auto              # return to automatic detection
+```

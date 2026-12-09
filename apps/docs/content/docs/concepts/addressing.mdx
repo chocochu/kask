@@ -1,0 +1,46 @@
+---
+title: Addressing & Presets
+description: Canonical syntax for repositories, skills, refs, shorthand resolution, and named presets.
+---
+
+`kask` uses `#` to separate a repository from a skill name, `@` to pin a git ref, and leading `@` for named presets.
+
+## Addressing Syntax
+
+| Target type | Syntax | Example |
+| --- | --- | --- |
+| GitHub repository | `owner/repo` | `emilkowalski/skills` |
+| Other git host | `host/owner/repo` | `gitlab.com/org/skills` |
+| Full git URL | `https://...` or `git@...` | `https://github.com/org/skills.git` |
+| Local directory | `./path` or `/abs/path` | `./local-skill` |
+| Specific skill | `<repo>#<skill-name>` | `emilkowalski/skills#animate` |
+| Ref-pinned repo | `<repo>@<ref>` | `emilkowalski/skills@v1.2.0` |
+| Ref-pinned skill | `<repo>@<ref>#<skill-name>` | `emilkowalski/skills@abc1234#animate` |
+| Named preset | `@<preset-name>` | `@frontend` |
+
+<Callout type="info">
+  Slashes always denote `owner/repo`, never a skill inside a repo. `emilkowalski/animate` is never
+  guessed as `emilkowalski/skills#animate`.
+</Callout>
+
+## Shorthand Resolution
+
+Once a skill is in your local vault, `kask` accepts shorter references when unambiguous:
+
+- `<skill>` — e.g. `kask use animate` or `kask inspect animate`
+- `<owner>#<skill>` — e.g. `kask use emilkowalski#animate`
+
+If multiple vault repositories contain a skill with the same name, `kask` refuses to guess and prints the matching canonical candidates.
+
+## Named Presets
+
+Presets group commonly used skills or repositories in `~/.kask/config.json`:
+
+```sh
+kask preset set frontend emilkowalski/skills#animate vercel-labs/agent-skills#react-best-practices
+kask preset list
+kask use @frontend
+kask preset remove frontend
+```
+
+When activated with `kask use @frontend`, the preset expands into concrete entries in `.agents/skills-lock.json`. Teammates and CI can run `kask install --frozen` without needing your local `config.json` presets.

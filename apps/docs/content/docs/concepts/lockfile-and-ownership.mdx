@@ -1,0 +1,65 @@
+---
+title: Lockfiles & Ownership
+description: Self-sufficient project lockfiles, local ownership state, git exclusion, and atomic writes.
+---
+
+`kask` separates **committed project intent** from **machine-local filesystem state** so teams share reproducible skill sets without polluting git diffs or overwriting handwritten skills.
+
+## Project Filesystem Layout
+
+<Files>
+  <Folder name="<project>" defaultOpen>
+    <Folder name=".agents" defaultOpen>
+      <File name="skills-lock.json (committed)" />
+      <File name=".kask-state.json (git-excluded)" />
+      <File name=".kask.lock (git-excluded)" />
+      <Folder name="skills" defaultOpen>
+        <File name="animate -> ~/.kask/store/trees/sha256-..." />
+        <File name="emilkowalski -> ~/.kask/store/projections/sha256-..." />
+      </Folder>
+    </Folder>
+    <Folder name=".claude/skills (only if Claude Code detected/pinned)">
+      <File name="animate -> ../../.agents/skills/animate" />
+    </Folder>
+  </Folder>
+</Files>
+
+## Self-Sufficient Lockfile (`.agents/skills-lock.json`)
+
+Commit `.agents/skills-lock.json` to version control. It records every active skill and router pack along with git locators, refs, commit SHAs, source paths, router strategies, and SHA-256 tree digests.
+
+On a clean machine or CI runner with an empty vault:
+
+```sh
+kask install --frozen
+```
+
+`--frozen` fetches any missing snapshots into `~/.kask/store/trees/`, verifies every `treeDigest` matches, rebuilds projections deterministically, links detected adapters, and fails rather than silently rewriting the lockfile if anything drifts.
+
+## Local Ownership State (`.agents/.kask-state.json`)
+
+Every symlink, projection, copied directory, and adapter directory `kask` creates in a checkout is recorded in `.agents/.kask-state.json`.
+
+Before writing or removing any path, `kask`:
+
+1. Acquires an advisory concurrency lock (`.agents/.kask.lock` for projects, `~/.kask/vault.lock` for vault mutations).
+2. Preflights every target path with `lstat`.
+3. Refuses to overwrite unowned files or locally modified `--copy` directories unless `--force` is explicitly passed.
+4. Stages copied or generated directories before swapping them atomically.
+5. Cleans up empty kask-created adapter directories (such as `.claude/skills/`) when the last skill is deactivated.
+
+## `.git/info/exclude` Without Touching `.gitignore`
+
+When `defaults.gitExclude` is enabled (the default), `kask` adds exact managed symlink paths plus `.agents/.kask-state.json` and `.agents/.kask.lock` to `.git/info/exclude`.
+
+- Your repository's `.gitignore` is never edited.
+- Handwritten project skills in `.agents/skills/` and `--copy`-vendored skills remain visible to git.
+
+## Diagnostics
+
+Run `kask doctor` anytime for a read-only check covering Agent Skills spec compliance, dangling symlinks, ownership conflicts, and lockfile or projection drift:
+
+```sh
+kask doctor
+kask doctor -g --json
+```

@@ -1,0 +1,64 @@
+---
+title: Projections & Router Packs
+description: Flat activation, generated and upstream router packs, manual-invocation wrappers, and copy delivery.
+---
+
+When you activate skills with `kask use`, `kask` either links directly to `~/.kask/store/trees/<digest>` or builds an immutable wrapper in `~/.kask/store/projections/<digest>` without ever mutating the underlying vault tree.
+
+## Activation Modes
+
+### Flat skills (default for single skills)
+
+Activating individual skills places each skill directly at `.agents/skills/<name>`:
+
+```sh
+kask use emilkowalski/skills#animate
+kask use emilkowalski/skills --flat   # expose every skill in a repo top-level
+```
+
+### Generated router pack (`--pack` / `--pack-strategy generate`)
+
+For multi-skill repositories, `--pack` bundles the repository behind a single generated navigator `SKILL.md` with member skills linked under `kask-skills/<member>/` (avoiding collisions with any upstream `skills/` folder):
+
+```sh
+kask use emilkowalski/skills --pack
+```
+
+- The public directory name defaults to `<owner>` when the repository name is literally `skills` or `agent-skills` and unambiguous, otherwise `<owner>-<repo>`. Override with `--name <custom>`.
+- If you already had individual flat skills active from that repo, `kask` keeps them **promoted** top-level so their `/` or `$` prompt triggers don't disappear—pass `--no-promote` to fold them inside the pack.
+- If a sub-skill uses native invocation-only features (`context: fork`, `$ARGUMENTS`, or `` !`...` ``), `kask` warns and recommends keeping that skill flat/promoted.
+
+### Upstream router pack (`--pack --pack-strategy upstream`)
+
+If a repository ships its own router skill (detected in `vault-lock.json` as `detectedRouter`), `--pack-strategy upstream` preserves that router `SKILL.md` verbatim and appends a fenced `<!-- kask:router-index -->` mapping member skills to `./kask-skills/<name>/SKILL.md`:
+
+```sh
+kask use emilkowalski/skills --pack --pack-strategy upstream
+```
+
+### Incremental pack edits
+
+```sh
+kask use emilkowalski/skills#choreograph --into-pack   # add inside pack without top-level promotion
+kask use emilkowalski/skills#choreograph               # promote top-level while pack is active
+kask unuse emilkowalski/skills#animate --unpromote     # remove top-level link, keep inside pack
+kask unuse emilkowalski/skills#animate --from-pack     # remove member from router pack
+```
+
+### Manual invocation wrapper (`--manual`)
+
+`--manual` builds an immutable projection that links untouched sibling directories (`references/`, `scripts/`, `assets/`) individually to the tree while privately materializing:
+
+- `SKILL.md` with `disable-model-invocation: true` merged into frontmatter
+- `agents/openai.yaml` with `policy.allow_implicit_invocation: false` merged while preserving unrelated keys
+
+```sh
+kask use emilkowalski/skills#animate --manual
+```
+
+`kask` reports which detected agents honor these flags (`claude-code`, `cursor`, `github-copilot`, `codex`) and which may still index skill descriptions.
+
+## Delivery: Symlink vs Copy
+
+- **Symlink (default)**: `.agents/skills/<name>` points to `~/.kask/store/...`, and the exact path is excluded via `.git/info/exclude`.
+- **Copy (`--copy`)**: Materializes a complete, self-contained, git-trackable skill directory in `.agents/skills/<name>` that works even when `~/.kask/` is absent.

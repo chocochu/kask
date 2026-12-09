@@ -1,0 +1,10 @@
+{
+  "title": "Concepts",
+  "defaultOpen": true,
+  "pages": [
+    "vault-and-store",
+    "addressing",
+    "projections",
+    "lockfile-and-ownership"
+  ]
+}

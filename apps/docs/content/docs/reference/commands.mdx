@@ -1,0 +1,207 @@
+---
+title: Command Reference
+description: Complete CLI command and flag reference for kask.
+---
+
+Every command accepts global flags:
+
+- `--json` — print machine-readable JSON on stdout (logs and warnings go to stderr)
+- `--color` / `--no-color` — toggle ANSI color output
+- `-h`, `--help` — show command help
+- `-v`, `--version` — show CLI version (root command)
+
+## Vault Commands
+
+### `kask add <source>`
+
+Fetch a skill repository (`owner/repo`, `host/owner/repo`, git URL) or local directory into `~/.kask/`. Supports optional `@ref` and `#skill`.
+
+| Option | Description |
+| --- | --- |
+| `-s, --skill <name>...` | Fetch specific skill name(s) from the repository |
+| `--all` | Fetch all skills and follow newly added skills on `update` |
+| `--pick` | Interactively choose skills from a multi-skill repository |
+| `-u, --use` | Also activate fetched skill(s) in the current project (or globally with `-g`) |
+| `-g, --global` | Activate in `~/.agents/skills/` when combined with `--use` |
+| `--copy` | Materialize copied directories when combined with `--use` |
+| `--flat` | Activate whole repository as flat skills when combined with `--use` |
+| `--pack` | Activate whole repository as a router pack when combined with `--use` |
+| `--pack-strategy <generate\|upstream>` | Choose router pack generation strategy |
+| `--manual` | Wrap skill to disable model auto-invocation when combined with `--use` |
+| `--name <name>` | Override public skill or router pack directory name |
+| `--project <path>` | Target project directory when combined with `--use` |
+| `--allow-untrusted` | Bypass strict trust policy for this source |
+| `--force` | Overwrite unowned or modified files when combined with `--use` |
+
+### `kask list [group]` (`ls`)
+
+List repositories and skills stored in the local vault, optionally filtered by owner or repository.
+
+### `kask search <query...>`
+
+Search local vault skills by name, description, repository, or tags.
+
+- `--limit <int>` — maximum results to return (default `20`)
+
+### `kask inspect <ref>`
+
+Show a vault skill's frontmatter, files (`scripts/`, `references/`, `assets/`), commit SHA, and tree digest.
+
+- `--body`, `--full` — include the full `SKILL.md` markdown body
+
+### `kask outdated [repo]`
+
+Fast upstream update check via `git ls-remote` without downloading skill trees.
+
+### `kask update [repo]`
+
+Update vault catalog snapshots from upstream without mutating pinned projects.
+
+- `--diff` — show file-level changes for updated skills
+- `--dry-run` — preview updates without writing `vault-lock.json` or store trees
+- `--allow-untrusted` — bypass strict trust policy for this update
+
+### `kask remove <ref>` (`rm`)
+
+Remove a repository or individual skill from the local vault catalog.
+
+### `kask vault restore`
+
+Re-hydrate vault store trees and symlinks on a clean machine from `~/.kask/vault-lock.json`.
+
+### `kask gc`
+
+Prune unreferenced immutable trees and projections from `~/.kask/store/`.
+
+- `--dry-run` — show what would be pruned without deleting store entries
+- `--project <path>...` — additional project directories whose pins should be preserved
+
+---
+
+## Project Commands
+
+### `kask use <targets...>`
+
+Activate vault skills, repositories, or `@presets` in the current project (or globally with `-g`).
+
+| Option | Description |
+| --- | --- |
+| `--pack` | Activate repository as a router pack |
+| `--pack-strategy <generate\|upstream>` | Router pack strategy (`generate` or `upstream`) |
+| `--flat` | Activate whole repository as individual flat skills |
+| `--manual` | Wrap skill to disable model auto-invocation (`disable-model-invocation` & `agents/openai.yaml`) |
+| `--copy` | Materialize self-contained git-trackable directories instead of symlinks |
+| `--promote` / `--no-promote` | Keep previously active flat skills promoted top-level (default `true`; pass `--no-promote` to fold into pack) |
+| `--into-pack` | Add a skill inside an active router pack without top-level promotion |
+| `--name <name>` | Override public skill or router pack directory name |
+| `-g, --global` | Activate in `~/.agents/skills/` instead of the current project |
+| `--project <path>` | Target project directory (defaults to `cwd`) |
+| `--force` | Overwrite unowned or modified destination paths |
+
+### `kask unuse <targets...>`
+
+Deactivate skills or router packs from the current project (or globally with `-g`).
+
+- `--unpromote` — remove top-level promotion while keeping the skill inside its router pack
+- `--from-pack` — remove the member skill from its router pack
+- `-g, --global` — deactivate from `~/.agents/skills/`
+- `--project <path>` — target project directory
+- `--force` — remove even if destination was modified on disk
+
+### `kask upgrade`
+
+Advance active project pins to match the latest vault catalog and rebuild affected projections.
+
+- `--diff` — show file-level changes for upgraded skills
+- `--dry-run` — preview upgrades without modifying disk
+- `-g, --global` — upgrade global `~/.agents/skills-lock.json`
+- `--project <path>` — target project directory
+- `--force` — overwrite locally modified destinations
+
+### `kask install` (`i`)
+
+Restore project skills cleanly from `.agents/skills-lock.json` (works even with an empty vault).
+
+- `--frozen` — fail if lockfile is missing or tree digests mismatch; never rewrite lockfile
+- `-g, --global` — restore global `~/.agents/skills-lock.json`
+- `--project <path>` — target project directory
+- `--force` — overwrite unowned or modified destination paths
+
+### `kask status`
+
+Show active skills, activation modes, linked adapters, prompt pickers, and drift relative to the vault.
+
+- `-g, --global` — show global scope status
+- `--project <path>` — target project directory
+
+### `kask suggest`
+
+Scan project manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, configs) and recommend matching skills from the local vault.
+
+- `--project <path>` — target project directory (defaults to `cwd`)
+- `--limit <int>` — maximum suggestions to show (default `10`)
+
+### `kask doctor`
+
+Read-only diagnostic checking Agent Skills spec compliance, dangling symlinks, ownership conflicts, and lockfile/projection drift.
+
+- `-g, --global` — diagnose global scope
+- `--project <path>` — target project directory
+
+---
+
+## Integration, Migration & Configuration
+
+### `kask migrate`
+
+Inventory-first migration from Vercel `.skill-lock.json`, Sentry `agents.toml`, and unmanaged `~/.agents/skills/`.
+
+- `--dry-run` — preview inventory and plan (default when `--apply` is omitted)
+- `--apply` — import observed unmanaged skills into `~/.kask/store/trees/` (preserves originals)
+- `--clean-links` — remove dangling legacy global agent symlinks
+- `--include-external` — also snapshot externally managed symlinks
+- `--project <path>` — include a project directory in the migration scan
+
+### `kask setup`
+
+Install the bundled reroute skill, MCP server config, agent hooks, or shell shim.
+
+- `--skills` — install bundled reroute skill into `~/.agents/skills/` and detected adapters
+- `--mcp` — register `kask mcp` in detected coding agents
+- `--hooks` — install `kask hook-reroute` hooks in detected agents
+- `--shell <auto\|zsh\|bash\|fish>` — print shell shim intercepting `npx|pnpx|bunx skills`
+- `--write` — write the `--shell` shim into your shell rc file
+- `--all` — run `--skills`, `--mcp`, and `--hooks` together
+- `--allow-root <path>...` — allowed root directory(ies) to embed in registered `--mcp` configs
+- `--dry-run` — preview changes without modifying files
+- `--force` — replace conflicting skill symlinks during `--skills`
+
+### `kask mcp` & `kask mcp config`
+
+Serve the 7 direct MCP tools over stdio, or print JSON config snippets.
+
+- `kask mcp --allow-root <path>...` — repeatable allowed project roots (defaults to launch `cwd`)
+- `kask mcp config --agent <claude\|cursor\|vscode> --allow-root <path>...` — print client config JSON
+
+### `kask agents`
+
+Inspect detected coding agents and manage adapter linking policy in `config.json`.
+
+- `--all` — show all 19 supported agents, including undetected ones
+- `--pin <id>...` / `--unpin <id>...` — pin or unpin non-universal adapters
+- `--disable <id>...` / `--enable <id>...` — ignore or re-enable detected agents
+- `--mode <auto\|pinned>` — switch between automatic detection and pinned-only linking
+
+### `kask preset`
+
+Manage named `@presets` in `~/.kask/config.json`:
+
+- `kask preset list` (`ls`) — list configured presets
+- `kask preset set <name> <targets...>` — create or update a preset (name without leading `@`)
+- `kask preset remove <name>` (`rm`) — remove a preset
+
+### Utilities
+
+- `kask help [command]` — display help for a command
+- `kask completion` — generate shell tab-completion scripts
+- `kask skills` — manage `kask`'s bundled agent skills
