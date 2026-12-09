@@ -17,13 +17,13 @@ icon: book-open
 
 ## Let Your Coding Agent Set It Up
 
-Every core `kask` command is non-interactive by default and supports `--json`. Paste this prompt into Claude Code, Codex, Cursor, OpenCode, or Gemini CLI to have it inspect your setup and get `kask` running safely:
+Every `kask` command supports `--json` and stays strictly non-interactive in scripts, CI, and agent shells (with guided pickers and confirmations in a human terminal). Paste this prompt into Claude Code, Codex, Cursor, OpenCode, or Gemini CLI to have it inspect your setup and get `kask` running safely:
 
 <CopyPrompt
   title="Set up kask with your coding agent"
   prompt={`Read https://kask.chocology.dev/llms.txt and set up kask on my machine. Check if \`kask\` is already installed; if not, install it globally using my preferred package manager (npm, pnpm, or bun).
 
-Next, run \`kask agents --json\`, \`kask migrate --dry-run --json\`, and \`kask setup --all --allow-root <my-workspace-dir> --dry-run --json\` so we can see which coding agents, existing skills, and setup changes apply here. Summarize the dry-run output and wait for my confirmation before applying any migration or config writes, and always use non-interactive flags (\`--json\`, \`-s\`, \`--all\`; never \`--pick\`).`}
+Next, run \`kask agents --json\`, \`kask migrate --dry-run --json\`, and \`kask setup --all --allow-root <my-workspace-dir> --dry-run --json\` so we can see which coding agents, existing skills, and setup changes apply here. Summarize the dry-run output and wait for my confirmation before applying any migration or config writes, and always pass explicit targets and non-interactive flags (\`--json\`, \`-s\`, \`--all\`, \`-y\`; never \`--pick\` or \`--configure\`).`}
 />
 
 <Callout type="info">

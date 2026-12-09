@@ -65,9 +65,10 @@ kask agents
 kask agents --all
 ```
 
-Override automatic detection in `~/.kask/config.json`:
+Override automatic detection interactively in a terminal (`kask agents --configure`) or via flags in `~/.kask/config.json`:
 
 ```sh
+kask agents --configure              # guided mode, pinned, and disabled adapter setup
 kask agents --pin claude-code        # always link .claude/skills even if undetected
 kask agents --unpin claude-code
 kask agents --disable cline          # ignore a detected adapter

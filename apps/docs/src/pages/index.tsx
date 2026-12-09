@@ -97,7 +97,7 @@ ${quickstartScript}
 
 ## Let Your Coding Agent Set It Up
 
-Every core \`kask\` command is non-interactive by default and supports \`--json\`. Paste this prompt into Claude Code, Codex, Cursor, OpenCode, or Gemini CLI:
+Every \`kask\` command supports \`--json\` and stays non-interactive in scripts, CI, and agent shells (with guided pickers and confirmations in a human terminal). Paste this prompt into Claude Code, Codex, Cursor, OpenCode, or Gemini CLI:
 
 ~~~text
 ${agentSetupPrompt}

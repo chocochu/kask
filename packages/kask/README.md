@@ -62,7 +62,7 @@ kask upgrade --diff
 kask install --frozen
 ```
 
-Every command supports `--json` for machine-readable output.
+Every command supports `--json` for machine-readable output. In an interactive terminal, commands such as `kask setup`, `kask migrate`, `kask use`, `kask unuse`, `kask inspect`, `kask remove`, and `kask agents --configure` also offer guided fuzzy pickers and confirmation prompts (`-y` / `--yes` skips confirmations; scripts, CI, and `--json` stay strictly non-interactive).
 
 ## MCP Server
 
@@ -84,9 +84,10 @@ kask migrate --apply           # import observed bytes into the immutable store 
 kask migrate --clean-links     # remove dangling legacy agent symlinks
 ```
 
-Install `kask`'s bundled skills (`kask` and `kask-migrate-and-reroute` in packaged builds), MCP config, agent hooks (Claude Code, Cursor, Codex, Gemini CLI, OpenCode), and shell shim (`npx|pnpx|bunx skills` → `kask`):
+Install `kask`'s bundled skills (`kask` and `kask-migrate-and-reroute`), MCP config, agent hooks (Claude Code, Cursor, Codex, Gemini CLI, OpenCode), and shell shim (`npx|pnpx|bunx skills` → `kask`):
 
 ```sh
+kask setup                           # guided interactive setup wizard in a terminal
 kask setup --all                     # --skills, --mcp, and --hooks for detected agents
 kask setup --shell zsh               # print shell shim (or add --write to update rc file)
 ```

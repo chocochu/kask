@@ -13,12 +13,19 @@ Every command accepts global flags:
 | `-h`, `--help` | Show command help |
 | `-v`, `--version` | Show CLI version (root command) |
 
-## Non-Interactive & Agent Usage
+## Interactive Terminal & Agent Usage
 
-All core `kask` commands are **non-interactive by default**—there are no `y/N` confirmation prompts, and `git` subprocesses run with `GIT_TERMINAL_PROMPT=0` and explicit timeouts so they never hang waiting for input.
+In an interactive terminal (TTY without `--json`), commands with omitted targets or mutating previews run **guided interactive modes**:
 
-- Prefer explicit flags (`--dry-run`, `--apply`, `--frozen`, `--force`, `--allow-untrusted`, `--json`) in scripts and coding-agent tool calls.
-- `--pick` on `kask add` is the only interactive flag on core commands; it rejects non-TTY shells and `--json` immediately with `INVALID_ARGS` before cloning (use `-s <name>` or `--all` instead).
+- Fuzzy pickers and wizards open when targets are omitted on `use`, `unuse`, `inspect`, `remove`, `search`, `setup`, `migrate`, `add` (missing `<source>` or `--pick`), `preset set|remove`, and `agents --configure`.
+- Confirmation-enabled commands (`setup`, `migrate`, `remove`, `gc`, `upgrade`, `preset remove`) preview planned changes and ask before mutating; pass `-y` / `--yes` to skip confirmation.
+- Human runs also print contextual `Next steps:` command hints to `stderr` (suppressed under `--json`).
+
+In scripts, CI, pipes, or `--json` runs, every command stays **strictly non-interactive**—there are no confirmation hangs, and `git` subprocesses run with `GIT_TERMINAL_PROMPT=0` and explicit timeouts:
+
+- Pass explicit positional targets and flags (`--dry-run`, `--apply`, `--frozen`, `--force`, `--allow-untrusted`, `--yes`, `--json`) in scripts and coding-agent tool calls.
+- `--pick` (`kask add`) and `--configure` (`kask agents`) require an interactive TTY and reject non-TTY shells or `--json` immediately with `INVALID_ARGS`.
+- Omitting required arguments non-interactively fails fast with `INVALID_ARGS`.
 - For bundled skills management, use `kask setup --skills` or `kask skills install --all` non-interactively rather than bare `kask skills install`.
 - Agents can also read these docs directly at `/llms.txt`, `/llms-full.txt`, or `<page-url>.md`.
 
@@ -26,13 +33,13 @@ All core `kask` commands are **non-interactive by default**—there are no `y/N`
 
 ### `kask add <source>`
 
-Fetch a skill repository (`owner/repo`, `host/owner/repo`, git URL) or local directory into `~/.kask/`. Supports optional `@ref` and `#skill`.
+Fetch a skill repository (`owner/repo`, `host/owner/repo`, git URL) or local directory into `~/.kask/`. Supports optional `@ref` and `#skill`. Omitting `<source>` in an interactive terminal prompts for it.
 
 | Option | Description |
 | --- | --- |
 | `-s, --skill <name>...` | Fetch specific skill name(s) from the repository |
 | `--all` | Fetch all skills and follow newly added skills on `update` |
-| `--pick` | Interactively choose skills from a multi-skill repository |
+| `--pick` | Interactively fuzzy-filter and pick skills from a multi-skill repository |
 | `-u, --use` | Also activate fetched skill(s) in the current project (or globally with `-g`) |
 | `-g, --global` | Fetch and activate in `~/.agents/skills/` (activates globally even without `--use`) |
 | `--copy` | Materialize copied directories when combined with `--use` |
@@ -49,17 +56,17 @@ Fetch a skill repository (`owner/repo`, `host/owner/repo`, git URL) or local dir
 
 List repositories and skills stored in the local vault, optionally filtered by owner or repository.
 
-### `kask search <query...>`
+### `kask search [query...]`
 
-Search local vault skills by name, description, repository, or tags.
+Search local vault skills by name, description, repository, or tags. Prompts for a query if omitted in an interactive terminal.
 
 | Option | Description |
 | --- | --- |
 | `--limit <int>` | Maximum results to return (`1`–`100`, default `20`) |
 
-### `kask inspect <ref>`
+### `kask inspect [ref]`
 
-Show a vault skill's frontmatter, files (`scripts/`, `references/`, `assets/`), commit SHA, and tree digest.
+Show a vault skill's frontmatter, files (`scripts/`, `references/`, `assets/`), commit SHA, and tree digest. Opens a fuzzy skill picker in an interactive terminal when `<ref>` is omitted or points to a multi-skill repo.
 
 | Option | Description |
 | --- | --- |
@@ -79,9 +86,13 @@ Update vault catalog snapshots from upstream without mutating pinned projects.
 | `--dry-run` | Preview updates without writing `vault-lock.json` or store trees |
 | `--allow-untrusted` | Bypass strict trust policy for this update |
 
-### `kask remove <ref>` (`rm`)
+### `kask remove [ref]` (`rm`)
 
-Remove a repository or individual skill from the local vault catalog.
+Remove a repository or individual skill from the local vault catalog. Opens a fuzzy picker when `<ref>` is omitted in an interactive terminal and confirms before removing (pass `-y` / `--yes` to skip confirmation).
+
+| Option | Description |
+| --- | --- |
+| `-y, --yes` | Confirm without asking in an interactive terminal |
 
 ### `kask vault restore`
 
@@ -89,18 +100,19 @@ Re-hydrate vault store trees and symlinks on a clean machine from `~/.kask/vault
 
 ### `kask gc`
 
-Prune unreferenced immutable trees and projections from `~/.kask/store/`.
+Prune unreferenced immutable trees and projections from `~/.kask/store/`. In an interactive terminal without `--dry-run`, previews unreferenced entries and asks for confirmation before deleting.
 
 | Option | Description |
 | --- | --- |
 | `--dry-run` | Show what would be pruned without deleting store entries |
 | `--project <path>...` | Additional project directories whose pins should be preserved |
+| `-y, --yes` | Confirm without asking in an interactive terminal |
 
 ## Project Commands
 
-### `kask use <targets...>`
+### `kask use [targets...]`
 
-Activate vault skills, repositories, or `@presets` in the current project (or globally with `-g`).
+Activate vault skills, repositories, or `@presets` in the current project (or globally with `-g`). Omitting targets in an interactive terminal opens a fuzzy picker over presets, repos, and vault skills (and prompts for router pack vs. flat mode for multi-skill repos).
 
 | Option | Description |
 | --- | --- |
@@ -116,9 +128,9 @@ Activate vault skills, repositories, or `@presets` in the current project (or gl
 | `--project <path>` | Target project directory (defaults to `cwd`) |
 | `--force` | Overwrite unowned or modified destination paths |
 
-### `kask unuse <targets...>`
+### `kask unuse [targets...]`
 
-Deactivate skills or router packs from the current project (or globally with `-g`).
+Deactivate skills or router packs from the current project (or globally with `-g`). Omitting targets in an interactive terminal opens a fuzzy picker over active entries (filtered when `--unpromote` or `--from-pack` is set).
 
 | Option | Description |
 | --- | --- |
@@ -130,7 +142,7 @@ Deactivate skills or router packs from the current project (or globally with `-g
 
 ### `kask upgrade`
 
-Advance active project pins to match the latest vault catalog and rebuild affected projections.
+Advance active project pins to match the latest vault catalog and rebuild affected projections. In an interactive terminal without `--dry-run`, previews pending upgrades and asks for confirmation before applying.
 
 | Option | Description |
 | --- | --- |
@@ -139,6 +151,7 @@ Advance active project pins to match the latest vault catalog and rebuild affect
 | `-g, --global` | Upgrade global `~/.agents/skills-lock.json` |
 | `--project <path>` | Target project directory |
 | `--force` | Overwrite locally modified destinations |
+| `-y, --yes` | Confirm without asking in an interactive terminal |
 
 ### `kask install` (`i`)
 
@@ -182,23 +195,24 @@ Read-only diagnostic checking Agent Skills spec compliance, dangling symlinks, o
 
 ### `kask migrate`
 
-Inventory-first migration from Vercel `.skill-lock.json`, Sentry `agents.toml`, and unmanaged `~/.agents/skills/`.
+Inventory-first migration from Vercel `.skill-lock.json`, Sentry `agents.toml`, and unmanaged `~/.agents/skills/`. Running bare `kask migrate` in an interactive terminal scans first, lets you choose which actions to apply, and confirms before modifying disk; non-interactive runs default to read-only dry-run.
 
 | Option | Description |
 | --- | --- |
-| `--dry-run` | Preview inventory and plan (default when `--apply` is omitted) |
+| `--dry-run` | Preview inventory and plan without modifying disk |
 | `--apply` | Import observed unmanaged skills into `~/.kask/store/trees/` (preserves originals) |
 | `--clean-links` | Remove dangling legacy global agent symlinks |
 | `--include-external` | Also snapshot externally managed symlinks |
 | `--project <path>` | Include a project directory in the migration scan |
+| `-y, --yes` | Confirm without asking in guided interactive mode |
 
 ### `kask setup`
 
-Install the bundled reroute skill, MCP server config, agent hooks, or shell shim.
+Install `kask`'s bundled skills, MCP server config, agent hooks, or shell shim. Running bare `kask setup` in an interactive terminal opens a guided wizard that shows detected agents, lets you choose integrations, previews exact planned file paths, and asks for confirmation before writing.
 
 | Option | Description |
 | --- | --- |
-| `--skills` | Install bundled skills (`kask` and `kask-migrate-and-reroute` in packaged builds) into `~/.agents/skills/` and detected adapters |
+| `--skills` | Install bundled skills (`kask` and `kask-migrate-and-reroute`) globally into `~/.agents/skills/` and detected adapters |
 | `--mcp` | Register `kask mcp` in detected coding agents |
 | `--hooks` | Install reroute hooks/plugins in detected agents |
 | `--shell [auto\|zsh\|bash\|fish]` | Print shell shim intercepting `npx\|pnpx\|bunx skills` (bare `--shell` defaults to `auto`) |
@@ -207,6 +221,7 @@ Install the bundled reroute skill, MCP server config, agent hooks, or shell shim
 | `--allow-root <path>...` | Allowed root directory(ies) to embed in registered `--mcp` configs |
 | `--dry-run` | Preview changes without modifying files |
 | `--force` | Replace conflicting skill symlinks during `--skills` |
+| `-y, --yes` | Confirm without asking in guided interactive mode |
 
 ### `kask mcp` & `kask mcp config`
 
@@ -223,6 +238,7 @@ Inspect detected coding agents and manage adapter linking policy in `config.json
 
 | Option | Description |
 | --- | --- |
+| `--configure` | Interactively configure adapter mode, pinned adapters, and disabled adapters (requires a TTY; cannot be combined with `--json`) |
 | `--all` | Show all 19 supported agents, including undetected ones |
 | `--pin <id>...` / `--unpin <id>...` | Pin or unpin non-universal adapters |
 | `--disable <id>...` / `--enable <id>...` | Ignore or re-enable detected agents |
@@ -235,8 +251,8 @@ Manage named `@presets` in `~/.kask/config.json`:
 | Command | Description |
 | --- | --- |
 | `kask preset list` (`ls`) | List configured presets |
-| `kask preset set <name> <targets...>` | Create or update a preset (name without leading `@`) |
-| `kask preset remove <name>` (`rm`) | Remove a preset |
+| `kask preset set <name> [targets...]` | Create or update a preset (prompts for `<name>` and opens a fuzzy vault picker for targets if omitted in a TTY) |
+| `kask preset remove [name]` (`rm`) | Remove a preset (opens a picker if omitted in a TTY; accepts `-y` / `--yes`) |
 
 ### Utilities
 

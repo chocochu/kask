@@ -44,4 +44,4 @@ kask use @frontend
 kask preset remove frontend
 ```
 
-When activated with `kask use @frontend`, the preset expands into concrete entries in `.agents/skills-lock.json`. Teammates and CI can run `kask install --frozen` without needing your local `config.json` presets.
+When activated with `kask use @frontend`, the preset expands into concrete entries in `.agents/skills-lock.json`. Teammates and CI can run `kask install --frozen` without needing your local `config.json` presets. In an interactive terminal, omitting targets on `kask preset set` or the name on `kask preset remove` opens a fuzzy picker.

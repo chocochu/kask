@@ -8,7 +8,13 @@ icon: wrench
 
 ## Quick Setup
 
-Install the bundled skills, register the MCP server, and install reroute hooks for all detected agents in one command:
+Run `kask setup` with no flags in a terminal for a guided walkthrough—it shows detected agents, lets you choose which integrations to enable (including whether to install bundled skills globally into `~/.agents/skills/`), previews every planned file path, and asks for confirmation before writing:
+
+```sh
+kask setup
+```
+
+Or run non-interactively with explicit flags to install bundled skills, register the MCP server, and install reroute hooks for all detected agents in one command:
 
 ```sh
 kask setup --all --allow-root ~/workspace
@@ -33,7 +39,10 @@ Wait for my confirmation before running \`kask setup --all --allow-root <my-work
 
 ### Bundled Skills (`--skills`)
 
-In packaged npm builds, `kask setup --skills` installs **two** bundled skills: `kask` (CLI reference) and `kask-migrate-and-reroute` (including `references/command-mapping.md`). Running from source installs `kask-migrate-and-reroute`.
+`kask setup --skills` installs **two** hand-authored bundled skills (in both packaged npm builds and source runs):
+
+- `kask` — workflow, MCP, addressing, activation modes, gotchas, and references (`references/cli-reference.md`, `references/modes-and-mcp.md`)
+- `kask-migrate-and-reroute` — legacy `npx skills` / `dotagents` rerouting, migration checklist, and reference (`references/command-mapping.md`)
 
 Each skill is stored under `~/.kask/bundled/<name>/sha256-<digest>/` (old versions are pruned on upgrade) and symlinked into `~/.agents/skills/` plus detected or pinned global adapter directories:
 

@@ -14,7 +14,7 @@ Guidance for coding agents working in the `kask` repository.
 
 Run from the repository root:
 
-- `bun run check` — Full verification gate (`bun fmt --check`, `lint`, `test`, `publint`).
+- `bun run check` — Full verification gate (`bun fmt --check`, `lint`, `typecheck`, `test`, `publint`).
 - `bun run format` — Format files with `bun fmt` (`printWidth = 100` in `bunfig.toml`).
 - `bun run lint` — `oxlint --type-aware --deny-warnings` (includes type checking and `@interfere/landmines` rules).
 - `bun run test` — Run `bun test packages/kask`.
@@ -43,7 +43,8 @@ Preserve these contracts whenever changing `packages/kask`:
 3. **Self-sufficient lockfiles & strict ownership** — `.agents/skills-lock.json` must reproduce a project on a clean machine with an empty vault (`kask install --frozen`). Track managed entries in git-excluded `.agents/.kask-state.json`, use `lstat` preflight, atomic staging/renames, per-scope advisory locks, and exact entries in `.git/info/exclude` (never edit `.gitignore`).
 4. **Zero phantom tool folders** — Universal agents read `.agents/skills/` directly. Only link non-universal adapter directories when detected on the machine or pinned in `config.json`.
 5. **MCP boundary & stdout hygiene** — `kask mcp` exposes the 7 direct tools (`vault_list`, `vault_search`, `vault_inspect`, `project_status`, `project_use`, `project_unuse`, `project_suggest`), enforces `realpath` ancestor checks against `--allow-root` / `KASK_MCP_ALLOWED_ROOTS`, and must never leak non-JSON-RPC output to `process.stdout`.
-6. **Agent Skills spec compliance** — All validated, generated, and projected skills must conform to the Agent Skills specification (`SKILL.md` YAML frontmatter, valid lowercase `[a-z0-9-]` `name` matching directory name).
+6. **Agent Skills spec compliance & bundled skills** — All validated, bundled, and projected skills must conform to the Agent Skills specification (`SKILL.md` YAML frontmatter, valid lowercase `[a-z0-9-]` `name` matching directory name). `packages/kask/skills/` ships both hand-authored bundled skills (`kask` and `kask-migrate-and-reroute`, packaged via `@crustjs/skills` with `generated: false`), which require single-line `name` and `description` YAML scalars (no `|` / `>-` block scalars).
+7. **Interactive TTY gating** — Guided prompts (`@crustjs/prompts`, `@crustjs/prompts/extension`), confirmations (`confirmation()`), and `nextSteps()` must never block or pollute non-TTY shells, CI, or `--json` runs. Gate interactive flows with `canGuide(flags)` / `canPrompt()` and suppress `nextSteps` under `--json`.
 
 ## Release & Changelog Workflow (Tegami)
 

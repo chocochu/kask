@@ -35,11 +35,13 @@ Report the legacy lockfiles found, the unmanaged skills that will be snapshotted
 
 ## Recommended Workflow
 
+In an interactive terminal, running bare `kask migrate` scans first, displays the inventory, lets you choose whether to import unmanaged skills and/or clean dangling links, and asks for confirmation before modifying disk. For scripts or step-by-step control, use explicit flags:
+
 <Steps>
 <Step>
 ### Inspect the migration plan (dry run)
 
-Running `kask migrate` without `--apply` previews the inventory and proposed changes without modifying disk:
+`kask migrate --dry-run` (and bare `kask migrate` in non-interactive shells) previews the inventory and proposed changes without modifying disk:
 
 ```sh
 kask migrate --dry-run
