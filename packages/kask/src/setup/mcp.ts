@@ -66,7 +66,7 @@ async function isInstalledOnPath(entry: string, env: RuntimeEnv) {
 
   if (realEntry === realOnPath) return true;
 
-  if (isPackagedKaskEntry(realEntry) && !isEphemeralCachePath(realEntry)) {
+  if (isPackagedKaskEntry(realEntry)) {
     return true;
   }
 

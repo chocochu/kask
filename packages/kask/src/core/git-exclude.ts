@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { lstat, readFile } from "node:fs/promises";
-import { isAbsolute, join, resolve } from "node:path";
+import { lstat, readFile, realpath } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { x } from "tinyexec";
 import { writeTextFileAtomic } from "./fs";
 import { withFileLock } from "./lock";
@@ -37,11 +37,17 @@ export async function resolveGitDir(projectDir: string) {
   return null;
 }
 
+async function canonicalizeExcludePath(excludePath: string) {
+  const canonicalParent = await realpath(dirname(excludePath)).catch(() => dirname(excludePath));
+
+  return join(canonicalParent, basename(excludePath));
+}
+
 async function resolveGitExcludeInfo(projectDir: string) {
   try {
     const res = await x(
       "git",
-      ["rev-parse", "--git-path", "info/exclude", "--git-dir", "--git-common-dir"],
+      ["rev-parse", "--git-path", "info/exclude", "--git-dir", "--git-common-dir", "--show-prefix"],
       {
         throwOnError: false,
         nodePath: false,
@@ -54,29 +60,42 @@ async function resolveGitExcludeInfo(projectDir: string) {
     );
 
     if (res.exitCode === 0) {
-      const lines = res.stdout.trim().split(/\r?\n/);
+      const lines = res.stdout.split(/\r?\n/);
       const rawExclude = lines[0]?.trim();
       const rawGitDir = lines[1]?.trim();
       const rawCommonDir = lines[2]?.trim();
+      const rawPrefix = lines[3]?.trim() ?? "";
 
       if (rawExclude) {
-        const excludePath = isAbsolute(rawExclude) ? rawExclude : resolve(projectDir, rawExclude);
+        const excludePath = await canonicalizeExcludePath(
+          isAbsolute(rawExclude) ? rawExclude : resolve(projectDir, rawExclude),
+        );
 
         const absGitDir = rawGitDir
-          ? isAbsolute(rawGitDir)
-            ? rawGitDir
-            : resolve(projectDir, rawGitDir)
+          ? await realpath(
+              isAbsolute(rawGitDir) ? rawGitDir : resolve(projectDir, rawGitDir),
+            ).catch(() => (isAbsolute(rawGitDir) ? rawGitDir : resolve(projectDir, rawGitDir)))
           : "";
 
         const absCommonDir = rawCommonDir
-          ? isAbsolute(rawCommonDir)
-            ? rawCommonDir
-            : resolve(projectDir, rawCommonDir)
+          ? await realpath(
+              isAbsolute(rawCommonDir) ? rawCommonDir : resolve(projectDir, rawCommonDir),
+            ).catch(() =>
+              isAbsolute(rawCommonDir) ? rawCommonDir : resolve(projectDir, rawCommonDir),
+            )
           : "";
 
         const isLinkedWorktree = Boolean(absGitDir && absCommonDir && absGitDir !== absCommonDir);
+        const showPrefix = rawPrefix ? toPosixPath(rawPrefix).replace(/^\/+|\/+$/g, "") : "";
 
-        return { excludePath, isLinkedWorktree, worktreeKey: absGitDir || resolve(projectDir) };
+        const canonicalProject = await realpath(projectDir).catch(() => resolve(projectDir));
+
+        return {
+          excludePath,
+          needsScopedMarker: isLinkedWorktree || showPrefix !== "",
+          scopeKey: showPrefix ? `${absGitDir}:${showPrefix}` : absGitDir || canonicalProject,
+          showPrefix,
+        };
       }
     }
   } catch {
@@ -96,26 +115,32 @@ async function resolveGitExcludeInfo(projectDir: string) {
   if (rawCommon && rawCommon.trim()) {
     const commonDir = resolve(gitDir, rawCommon.trim());
 
+    const excludePath = await canonicalizeExcludePath(join(commonDir, "info", "exclude"));
+
     return {
-      excludePath: join(commonDir, "info", "exclude"),
-      isLinkedWorktree: resolve(commonDir) !== resolve(gitDir),
-      worktreeKey: resolve(gitDir),
+      excludePath,
+      needsScopedMarker: resolve(commonDir) !== resolve(gitDir),
+      scopeKey: resolve(gitDir),
+      showPrefix: "",
     };
   }
 
+  const excludePath = await canonicalizeExcludePath(join(gitDir, "info", "exclude"));
+
   return {
-    excludePath: join(gitDir, "info", "exclude"),
-    isLinkedWorktree: false,
-    worktreeKey: resolve(gitDir),
+    excludePath,
+    needsScopedMarker: false,
+    scopeKey: resolve(gitDir),
+    showPrefix: "",
   };
 }
 
-function getBlockMarkers(isLinkedWorktree: boolean, worktreeKey: string) {
-  if (!isLinkedWorktree) {
+function getBlockMarkers(needsScopedMarker: boolean, scopeKey: string) {
+  if (!needsScopedMarker) {
     return { start: MARKER_START, end: MARKER_END };
   }
 
-  const tag = createHash("sha256").update(worktreeKey).digest("hex").slice(0, 12);
+  const tag = createHash("sha256").update(scopeKey).digest("hex").slice(0, 12);
 
   return {
     start: `${MARKER_START} (${tag})`,
@@ -133,8 +158,8 @@ export async function syncGitInfoExclude(
     return { updated: false };
   }
 
-  const { excludePath, isLinkedWorktree, worktreeKey } = info;
-  const markers = getBlockMarkers(isLinkedWorktree, worktreeKey);
+  const { excludePath, needsScopedMarker, scopeKey, showPrefix } = info;
+  const markers = getBlockMarkers(needsScopedMarker, scopeKey);
 
   return withFileLock(`${excludePath}.kask.lock`, async () => {
     let existing = "";
@@ -146,7 +171,13 @@ export async function syncGitInfoExclude(
     }
 
     const normalizedPaths = [
-      ...new Set(exactRelativePaths.map((p) => toPosixPath(p).replace(/^\/+/, ""))),
+      ...new Set(
+        exactRelativePaths.map((p) => {
+          const clean = toPosixPath(p).replace(/^\/+/, "");
+
+          return showPrefix ? `${showPrefix}/${clean}` : clean;
+        }),
+      ),
     ].sort();
 
     const block =

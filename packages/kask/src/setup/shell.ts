@@ -207,6 +207,29 @@ end
   }
 
   return `# kask shell shim for ${shell} — intercepts \`npx|pnpx|bunx skills ...\` (bypass with KASK_BYPASS=1)
+__kask_has_positional() {
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      -a|--agent)
+        shift
+        while [ "$#" -gt 0 ]; do
+          case "$1" in
+            -*|*/*|*.*) break ;;
+            *) shift ;;
+          esac
+        done
+        ;;
+      -s|--skill)
+        shift
+        [ "$#" -gt 0 ] && shift
+        ;;
+      -*) shift ;;
+      *) return 0 ;;
+    esac
+  done
+  return 1
+}
+
 __kask_dispatch_add() {
   local args=()
   local global_flag=0
@@ -239,7 +262,7 @@ __kask_dispatch_add() {
   if [ "$copy_flag" -eq 1 ]; then
     args+=(--copy)
   fi
-  kask add "${"${args[@]}"}"
+  kask add ${'${args[@]+"${args[@]}"}'}
 }
 
 __kask_dispatch_skills() {
@@ -253,27 +276,7 @@ __kask_dispatch_skills() {
       __kask_dispatch_add "$@"
       ;;
     install|i)
-      local has_pos=0
-      local scan=("$@")
-      local idx=0
-      while [ "$idx" -lt "${"${#scan[@]}"}" ]; do
-        local a="${"${scan[$idx]}"}"
-        case "$a" in
-          -a|--agent)
-            idx=$((idx + 1))
-            while [ "$idx" -lt "${"${#scan[@]}"}" ]; do
-              case "${"${scan[$idx]}"}" in
-                -*|*/*|*.*) break ;;
-                *) idx=$((idx + 1)) ;;
-              esac
-            done
-            ;;
-          -s|--skill) idx=$((idx + 2)) ;;
-          -*) idx=$((idx + 1)) ;;
-          *) has_pos=1; break ;;
-        esac
-      done
-      if [ "$has_pos" -eq 1 ]; then
+      if __kask_has_positional "$@"; then
         __kask_dispatch_add "$@"
       else
         kask install --frozen
@@ -284,7 +287,7 @@ __kask_dispatch_skills() {
       for a in "$@"; do
         case "$a" in -y|--yes) ;; *) out+=("$a") ;; esac
       done
-      kask search "${"${out[@]}"}"
+      kask search ${'${out[@]+"${out[@]}"}'}
       ;;
     list|ls)
       local is_global=0
@@ -302,14 +305,14 @@ __kask_dispatch_skills() {
       for a in "$@"; do
         case "$a" in -y|--yes|-g|--global) ;; *) out+=("$a") ;; esac
       done
-      kask outdated "${"${out[@]}"}"
+      kask outdated ${'${out[@]+"${out[@]}"}'}
       ;;
     update)
       local out=()
       for a in "$@"; do
         case "$a" in -y|--yes|-g|--global) ;; *) out+=("$a") ;; esac
       done
-      kask update --diff "${"${out[@]}"}"
+      kask update --diff ${'${out[@]+"${out[@]}"}'}
       ;;
     remove|rm)
       local out=()
@@ -328,7 +331,7 @@ __kask_dispatch_skills() {
           *) out+=("$1"); shift ;;
         esac
       done
-      kask unuse "${"${out[@]}"}"
+      kask unuse ${'${out[@]+"${out[@]}"}'}
       ;;
     *) return 125 ;;
   esac
@@ -362,7 +365,7 @@ __kask_runner_shim() {
       fi
       ;;
   esac
-  command "$runner" "${"${orig[@]}"}"
+  command "$runner" ${'${orig[@]+"${orig[@]}"}'}
 }
 
 npx() { __kask_runner_shim npx "$@"; }

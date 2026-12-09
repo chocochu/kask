@@ -112,7 +112,7 @@ export async function assertValidPinnedLocator(
   }
 
   if (!SAFE_GIT_REMOTE_RE.test(trimmed)) {
-    if (isAbsolute(trimmed) && (await isGitRepositoryPath(trimmed))) {
+    if (source.host === undefined && isAbsolute(trimmed) && (await isGitRepositoryPath(trimmed))) {
       return;
     }
 
