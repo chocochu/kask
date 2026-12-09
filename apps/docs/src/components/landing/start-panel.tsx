@@ -124,7 +124,7 @@ export function StartPanel() {
               ))}
             </div>
             <p className="mt-5 flex flex-wrap gap-x-4 gap-y-1 border-t border-fd-border pt-3.5 text-xs text-fd-muted-foreground">
-              <span>Agent-readable docs</span>
+              <span>Docs for agents</span>
               <a
                 href="/llms.txt"
                 className="font-mono text-fd-primary underline-offset-4 hover:underline"

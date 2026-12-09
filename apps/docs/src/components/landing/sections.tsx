@@ -39,7 +39,7 @@ const footerLinks = [
     ],
   },
   {
-    title: "Machine-readable",
+    title: "For agents",
     links: [
       { href: "/llms.txt", label: "llms.txt" },
       { href: "/llms-full.txt", label: "llms-full.txt" },
@@ -83,11 +83,10 @@ export function Hero() {
           <div>
             <SequenceItem>
               <p className="max-w-xl text-lede text-pretty text-fd-muted-foreground">
-                <span className="font-medium text-fd-foreground">kask</span> is a local-first
-                package manager and MCP server for Agent Skills. Downloads wait in a passive vault
-                at <code className="font-mono text-[0.9em] text-fd-foreground">~/.kask/</code>, each
-                repository pins exactly the skills it uses, and only the coding agents you actually
-                run get linked.
+                <span className="font-medium text-fd-foreground">kask</span> downloads Agent Skills
+                into <code className="font-mono text-[0.9em] text-fd-foreground">~/.kask/</code>,
+                links only what each repository uses, skips folders for tools you don&apos;t have
+                installed, and lets coding agents search your library over MCP.
               </p>
             </SequenceItem>
             <SequenceItem className="mt-8 flex flex-wrap items-center gap-3">
@@ -129,12 +128,12 @@ export function Workflow() {
       <div className="border-t border-fd-border py-20 sm:py-28">
         <Reveal className="max-w-2xl">
           <h2 id="workflow-heading" className={headline}>
-            See exactly what each command writes.
+            What each command writes.
           </h2>
           <p className={lede}>
-            Downloads live once in <code className="font-mono text-[0.9em]">~/.kask/</code> as
-            immutable, content-addressed snapshots. Projects link only the trees they activate,
-            commit a lockfile, and never get a folder they didn&apos;t ask for.
+            Downloaded skills stay in <code className="font-mono text-[0.9em]">~/.kask/</code>.
+            Projects link only what they activate, commit a lockfile, and never get folders for
+            tools you don&apos;t use.
           </p>
         </Reveal>
         <Reveal className="mt-10 sm:mt-14">
@@ -151,45 +150,37 @@ export function Invariants() {
       <div className="grid gap-12 border-t border-fd-border py-20 sm:py-28 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
         <Reveal className="lg:sticky lg:top-24 lg:self-start">
           <h2 id="invariants-heading" className={headline}>
-            Four rules kask never breaks.
+            How kask keeps repos clean.
           </h2>
           <p className={lede}>
-            They hold for every command, every agent, and every MCP call, so nothing shows up in
-            your repositories or your agent&apos;s context by accident.
+            Downloading a skill and enabling it in a project are separate steps, so global skills
+            don&apos;t spill into every workspace.
           </p>
         </Reveal>
 
         <RevealList className="divide-y divide-fd-border">
-          {invariants.map((item, index) => (
-            <RevealListItem
-              key={item.title}
-              className="grid gap-x-8 gap-y-3 py-9 first:pt-0 last:pb-0 sm:grid-cols-[2.5rem_minmax(0,1fr)]"
-            >
-              <span className="pt-1 font-mono text-sm tabular-nums text-fd-primary">
-                {String(index + 1).padStart(2, "0")}
-              </span>
-              <div>
-                <h3 className="text-lg font-semibold tracking-[-0.015em] text-fd-foreground sm:text-xl">
-                  {item.title}
-                </h3>
-                <p className="mt-2.5 max-w-2xl text-[15px] leading-7 text-pretty text-fd-muted-foreground">
-                  <InlineCode text={item.body} />
-                </p>
-                {"tools" in item ? (
-                  <ul
-                    aria-label="MCP tools"
-                    className="mt-4 flex max-w-2xl flex-wrap gap-x-4 gap-y-1.5 font-mono text-[12.5px] text-fd-foreground"
-                  >
-                    {item.tools.map((tool) => (
-                      <li key={tool}>{tool}</li>
-                    ))}
-                  </ul>
-                ) : null}
-                <Link href={item.href} className={`${accentLink} mt-5`}>
-                  {item.linkLabel}
-                  <Arrow />
-                </Link>
-              </div>
+          {invariants.map((item) => (
+            <RevealListItem key={item.title} className="py-9 first:pt-0 last:pb-0">
+              <h3 className="text-lg font-semibold tracking-[-0.015em] text-fd-foreground sm:text-xl">
+                {item.title}
+              </h3>
+              <p className="mt-2.5 max-w-2xl text-[15px] leading-7 text-pretty text-fd-muted-foreground">
+                <InlineCode text={item.body} />
+              </p>
+              {"tools" in item ? (
+                <ul
+                  aria-label="MCP tools"
+                  className="mt-4 flex max-w-2xl flex-wrap gap-x-4 gap-y-1.5 font-mono text-[12.5px] text-fd-foreground"
+                >
+                  {item.tools.map((tool) => (
+                    <li key={tool}>{tool}</li>
+                  ))}
+                </ul>
+              ) : null}
+              <Link href={item.href} className={`${accentLink} mt-5`}>
+                {item.linkLabel}
+                <Arrow />
+              </Link>
             </RevealListItem>
           ))}
         </RevealList>
@@ -208,9 +199,9 @@ export function Agents() {
               Works with the agents you already use.
             </h2>
             <p className={lede}>
-              Fifteen agents read <code className="font-mono text-[0.9em]">.agents/skills/</code>{" "}
-              directly, so they need nothing extra. Four more get a relative symlink folder, created
-              only when kask finds them on your machine or you pin them.
+              Fifteen coding agents read{" "}
+              <code className="font-mono text-[0.9em]">.agents/skills/</code> directly. Four others
+              use their own directory, which kask links only if that tool is installed or pinned.
             </p>
           </div>
           <Link href="/docs/guides/supported-agents" className={`${accentLink} shrink-0`}>
@@ -219,23 +210,23 @@ export function Agents() {
           </Link>
         </Reveal>
 
-        <div className="mt-12 grid gap-12 sm:mt-16 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-16">
+        <Reveal className="mt-12 grid gap-12 sm:mt-16 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-16">
           <div>
             <h3 className="text-sm text-fd-muted-foreground">
               <span className="font-medium text-fd-foreground">Universal</span>, reading{" "}
               <code className="font-mono text-[0.92em]">.agents/skills/</code> directly
             </h3>
-            <RevealList className="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3">
+            <ul className="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3">
               {universalAgents.map((agent) => (
-                <RevealListItem
+                <li
                   key={agent.id}
                   className="flex min-w-0 items-center gap-3 text-[15px] text-fd-foreground"
                 >
                   <AgentIcon id={agent.id} size={20} />
                   <span className="truncate">{agent.shortName ?? agent.name}</span>
-                </RevealListItem>
+                </li>
               ))}
-            </RevealList>
+            </ul>
           </div>
 
           <div>
@@ -243,9 +234,9 @@ export function Agents() {
               <span className="font-medium text-fd-foreground">Adapter-linked</span>, only when
               detected or pinned
             </h3>
-            <RevealList className="mt-6 grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-1">
+            <ul className="mt-6 grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-1">
               {adapterAgents.map((agent) => (
-                <RevealListItem key={agent.id} className="flex min-w-0 items-center gap-3">
+                <li key={agent.id} className="flex min-w-0 items-center gap-3">
                   <AgentIcon id={agent.id} size={20} />
                   <span className="min-w-0">
                     <span className="block text-[15px] leading-5 text-fd-foreground">
@@ -255,11 +246,11 @@ export function Agents() {
                       {agent.projectDir}
                     </code>
                   </span>
-                </RevealListItem>
+                </li>
               ))}
-            </RevealList>
+            </ul>
           </div>
-        </div>
+        </Reveal>
       </div>
     </section>
   );
@@ -269,10 +260,13 @@ export function Closing() {
   return (
     <section className={container}>
       <Reveal className="flex flex-col gap-8 border-t border-fd-border py-20 sm:py-28 lg:flex-row lg:items-end lg:justify-between">
-        <h2 className={`${headline} max-w-2xl`}>
-          Every project gets the skills it needs.{" "}
-          <span className="text-fd-muted-foreground">Nothing more.</span>
-        </h2>
+        <div className="max-w-xl">
+          <h2 className={headline}>Try it in one project.</h2>
+          <p className={lede}>
+            Save skills to <code className="font-mono text-[0.9em]">~/.kask/</code> and enable them
+            in a single repo—your existing global skills stay untouched.
+          </p>
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           <Link href="/docs" className={primaryButton}>
             Read the docs

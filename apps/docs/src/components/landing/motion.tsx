@@ -13,23 +13,22 @@ const sequence: Variants = {
 };
 
 const rise: Variants = {
-  hidden: { opacity: 0, y: 14, filter: "blur(4px)" },
+  hidden: { opacity: 0, y: 10 },
   visible: {
     opacity: 1,
     y: 0,
-    filter: "blur(0px)",
-    transition: { duration: 0.8, ease: easeOutQuint },
+    transition: { duration: 0.55, ease: easeOutQuint },
   },
 };
 
 const group: Variants = {
   hidden: {},
-  visible: { transition: { staggerChildren: 0.05 } },
+  visible: { transition: { staggerChildren: 0.045 } },
 };
 
 const reveal: Variants = {
-  hidden: { opacity: 0, y: 18 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.7, ease: easeOutQuint } },
+  hidden: { opacity: 0, y: 12 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease: easeOutQuint } },
 };
 
 interface WrapperProps {

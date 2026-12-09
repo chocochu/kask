@@ -46,7 +46,7 @@ export function VaultShowcase() {
             className="group relative flex cursor-pointer flex-col items-start gap-0.5 px-3 py-3 text-left transition-colors duration-200 hover:bg-fd-accent focus-visible:-outline-offset-2 sm:px-5 sm:py-4"
           >
             <span className="font-mono text-[11px] tabular-nums text-fd-muted-foreground transition-colors group-data-active:text-fd-primary">
-              {String(itemIndex + 1).padStart(2, "0")}
+              {itemIndex + 1}
             </span>
             <span className="text-[13px] font-medium text-fd-muted-foreground transition-colors group-hover:text-fd-foreground group-data-active:text-fd-foreground sm:text-sm">
               {item.label}

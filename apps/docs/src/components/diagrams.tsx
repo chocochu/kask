@@ -813,7 +813,7 @@ export function ProjectionModesDiagram() {
             fontWeight="600"
             fontFamily="var(--font-mono)"
           >
-            01 · FLAT (DEFAULT)
+            FLAT (DEFAULT)
           </text>
           <text
             x="28"
@@ -899,7 +899,7 @@ export function ProjectionModesDiagram() {
             fontWeight="600"
             fontFamily="var(--font-mono)"
           >
-            02 · ROUTER PACK (--pack)
+            ROUTER PACK (--pack)
           </text>
           <text
             x="288"
@@ -993,7 +993,7 @@ export function ProjectionModesDiagram() {
             fontWeight="600"
             fontFamily="var(--font-mono)"
           >
-            03 · MANUAL (--manual)
+            MANUAL (--manual)
           </text>
           <text
             x="548"

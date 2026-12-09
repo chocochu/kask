@@ -23,12 +23,12 @@ export function getConfig() {
     data: {
       title: "kask — Local-first skill package manager for coding agents",
       description:
-        "Store Agent Skills in a passive, content-addressed vault, activate only what each project needs, and expose progressive vault search over MCP.",
+        "Download Agent Skills once into ~/.kask/, activate only what each project needs, and let coding agents search them over MCP.",
       ogImage: {
         node: (
           <OgCard
-            title="Local-first skill package manager for coding agents."
-            description="A sealed, content-addressed vault for Agent Skills. Pin per project, link only the agents you run, serve over MCP."
+            title="Install skills once. Activate them per project."
+            description="Download Agent Skills into ~/.kask/, pin per project, link only installed coding agents, and search over MCP."
           />
         ),
       },
@@ -60,7 +60,7 @@ export default function HomePage() {
 
 Install skills once. Activate them per project.
 
-kask is a local-first package manager and MCP server for [Agent Skills](https://agentskills.io/specification). Downloads wait in a passive vault at \`~/.kask/\`, each repository pins exactly the skills it uses in \`.agents/skills-lock.json\`, and only the coding agents installed on your machine get linked.
+kask downloads [Agent Skills](https://agentskills.io/specification) into \`~/.kask/\`, links only what each repository uses in \`.agents/skills-lock.json\`, skips folders for coding agents you don't have installed, and lets agents search your library over MCP.
 
 ## Quick Start
 
@@ -78,7 +78,7 @@ ${agentSetupPrompt}
 
 Agent-readable docs live at [\`/llms.txt\`](https://kask.chocology.dev/llms.txt) and [\`/llms-full.txt\`](https://kask.chocology.dev/llms-full.txt). Append \`.md\` to any docs URL for clean Markdown (or send \`Accept: text/markdown\`).
 
-## Four Invariants
+## How kask keeps repos clean
 
 ${invariantList}
 

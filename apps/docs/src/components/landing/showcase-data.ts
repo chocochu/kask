@@ -109,7 +109,7 @@ export const showcaseSteps: ShowcaseStep[] = [
     label: "Save",
     title: "Save to the vault",
     command: "kask add vercel-labs/agent-skills",
-    body: "Skills land in ~/.kask/ as immutable, content-addressed snapshots, catalogued by repository next to everything else you've saved.",
+    body: "Skills are saved in ~/.kask/ by repository. Nothing is linked into your project or ~/.agents/skills/.",
     vault: vault([
       "config",
       ["vaultLock", "updated"],
@@ -136,7 +136,7 @@ export const showcaseSteps: ShowcaseStep[] = [
     label: "Activate",
     title: "Activate in one project",
     command: "kask use vercel-labs/agent-skills#react-best-practices",
-    body: "The project links one exact tree digest, pins it in a committed lockfile, and records what kask owns. Claude Code gets an adapter link only because it was detected.",
+    body: "Links one pinned version into .agents/skills/ and records it in skills-lock.json. Because Claude Code is installed on this machine, .claude/skills/ gets a link too.",
     vault: vault([
       "config",
       "vaultLock",
@@ -173,7 +173,7 @@ export const showcaseSteps: ShowcaseStep[] = [
     label: "Bundle",
     title: "Bundle a whole repository",
     command: "kask use anthropics/skills --pack",
-    body: "A multi-skill repository folds into a single router skill, generated once as an immutable projection. Agents see one entry instead of dozens.",
+    body: "Bundles the whole repository behind one router skill so agents see a single entry instead of dozens.",
     vault: vault([
       "config",
       "vaultLock",
@@ -213,7 +213,7 @@ export const showcaseSteps: ShowcaseStep[] = [
     label: "Reproduce",
     title: "Reproduce on a clean machine",
     command: "kask install --frozen",
-    body: "On CI or a fresh clone with an empty vault, the lockfile alone fetches the pinned snapshots, verifies every digest, and rebuilds the same links. Drift fails the run instead of rewriting the lock.",
+    body: "On CI or a fresh clone, the lockfile fetches the exact pinned versions, verifies every hash, and recreates the links. Any mismatch fails instead of rewriting the lockfile.",
     vault: vault([
       ["store", "added"],
       ["trees", "added"],

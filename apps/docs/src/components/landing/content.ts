@@ -10,7 +10,7 @@ export const packageManagers = Object.keys(installCommands) as PackageManager[];
 
 export const quickstart = [
   {
-    comment: "save a repository to the passive ~/.kask/ vault",
+    comment: "save a repository into ~/.kask/",
     command: "kask add vercel-labs/agent-skills",
   },
   {
@@ -18,18 +18,18 @@ export const quickstart = [
     command: "kask use vercel-labs/agent-skills#react-best-practices",
   },
   {
-    comment: "save a whole repository and activate it as one router pack",
+    comment: "save a repo and bundle it behind one router skill",
     command: "kask add anthropics/skills --use --pack",
   },
   {
-    comment: "restore the pinned set on CI or a fresh clone",
+    comment: "restore the pinned skills on CI or a fresh clone",
     command: "kask install --frozen",
   },
 ] as const;
 
 export const agentSetupParagraphs = [
-  "Read https://kask.chocology.dev/llms.txt (the complete docs are at https://kask.chocology.dev/llms-full.txt) and set up kask on my machine. Check whether `kask` is already installed; if it isn't, install it globally with my preferred package manager (npm, pnpm, or bun).",
-  "Then run `kask agents --json`, `kask migrate --dry-run --json`, and `kask setup --all --allow-root <my-workspace-dir> --dry-run --json` so we can see which coding agents, existing skills, and setup changes apply here. Summarize the dry-run output and wait for my confirmation before applying any migration or config writes. Always use non-interactive flags (`--json`, `-s`, `--all`) and never `--pick`.",
+  "Read https://kask.chocology.dev/llms.txt (full docs at https://kask.chocology.dev/llms-full.txt) and set up kask on my machine. If `kask` isn't installed yet, install it globally with my preferred package manager (npm, pnpm, or bun).",
+  "Then run `kask agents --json`, `kask migrate --dry-run --json`, and `kask setup --all --allow-root <my-workspace-dir> --dry-run --json` to check which coding agents, existing skills, and setup changes apply here. Summarize the dry-run output and wait for my confirmation before applying any migration or config writes. Always use non-interactive flags (`--json`, `-s`, `--all`) and never `--pick`.",
 ] as const;
 
 export const agentSetupPrompt = agentSetupParagraphs.join("\n\n");
@@ -46,26 +46,26 @@ const mcpTools = [
 
 export const invariants = [
   {
-    title: "Passive vault, immutable pins",
-    body: "`kask add` fetches into `~/.kask/` and never touches `~/.agents/skills/`. Each snapshot is a content-addressed tree, so updating the vault can't move another project's pinned revision.",
+    title: "Download once, activate per project",
+    body: "`kask add` stores skills in `~/.kask/` without touching `~/.agents/skills/`. Updating `~/.kask/` leaves every existing project on its pinned version until you run `kask upgrade`.",
     href: "/docs/concepts/vault-and-store",
     linkLabel: "Vault & store",
   },
   {
-    title: "Zero phantom tool folders",
-    body: "Fifteen agents read `.agents/skills/` directly, so kask writes nothing else for them. The four that need their own folder get relative symlinks only when they're detected on your machine or pinned in `config.json`.",
+    title: "No folders for tools you don't use",
+    body: "Fifteen coding agents read `.agents/skills/` directly, so nothing extra is written for them. The four that use their own folder get relative symlinks only if that tool is installed on your machine or pinned in `config.json`.",
     href: "/docs/guides/supported-agents",
     linkLabel: "Supported agents",
   },
   {
-    title: "Reproducible lockfiles, strict ownership",
-    body: "Commit `.agents/skills-lock.json` and `kask install --frozen` rebuilds the project from an empty vault. Machine-local paths are tracked in `.agents/.kask-state.json` and hidden through `.git/info/exclude`, never `.gitignore`.",
+    title: "Same setup on every machine",
+    body: "Commit `.agents/skills-lock.json` and `kask install --frozen` recreates the exact skills on CI or a fresh clone. Local symlinks are hidden in `.git/info/exclude`, so `.gitignore` stays untouched and handwritten files are never overwritten.",
     href: "/docs/concepts/lockfile-and-ownership",
     linkLabel: "Lockfiles & ownership",
   },
   {
-    title: "A direct 7-tool MCP server",
-    body: "`kask mcp` lets agents search and inspect your vault, get stack-aware suggestions, and activate a skill mid-conversation, all inside explicit `--allow-root` boundaries with stdout kept to clean JSON-RPC.",
+    title: "Search and activate over MCP",
+    body: "Run `kask mcp --allow-root ~/code` so agents can search `~/.kask/`, read a skill, get suggestions for the current repo, and activate what they need mid-task—only inside directories you allow.",
     href: "/docs/guides/mcp-server",
     linkLabel: "MCP server",
     tools: mcpTools,
