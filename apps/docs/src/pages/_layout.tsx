@@ -12,6 +12,7 @@ export default async function Layout({
 
   return (
     <HomeLayout
+      className="[--fd-layout-width:1200px]"
       nav={nav}
       links={links}
       githubUrl={githubUrl}
