@@ -1,3 +1,369 @@
+export function BeforeAfterDiagram() {
+  return (
+    <figure className="not-prose my-6 overflow-hidden rounded-xl border border-fd-border bg-fd-card/70">
+      <div className="overflow-x-auto p-5 sm:p-6">
+        <svg
+          role="img"
+          aria-label="Comparison showing global skill installs without kask versus kask's quiet local library with per-project pinned activation."
+          viewBox="0 0 780 264"
+          className="h-auto w-full min-w-[600px]"
+        >
+          <defs>
+            <marker
+              id="ba-arrow"
+              viewBox="0 0 10 10"
+              refX="8"
+              refY="5"
+              markerWidth="6"
+              markerHeight="6"
+              orient="auto-start-reverse"
+            >
+              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--color-fd-muted-foreground)" />
+            </marker>
+            <marker
+              id="ba-arrow-brand"
+              viewBox="0 0 10 10"
+              refX="8"
+              refY="5"
+              markerWidth="6"
+              markerHeight="6"
+              orient="auto-start-reverse"
+            >
+              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--color-fd-primary)" />
+            </marker>
+          </defs>
+
+          {/* Left side: Without kask */}
+          <rect
+            x="12"
+            y="14"
+            width="362"
+            height="236"
+            rx="12"
+            fill="var(--color-fd-background)"
+            stroke="var(--color-fd-border)"
+            strokeWidth="1.25"
+          />
+          <text
+            x="30"
+            y="40"
+            fill="var(--color-fd-muted-foreground)"
+            fontSize="11"
+            fontWeight="600"
+            fontFamily="var(--font-mono)"
+          >
+            TYPICAL GLOBAL INSTALL
+          </text>
+          <text
+            x="30"
+            y="60"
+            fill="var(--color-fd-foreground)"
+            fontSize="13.5"
+            fontWeight="600"
+            fontFamily="var(--default-font-family)"
+          >
+            One shared pile loaded into every project
+          </text>
+
+          <rect
+            x="30"
+            y="78"
+            width="326"
+            height="62"
+            rx="8"
+            fill="var(--color-fd-card)"
+            stroke="var(--color-fd-border)"
+            strokeWidth="1"
+          />
+          <text
+            x="44"
+            y="100"
+            fill="var(--color-fd-foreground)"
+            fontSize="11.5"
+            fontWeight="600"
+            fontFamily="var(--font-mono)"
+          >
+            ~/.agents/skills/ (all 40+ skills active)
+          </text>
+          <text
+            x="44"
+            y="122"
+            fill="var(--color-fd-muted-foreground)"
+            fontSize="10.5"
+            fontFamily="var(--font-mono)"
+          >
+            react · rust · ios · sql · figma · motion · ...
+          </text>
+
+          <line
+            x1="120"
+            y1="140"
+            x2="120"
+            y2="164"
+            stroke="var(--color-fd-muted-foreground)"
+            strokeWidth="1.25"
+            strokeDasharray="3 3"
+            markerEnd="url(#ba-arrow)"
+          />
+          <line
+            x1="264"
+            y1="140"
+            x2="264"
+            y2="164"
+            stroke="var(--color-fd-muted-foreground)"
+            strokeWidth="1.25"
+            strokeDasharray="3 3"
+            markerEnd="url(#ba-arrow)"
+          />
+
+          <rect
+            x="30"
+            y="168"
+            width="156"
+            height="64"
+            rx="8"
+            fill="var(--color-fd-card)"
+            stroke="var(--color-fd-border)"
+            strokeWidth="1"
+          />
+          <text
+            x="44"
+            y="189"
+            fill="var(--color-fd-foreground)"
+            fontSize="11.5"
+            fontWeight="600"
+            fontFamily="var(--default-font-family)"
+          >
+            Any repo
+          </text>
+          <text
+            x="44"
+            y="207"
+            fill="var(--color-fd-muted-foreground)"
+            fontSize="10.5"
+            fontFamily="var(--default-font-family)"
+          >
+            Noisy agent context;
+          </text>
+          <text
+            x="44"
+            y="222"
+            fill="var(--color-fd-muted-foreground)"
+            fontSize="10.5"
+            fontFamily="var(--default-font-family)"
+          >
+            updates hit every repo
+          </text>
+
+          <rect
+            x="200"
+            y="168"
+            width="156"
+            height="64"
+            rx="8"
+            fill="var(--color-fd-card)"
+            stroke="var(--color-fd-border)"
+            strokeWidth="1"
+          />
+          <text
+            x="214"
+            y="189"
+            fill="var(--color-fd-foreground)"
+            fontSize="11.5"
+            fontWeight="600"
+            fontFamily="var(--default-font-family)"
+          >
+            Extra tool folders
+          </text>
+          <text
+            x="214"
+            y="207"
+            fill="var(--color-fd-muted-foreground)"
+            fontSize="10.5"
+            fontFamily="var(--font-mono)"
+          >
+            .claude .cline .trae
+          </text>
+          <text
+            x="214"
+            y="222"
+            fill="var(--color-fd-muted-foreground)"
+            fontSize="10.5"
+            fontFamily="var(--default-font-family)"
+          >
+            left behind or dangling
+          </text>
+
+          {/* Right side: With kask */}
+          <rect
+            x="398"
+            y="14"
+            width="370"
+            height="236"
+            rx="12"
+            fill="var(--color-fd-background)"
+            stroke="var(--color-fd-primary)"
+            strokeOpacity="0.6"
+            strokeWidth="1.5"
+          />
+          <text
+            x="416"
+            y="40"
+            fill="var(--color-fd-primary)"
+            fontSize="11"
+            fontWeight="600"
+            fontFamily="var(--font-mono)"
+          >
+            WITH KASK
+          </text>
+          <text
+            x="416"
+            y="60"
+            fill="var(--color-fd-foreground)"
+            fontSize="13.5"
+            fontWeight="600"
+            fontFamily="var(--default-font-family)"
+          >
+            Quiet local library, exact per-project pins
+          </text>
+
+          <rect
+            x="416"
+            y="78"
+            width="334"
+            height="58"
+            rx="8"
+            fill="var(--color-fd-card)"
+            stroke="var(--color-fd-primary)"
+            strokeOpacity="0.45"
+            strokeWidth="1.15"
+          />
+          <text
+            x="430"
+            y="100"
+            fill="var(--color-fd-foreground)"
+            fontSize="11.5"
+            fontWeight="600"
+            fontFamily="var(--font-mono)"
+          >
+            ~/.kask/ (passive library — inactive until used)
+          </text>
+          <text
+            x="430"
+            y="121"
+            fill="var(--color-fd-muted-foreground)"
+            fontSize="10.5"
+            fontFamily="var(--default-font-family)"
+          >
+            Immutable snapshots · browseable via CLI or MCP
+          </text>
+
+          <line
+            x1="494"
+            y1="136"
+            x2="494"
+            y2="164"
+            stroke="var(--color-fd-primary)"
+            strokeWidth="1.4"
+            markerEnd="url(#ba-arrow-brand)"
+          />
+          <line
+            x1="670"
+            y1="136"
+            x2="670"
+            y2="164"
+            stroke="var(--color-fd-primary)"
+            strokeWidth="1.4"
+            markerEnd="url(#ba-arrow-brand)"
+          />
+
+          <rect
+            x="416"
+            y="168"
+            width="160"
+            height="64"
+            rx="8"
+            fill="var(--color-fd-card)"
+            stroke="var(--color-fd-border)"
+            strokeWidth="1"
+          />
+          <text
+            x="430"
+            y="189"
+            fill="var(--color-fd-foreground)"
+            fontSize="11.5"
+            fontWeight="600"
+            fontFamily="var(--default-font-family)"
+          >
+            Project A (Web)
+          </text>
+          <text
+            x="430"
+            y="207"
+            fill="var(--color-fd-primary)"
+            fontSize="10.5"
+            fontFamily="var(--font-mono)"
+          >
+            animate@v1 · react
+          </text>
+          <text
+            x="430"
+            y="222"
+            fill="var(--color-fd-muted-foreground)"
+            fontSize="10"
+            fontFamily="var(--font-mono)"
+          >
+            .agents/skills-lock.json
+          </text>
+
+          <rect
+            x="590"
+            y="168"
+            width="160"
+            height="64"
+            rx="8"
+            fill="var(--color-fd-card)"
+            stroke="var(--color-fd-border)"
+            strokeWidth="1"
+          />
+          <text
+            x="604"
+            y="189"
+            fill="var(--color-fd-foreground)"
+            fontSize="11.5"
+            fontWeight="600"
+            fontFamily="var(--default-font-family)"
+          >
+            Project B (API)
+          </text>
+          <text
+            x="604"
+            y="207"
+            fill="var(--color-fd-primary)"
+            fontSize="10.5"
+            fontFamily="var(--font-mono)"
+          >
+            sql-pack@v2 (--pack)
+          </text>
+          <text
+            x="604"
+            y="222"
+            fill="var(--color-fd-muted-foreground)"
+            fontSize="10"
+            fontFamily="var(--font-mono)"
+          >
+            only detected adapters
+          </text>
+        </svg>
+      </div>
+      <figcaption className="border-t border-fd-border px-5 py-2.5 text-xs text-fd-muted-foreground">
+        Think of <code className="font-mono">~/.kask/</code> like a local shelf of books: saving a
+        skill doesn&apos;t open it in every workspace—you check out only the ones a project needs.
+      </figcaption>
+    </figure>
+  );
+}
+
 export function ArchitectureDiagram() {
   return (
     <figure className="not-prose my-6 overflow-hidden rounded-xl border border-fd-border bg-fd-card/70">

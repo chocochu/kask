@@ -34,11 +34,9 @@ const quickstartLines = [
   { command: "kask install --frozen", comment: "reproduce cleanly on CI" },
 ] as const;
 
-const agentSetupPrompt = `Read https://kask.chocology.dev/llms.txt, then help me set up kask on this machine:
-1. Install kask globally if it isn't installed yet (npm, pnpm, or bun).
-2. Run \`kask migrate --dry-run --json\` and \`kask setup --all --allow-root <my-workspace> --dry-run --json\` first.
-3. Summarize what you found and ask me to confirm before applying migration, cleaning dangling links, or writing MCP/hook/shell configs.
-Use non-interactive flags (\`--json\`, \`-s\`, \`--all\`; never \`--pick\`).`;
+const agentSetupPrompt = `Read https://kask.chocology.dev/llms.txt and help me set up kask on this machine. If kask isn't installed yet, install it globally with my preferred package manager (npm, pnpm, or bun).
+
+Start by running \`kask migrate --dry-run --json\` and \`kask setup --all --allow-root <my-workspace> --dry-run --json\`, then summarize what you found and ask me to confirm before applying migration, cleaning dangling links, or writing MCP, hook, or shell configs. Always use non-interactive flags (\`--json\`, \`-s\`, \`--all\`; never \`--pick\`).`;
 
 const principles = [
   {

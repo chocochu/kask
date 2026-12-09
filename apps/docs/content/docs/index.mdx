@@ -1,32 +1,29 @@
 ---
 title: Introduction
-description: Local-first Agent Skills package manager and MCP server for AI coding agents.
+description: A local library for Agent Skills—keep skills organized in one place and turn on only what each project needs.
 icon: book-open
 ---
 
-`kask` stores downloaded [Agent Skills](https://agentskills.io/specification) in a **passive, repo-grouped vault** (`~/.kask/`) instead of dumping them into global `~/.agents/skills/`. Projects activate only the skills they need, symlink **only** to coding agents installed on your machine, and reproduce cleanly from `.agents/skills-lock.json`.
+[Agent Skills](https://agentskills.io/specification) teach AI coding agents how to work with specific frameworks, workflows, and conventions. The catch is that once you install a few dozen skills globally, every project inherits all of them—crowding your agent's context, scattering tool-specific folders across repos, and making updates risky.
 
-## Why kask
+`kask` fixes that by separating **downloading a skill** from **using it in a project**:
 
-- **No implicit global pollution** — `kask add` stores snapshots in the passive vault only. `~/.agents/skills/` is never modified unless you explicitly pass `-g` / `--global` or run `kask setup`.
-- **Immutable content-addressed pins** — Every fetched snapshot lives under `~/.kask/store/trees/sha256-<digest>/`. Updating the vault or another repository never mutates a project's pinned revision.
-- **Reproducible project lockfiles** — `.agents/skills-lock.json` is self-sufficient for `kask install --frozen` on CI or a fresh machine with an empty vault.
-- **Zero phantom tool folders** — 15 universal agents read `.agents/skills/` directly. Non-universal adapters (`.claude/skills`, `.cline/skills`, `.trae/skills`, `.continue/skills`) are linked only when detected or pinned.
-- **Strict ownership & atomic writes** — Managed entries live in git-excluded `.agents/.kask-state.json` and exact entries in `.git/info/exclude` (never mutating `.gitignore`). Unowned or locally edited files are never overwritten without `--force`.
-- **Direct 7-tool MCP server** — Coding agents can list, search, inspect, suggest, activate (with `includeContent: true` for same-turn use), and deactivate skills inside explicit `--allow-root` boundaries.
+- **Save once in a quiet local library** — `kask add` downloads skills into `~/.kask/`. They stay out of your agents' way until you turn them on.
+- **Turn on only what each project needs** — `kask use` links the exact skills (or a compact `--pack` bundle) into the current repo and pins their versions in `.agents/skills-lock.json`.
+- **Keep your repos tidy** — The 15 universal coding tools read `.agents/skills/` directly. Extra folders (`.claude/skills`, `.cline/skills`, `.trae/skills`, `.continue/skills`) are linked only when that tool is actually installed on your machine.
+- **Let agents discover skills on demand** — `kask mcp` lets coding agents search your local library, inspect a skill, and activate it mid-conversation without loading everything up front.
+
+<BeforeAfterDiagram />
 
 ## Let Your Coding Agent Set It Up
 
-Every core `kask` command is non-interactive by default and supports `--json`. Paste this prompt into Claude Code, Codex, Cursor, OpenCode, or Gemini CLI to have it inspect your environment and set up `kask` safely:
+Every core `kask` command is non-interactive by default and supports `--json`. Paste this prompt into Claude Code, Codex, Cursor, OpenCode, or Gemini CLI to have it inspect your setup and get `kask` running safely:
 
 <CopyPrompt
   title="Set up kask with your coding agent"
-  prompt={`Read https://kask.chocology.dev/llms.txt and set up kask on my machine:
-1. Check if \`kask\` is installed; if not, install it globally with my preferred package manager (npm, pnpm, or bun).
-2. Run \`kask agents --json\` and \`kask migrate --dry-run --json\` to see what coding agents and existing skills are on this machine.
-3. Run \`kask setup --all --allow-root <my-workspace-dir> --dry-run --json\` to preview bundled skills, MCP registration, and reroute hooks.
-4. Show me the dry-run summary and wait for my confirmation before applying migration or setup changes.
-Always use non-interactive flags (\`--json\`, \`-s\`, \`--all\`; never \`--pick\`).`}
+  prompt={`Read https://kask.chocology.dev/llms.txt and set up kask on my machine. Check if \`kask\` is already installed; if not, install it globally using my preferred package manager (npm, pnpm, or bun).
+
+Next, run \`kask agents --json\`, \`kask migrate --dry-run --json\`, and \`kask setup --all --allow-root <my-workspace-dir> --dry-run --json\` so we can see which coding agents, existing skills, and setup changes apply here. Summarize the dry-run output and wait for my confirmation before applying any migration or config writes, and always use non-interactive flags (\`--json\`, \`-s\`, \`--all\`; never \`--pick\`).`}
 />
 
 <Callout type="info">
@@ -39,29 +36,35 @@ Always use non-interactive flags (\`--json\`, \`-s\`, \`--all\`; never \`--pick\
 
 <Steps>
 <Step>
-### Fetch skills into the passive vault
+### Save skills to your local library
+
+Download a repository (or a single skill) into `~/.kask/` without turning it on globally:
 
 ```sh
 kask add emilkowalski/skills
-kask add emilkowalski/skills -s animate        # fetch a single skill
-kask add emilkowalski/skills --pick            # interactive selection
-kask add ./local-skill --use                   # add a local directory and activate
+kask add emilkowalski/skills -s animate        # save just one skill
+kask add emilkowalski/skills --pick            # pick interactively in a terminal
+kask add ./local-skill --use                   # import a local folder and activate it now
 ```
 </Step>
 
 <Step>
-### Activate skills in a project
+### Turn on skills for one project
+
+Activate a single skill, bundle an entire repository behind one router skill, or make a skill manual-only:
 
 ```sh
 kask use emilkowalski/skills#animate           # flat top-level skill
-kask use emilkowalski/skills --pack            # multi-skill repo as a router pack
-kask use emilkowalski/skills#animate --manual  # disable model auto-invocation
-kask use emilkowalski/skills#animate --copy    # git-trackable self-contained copy
+kask use emilkowalski/skills --pack            # multi-skill repo as a single router pack
+kask use emilkowalski/skills#animate --manual  # explicit / or $ invocation only
+kask use emilkowalski/skills#animate --copy    # self-contained copy you can commit to git
 ```
 </Step>
 
 <Step>
-### Inspect status, suggestions, and health
+### See what's active and get suggestions
+
+Check active skills, let `kask` match skills from your library to the current project's dependencies, or run a health check:
 
 ```sh
 kask status
@@ -71,17 +74,21 @@ kask doctor
 </Step>
 
 <Step>
-### Update the vault and upgrade per project
+### Update safely without breaking other projects
+
+Updating `~/.kask/` never silently changes an existing repo—each project stays on its pinned snapshot until you explicitly upgrade it:
 
 ```sh
 kask outdated
-kask update --diff      # updates vault catalog; pinned projects stay unchanged
-kask upgrade --diff     # advances the current project's pins to latest vault
+kask update --diff      # pull latest into ~/.kask/ (existing projects stay pinned)
+kask upgrade --diff     # advance this project to the latest snapshots in ~/.kask/
 ```
 </Step>
 
 <Step>
-### Reproduce cleanly on CI or a fresh clone
+### Reproduce the same setup on CI or a new machine
+
+Commit `.agents/skills-lock.json`. Anyone cloning the repo can restore the exact skill revisions—even starting from an empty `~/.kask/`:
 
 ```sh
 kask install --frozen
@@ -89,21 +96,33 @@ kask install --frozen
 </Step>
 </Steps>
 
-Every command supports `--json` for machine-readable output.
+## `kask` vs `npx skills`
+
+`kask` is fully compatible with standard [Agent Skills](https://agentskills.io/specification) repositories, so you can install the same skill repos—and migrate existing `npx skills` setups with [`kask migrate`](/docs/guides/migration). Here is how the two workflows differ:
+
+| Capability | `npx skills` | `kask` |
+| --- | --- | --- |
+| **Default install behavior** | Installs straight into `~/.agents/skills/` or active tool folders | Saves into a passive `~/.kask/` library; nothing activates globally unless you pass `-g` |
+| **Tool folders created** | Links across selected agent folders (can leave extra or dangling links behind) | Uses `.agents/skills/` for 15 universal agents; links `.claude/`, `.cline/`, `.trae/`, `.continue/` only when detected or pinned |
+| **Multi-skill repos** | Exposes every selected skill at the top level | Defaults whole-repo activation to a single `--pack` router skill (with `--flat` and `--manual` options) |
+| **Version isolation** | Updating a global skill changes it for every project using it | Snapshots are immutable (`store/trees/sha256-<digest>/`); projects stay pinned until you run `kask upgrade` |
+| **Git & CI reproducibility** | Tracks installs in `.skill-lock.json` | Self-sufficient `.agents/skills-lock.json` for `kask install --frozen` on a clean machine; hides local symlinks in `.git/info/exclude` without touching `.gitignore` |
+| **Agent-driven discovery** | CLI only | Built-in 7-tool `kask mcp` server for searching, inspecting, suggesting, and activating skills mid-turn (`includeContent: true`) |
+| **Switching over** | — | `kask migrate` snapshots existing installs safely; `kask setup` can reroute `npx skills` calls automatically |
 
 ## Next Steps
 
 <Cards>
   <Card title="Installation" href="/docs/installation">
-    Requirements, building from source, and linking the CLI globally.
+    Install with npm, pnpm, or bun, or run from source.
   </Card>
-  <Card title="Vault & Immutable Store" href="/docs/concepts/vault-and-store">
-    How ~/.kask/ stores snapshots, computes tree digests, and handles GC.
+  <Card title="Migration" href="/docs/guides/migration">
+    Bring over existing npx skills, dotagents, or ~/.agents/skills setups safely.
   </Card>
   <Card title="Supported Agents" href="/docs/guides/supported-agents">
     Capability matrix for all 19 supported coding agents.
   </Card>
   <Card title="MCP Server" href="/docs/guides/mcp-server">
-    Expose vault search and project activation over stdio MCP.
+    Let coding agents search your library and activate skills on demand.
   </Card>
 </Cards>

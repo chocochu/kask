@@ -12,12 +12,9 @@ Paste this prompt into your coding agent to audit your existing skills first and
 
 <CopyPrompt
   title="Migrate existing skills to kask"
-  prompt={`Read https://kask.chocology.dev/docs/guides/migration.md and migrate my existing Agent Skills to kask:
-1. Verify \`kask\` is installed (install globally with npm, pnpm, or bun if missing).
-2. Run \`kask migrate --dry-run --json\` (and include \`--project <path>\` for any project I mention) without modifying disk.
-3. Report: legacy lockfiles found, unmanaged skills to snapshot into \`~/.kask/\`, external symlinks skipped, and any dangling legacy symlinks.
-4. Wait for my confirmation, then run \`kask migrate --apply\` (plus \`--include-external\` or \`kask migrate --clean-links\` only if I approve).
-5. Offer to run \`kask setup --all --allow-root <my-workspace-dir> --dry-run\` next so future skill installs route through kask.`}
+  prompt={`Read https://kask.chocology.dev/docs/guides/migration.md and migrate my existing Agent Skills to kask. First verify that \`kask\` is installed (install it globally with npm, pnpm, or bun if missing), then run \`kask migrate --dry-run --json\` without modifying disk (and include \`--project <path>\` for any project I mention).
+
+Report the legacy lockfiles found, the unmanaged skills that will be snapshotted into \`~/.kask/\`, any external symlinks skipped, and any dangling legacy symlinks. Wait for my confirmation before running \`kask migrate --apply\` (or \`--include-external\` / \`kask migrate --clean-links\`), and afterwards offer to preview \`kask setup --all --allow-root <my-workspace-dir> --dry-run\` so future skill installs route through kask.`}
 />
 
 ## Supported Sources
