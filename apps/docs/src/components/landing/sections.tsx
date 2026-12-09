@@ -2,7 +2,7 @@ import { Link } from "fumapress/client";
 import { AgentIcon, SUPPORTED_AGENTS } from "../agent-icons";
 import { KaskMark } from "../brand";
 import { invariants } from "./content";
-import { InlineCode } from "./inline-code";
+import { InlineCode } from "../inline-code";
 import { Reveal, RevealList, RevealListItem, Sequence, SequenceItem, SequenceLine } from "./motion";
 import { StartPanel } from "./start-panel";
 import { VaultShowcase } from "./vault-showcase";

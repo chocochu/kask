@@ -9,19 +9,19 @@ icon: lock
 ## Project Filesystem Layout
 
 <Files>
-  <Folder name="<project>" defaultOpen>
-    <Folder name=".agents" defaultOpen>
-      <File name="skills-lock.json (committed)" />
-      <File name=".kask-state.json (git-excluded)" />
-      <File name=".kask.lock (git-excluded)" />
-        <Folder name="skills" defaultOpen>
-          <File name="react-best-practices -> ~/.kask/store/trees/sha256-..." />
-          <File name="anthropics -> ~/.kask/store/projections/sha256-..." />
-        </Folder>
+  <Folder name="<project>/" defaultOpen>
+    <Folder name=".agents/" defaultOpen>
+      <File name="skills-lock.json" note="committed" />
+      <File name=".kask-state.json" note="git-excluded" />
+      <File name=".kask.lock" note="git-excluded" />
+      <Folder name="skills/" defaultOpen>
+        <File name="react-best-practices" target="~/.kask/store/trees/sha256-…" />
+        <File name="anthropics" target="~/.kask/store/projections/sha256-…" />
       </Folder>
-      <Folder name=".claude/skills (only if Claude Code detected/pinned)">
-        <File name="react-best-practices -> ../../.agents/skills/react-best-practices" />
-      </Folder>
+    </Folder>
+    <Folder name=".claude/skills/" note="only if Claude Code is detected or pinned" defaultOpen>
+      <File name="react-best-practices" target="../../.agents/skills/react-best-practices" />
+    </Folder>
   </Folder>
 </Files>
 

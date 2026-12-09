@@ -1,65 +1,56 @@
+import type { ReactNode } from "react";
+
 interface MarkProps {
   label?: string;
 }
 
-export function Yes({ label }: MarkProps) {
+interface MarkShellProps extends MarkProps {
+  name: string;
+  className: string;
+  children: ReactNode;
+}
+
+function Mark({ name, label, className, children }: MarkShellProps) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-fd-foreground whitespace-nowrap">
+    <span className="whitespace-nowrap">
       <svg
+        role="img"
+        aria-label={name}
         viewBox="0 0 20 20"
         fill="none"
         stroke="currentColor"
-        strokeWidth="2.2"
+        strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
-        aria-label={label ? undefined : "Yes"}
-        aria-hidden={label ? true : undefined}
-        className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+        className={`inline-block size-4 align-[-0.2em] ${className}`}
       >
-        <polyline points="4.5 10.5 8.5 14.5 15.5 6" />
+        {children}
       </svg>
-      {label ? <span className="text-xs text-fd-muted-foreground">{label}</span> : null}
+      {label ? <span className="ms-1.5 text-[13px] text-fd-muted-foreground">{label}</span> : null}
     </span>
+  );
+}
+
+export function Yes({ label }: MarkProps) {
+  return (
+    <Mark name="Yes" label={label} className="text-fd-primary">
+      <path d="M4.5 10.5 8.5 14.5 15.5 6" strokeWidth="2.2" />
+    </Mark>
   );
 }
 
 export function No({ label }: MarkProps) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-fd-muted-foreground whitespace-nowrap">
-      <svg
-        viewBox="0 0 20 20"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        aria-label={label ? undefined : "No"}
-        aria-hidden={label ? true : undefined}
-        className="size-4 shrink-0 opacity-55"
-      >
-        <line x1="6" y1="6" x2="14" y2="14" />
-        <line x1="14" y1="6" x2="6" y2="14" />
-      </svg>
-      {label ? <span className="text-xs">{label}</span> : null}
-    </span>
+    <Mark name="No" label={label} className="text-fd-muted-foreground opacity-50">
+      <path d="M6.5 6.5l7 7M13.5 6.5l-7 7" strokeWidth="1.8" />
+    </Mark>
   );
 }
 
 export function Partial({ label }: MarkProps) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-fd-muted-foreground whitespace-nowrap">
-      <svg
-        viewBox="0 0 20 20"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        aria-label={label ? undefined : "Partial"}
-        aria-hidden={label ? true : undefined}
-        className="size-4 shrink-0 text-fd-primary"
-      >
-        <line x1="5" y1="10" x2="15" y2="10" />
-      </svg>
-      {label ? <span className="text-xs">{label}</span> : null}
-    </span>
+    <Mark name="Partial" label={label} className="text-fd-muted-foreground">
+      <path d="M5.5 10h9" />
+    </Mark>
   );
 }

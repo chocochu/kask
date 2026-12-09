@@ -10,23 +10,23 @@ icon: cpu
 
 No extra project folders are created for these agents. Global (`-g`) installs land in `~/.agents/skills/`, which universal agents also read (individual agent global paths are still tracked for legacy-link detection during `kask migrate`).
 
-| Agent | ID | Picker | `--manual` Support | `kask setup` Automation |
-| --- | --- | --- | --- | --- |
-| <AgentLabel id="codex" /> | `codex` | `$` | `agents/openai.yaml` | MCP (`$CODEX_HOME/config.toml`), Hooks (`$CODEX_HOME/hooks.json`) |
-| <AgentLabel id="opencode" /> | `opencode` | `/` | — | MCP (`opencode.json` / `.jsonc`), Hooks (`plugins/kask-reroute.ts`, 2.x only) |
-| <AgentLabel id="gemini-cli" /> | `gemini-cli` | `/` | — | MCP & Hooks (`~/.gemini/settings.json`) |
-| <AgentLabel id="cursor" /> | `cursor` | `/` | `disable-model-invocation` | MCP (`~/.cursor/mcp.json`), Hooks (`~/.cursor/hooks.json`) |
-| <AgentLabel id="github-copilot" /> | `github-copilot` | `/` | `disable-model-invocation` (VS Code) | — |
-| <AgentLabel id="antigravity" /> | `antigravity` | `/` | — | — |
-| <AgentLabel id="amp" /> | `amp` | `/` | — | — |
-| <AgentLabel id="windsurf" /> | `windsurf` | `/` | — | — |
-| <AgentLabel id="kiro-cli" /> | `kiro-cli` | `/` | — | — |
-| <AgentLabel id="zed" /> | `zed` | `/` | — | — |
-| <AgentLabel id="goose" /> | `goose` | none | — | — |
-| <AgentLabel id="openhands" /> | `openhands` | none | — | — |
-| <AgentLabel id="qwen-code" /> | `qwen-code` | `/` | — | — |
-| <AgentLabel id="junie" /> | `junie` | none | — | — |
-| <AgentLabel id="augment" /> | `augment` | `/` | — | — |
+| Agent | Picker | `--manual` support | `kask setup` automation |
+| --- | --- | --- | --- |
+| <AgentLabel id="codex" showId /> | `$` | `agents/openai.yaml` | MCP `$CODEX_HOME/config.toml`<br />Hooks `$CODEX_HOME/hooks.json` |
+| <AgentLabel id="opencode" showId /> | `/` | — | MCP `opencode.json` / `.jsonc`<br />Hooks `plugins/kask-reroute.ts` (2.x only) |
+| <AgentLabel id="gemini-cli" showId /> | `/` | — | MCP and hooks `~/.gemini/settings.json` |
+| <AgentLabel id="cursor" showId /> | `/` | `disable-model-invocation` | MCP `~/.cursor/mcp.json`<br />Hooks `~/.cursor/hooks.json` |
+| <AgentLabel id="github-copilot" showId /> | `/` | `disable-model-invocation`<br />(VS Code) | — |
+| <AgentLabel id="antigravity" showId /> | `/` | — | — |
+| <AgentLabel id="amp" showId /> | `/` | — | — |
+| <AgentLabel id="windsurf" showId /> | `/` | — | — |
+| <AgentLabel id="kiro-cli" showId /> | `/` | — | — |
+| <AgentLabel id="zed" showId /> | `/` | — | — |
+| <AgentLabel id="goose" showId /> | none | — | — |
+| <AgentLabel id="openhands" showId /> | none | — | — |
+| <AgentLabel id="qwen-code" showId /> | `/` | — | — |
+| <AgentLabel id="junie" showId /> | none | — | — |
+| <AgentLabel id="augment" showId /> | `/` | — | — |
 
 <Callout type="info">
   **Antigravity global installs**: Antigravity reads project `.agents/skills/` directly, but reads
@@ -44,12 +44,12 @@ No extra project folders are created for these agents. Global (`-g`) installs la
 
 Adapter links are relative symlinks (`<adapter-skills-dir>/<skill>` → `../../.agents/skills/<skill>`) created **only** when the agent is detected on your machine or pinned in `config.json`. Empty kask-created adapter directories are cleaned up automatically when unused.
 
-| Agent | ID | Project Skills Dir | Global Skills Dir | Picker | `--manual` Support | `kask setup` Automation |
-| --- | --- | --- | --- | --- | --- | --- |
-| <AgentLabel id="claude-code" /> | `claude-code` | `.claude/skills` | `~/.claude/skills` | `/` | `disable-model-invocation` | MCP (`~/.claude.json`), Hooks (`~/.claude/settings.json`) |
-| <AgentLabel id="cline" /> | `cline` | `.cline/skills` | `~/.cline/skills` | `/` | — | — |
-| <AgentLabel id="trae" /> | `trae` | `.trae/skills` | `~/.trae/skills` | `/` | — | — |
-| <AgentLabel id="continue" /> | `continue` | `.continue/skills` | `~/.continue/skills` | `/` | — | — |
+| Agent | Skills dir (project, global) | Picker | `--manual` support | `kask setup` automation |
+| --- | --- | --- | --- | --- |
+| <AgentLabel id="claude-code" showId /> | `.claude/skills`<br />`~/.claude/skills` | `/` | `disable-model-invocation` | MCP `~/.claude.json`<br />Hooks `~/.claude/settings.json` |
+| <AgentLabel id="cline" showId /> | `.cline/skills`<br />`~/.cline/skills` | `/` | — | — |
+| <AgentLabel id="trae" showId /> | `.trae/skills`<br />`~/.trae/skills` | `/` | — | — |
+| <AgentLabel id="continue" showId /> | `.continue/skills`<br />`~/.continue/skills` | `/` | — | — |
 
 <Callout type="info">
   When `$CLAUDE_CONFIG_DIR` is set, Claude Code's global skills directory, hooks (`settings.json`),

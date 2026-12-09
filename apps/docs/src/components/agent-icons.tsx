@@ -112,15 +112,28 @@ interface AgentLabelProps {
   id: AgentId;
   label?: string;
   size?: number;
+  showId?: boolean;
 }
 
-export function AgentLabel({ id, label, size = 16 }: AgentLabelProps) {
-  const agent = AGENT_MAP[id];
+export function AgentLabel({ id, label, size = 16, showId = false }: AgentLabelProps) {
+  const name = label ?? AGENT_MAP[id].name;
+
+  if (showId) {
+    return (
+      <span className="inline-grid grid-cols-[auto_auto] items-baseline gap-x-2.5 whitespace-nowrap">
+        <AgentIcon id={id} size={size} className="row-span-2 mt-[0.2em] self-start" />
+        <span className="font-medium text-fd-foreground">{name}</span>
+        <code className="not-prose col-start-2 font-mono text-xs leading-5 text-fd-muted-foreground">
+          {id}
+        </code>
+      </span>
+    );
+  }
 
   return (
-    <span className="inline-flex items-center gap-2 font-medium text-fd-foreground whitespace-nowrap">
-      <AgentIcon id={id} size={size} />
-      <span>{label ?? agent.name}</span>
+    <span className="whitespace-nowrap font-medium text-fd-foreground">
+      <AgentIcon id={id} size={size} className="me-1.5 align-[-0.2em]" />
+      {name}
     </span>
   );
 }

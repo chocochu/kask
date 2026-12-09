@@ -45,6 +45,7 @@
 }
 
 :root {
+  --color-fd-info: var(--color-fd-primary);
   --kask-shadow-raised:
     inset 0 1px 0 rgb(255 255 255 / 0.7), 0 1px 2px rgb(52 36 20 / 0.05),
     0 16px 40px -20px rgb(52 36 20 / 0.22);
@@ -98,4 +99,105 @@
   ::selection {
     background-color: color-mix(in oklab, var(--color-brand) 26%, transparent);
   }
+}
+
+#nd-sidebar {
+  box-shadow: var(--kask-shadow-soft);
+}
+
+#nd-page h1:not(.prose h1) {
+  font-size: clamp(1.875rem, 1.6rem + 0.9vw, 2.25rem);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+#nd-page h1:not(.prose h1) + p {
+  font-size: var(--text-lede);
+  line-height: var(--text-lede--line-height);
+  letter-spacing: var(--text-lede--letter-spacing);
+  text-wrap: pretty;
+}
+
+.prose :where(h2):not(:where(.not-prose, .not-prose *)) {
+  letter-spacing: -0.022em;
+}
+
+.prose :where(h3, h4):not(:where(.not-prose, .not-prose *)) {
+  letter-spacing: -0.012em;
+}
+
+.prose :where(code):not(:where(.not-prose, .not-prose *, pre *)) {
+  border: 0;
+  border-radius: 5px;
+  background: var(--color-fd-accent);
+  padding: 0.1em 0.32em;
+  font-size: 0.86em;
+}
+
+.prose :where(table):not(:where(.not-prose, .not-prose *)) {
+  border-radius: var(--radius-xl);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.prose :where(th, td):not(:where(.not-prose, .not-prose *)) {
+  border-inline-start: 0;
+  padding: 0.6875rem 0.875rem;
+}
+
+.prose :where(td):not(:where(.not-prose, .not-prose *)) {
+  vertical-align: baseline;
+}
+
+.prose :where(thead th):not(:where(.not-prose, .not-prose *)) {
+  background: transparent;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.prose :where(th, td) :where(code):not(:where(.not-prose *)) {
+  white-space: nowrap;
+}
+
+.prose figure.shiki {
+  line-height: 1.5rem;
+}
+
+.fd-steps {
+  border-color: var(--color-fd-border);
+}
+
+.fd-step::before {
+  inset-inline-start: -0.875rem;
+  margin-top: 0.125rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid var(--color-fd-border);
+  background: var(--color-fd-popover);
+  box-shadow: var(--kask-shadow-soft);
+  color: var(--color-fd-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-card] {
+  background: var(--color-fd-popover);
+  transition-property: background-color, border-color, box-shadow;
+  transition-duration: 200ms;
+}
+
+a[data-card]:hover {
+  border-color: color-mix(in oklab, var(--color-fd-foreground) 20%, transparent);
+  background: var(--color-fd-popover);
+  box-shadow: var(--kask-shadow-soft);
+}
+
+[data-card] > h3 {
+  font-size: 0.9375rem;
+  letter-spacing: -0.01em;
+  color: var(--color-fd-foreground);
 }

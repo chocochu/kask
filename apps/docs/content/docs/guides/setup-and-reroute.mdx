@@ -60,12 +60,12 @@ kask setup --mcp --allow-root ~/workspace
 
 Installs agent hooks that intercept legacy `npx skills`, `pnpx skills`, `bunx skills`, and direct `skills <subcommand>` shell calls made by coding agents. Claude Code, Cursor, Codex, and Gemini CLI invoke `kask hook-reroute`, while OpenCode installs a standalone TypeScript plugin that rejects legacy commands inline:
 
-| Agent | Hook Location | Notes |
+| Agent | Hook location | Notes |
 | --- | --- | --- |
-| <AgentLabel id="claude-code" /> | `$CLAUDE_CONFIG_DIR/settings.json` (`PreToolUse`, matcher `Bash`) | Invokes `kask hook-reroute`; replaces stale entries in place |
-| <AgentLabel id="cursor" /> | `~/.cursor/hooks.json` (`beforeShellExecution`) | Regex matcher invoking `kask hook-reroute` |
-| <AgentLabel id="codex" /> | `$CODEX_HOME/hooks.json` (`PreToolUse`, matcher `Bash`) | Invokes `kask hook-reroute`; trust once in Codex via `/hooks` |
-| <AgentLabel id="gemini-cli" /> | `~/.gemini/settings.json` (`BeforeTool`, matcher `^run_shell_command$`) | Invokes `kask hook-reroute`; preserves other hooks |
+| <AgentLabel id="claude-code" /> | `$CLAUDE_CONFIG_DIR/settings.json`<br />`PreToolUse`, matcher `Bash` | Invokes `kask hook-reroute`; replaces stale entries in place |
+| <AgentLabel id="cursor" /> | `~/.cursor/hooks.json`<br />`beforeShellExecution` | Regex matcher invoking `kask hook-reroute` |
+| <AgentLabel id="codex" /> | `$CODEX_HOME/hooks.json`<br />`PreToolUse`, matcher `Bash` | Invokes `kask hook-reroute`; trust once in Codex via `/hooks` |
+| <AgentLabel id="gemini-cli" /> | `~/.gemini/settings.json`<br />`BeforeTool`, matcher `^run_shell_command$` | Invokes `kask hook-reroute`; preserves other hooks |
 | <AgentLabel id="opencode" /> | `$XDG_CONFIG_HOME/opencode/plugins/kask-reroute.ts` | Standalone OpenCode 2.x plugin throwing inline in `execute.before` |
 
 Re-running `kask setup --hooks` updates existing kask hook entries in place without disturbing other hooks.

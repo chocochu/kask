@@ -11,34 +11,34 @@ Unlike tools that install every downloaded skill straight into global `~/.agents
 ## Vault Layout
 
 <Files>
-  <Folder name="~/.kask" defaultOpen>
+  <Folder name="~/.kask/" defaultOpen>
     <File name="config.json" />
     <File name="vault-lock.json" />
     <File name="projects.json" />
     <File name="vault.lock" />
-    <Folder name="bundled">
-      <Folder name="kask-migrate-and-reroute">
+    <Folder name="bundled/">
+      <Folder name="kask-migrate-and-reroute/">
         <File name="sha256-<digest>/" />
       </Folder>
     </Folder>
-    <Folder name="store" defaultOpen>
-      <Folder name="trees">
+    <Folder name="store/" defaultOpen>
+      <Folder name="trees/">
         <File name="sha256-<digest>/" />
       </Folder>
-      <Folder name="projections">
+      <Folder name="projections/">
         <File name="sha256-<digest>/" />
       </Folder>
     </Folder>
-    <Folder name="vault" defaultOpen>
-      <Folder name="vercel-labs/agent-skills" defaultOpen>
-        <File name="react-best-practices -> ../../../store/trees/sha256-..." />
-        <File name="web-design-guidelines -> ../../../store/trees/sha256-..." />
+    <Folder name="vault/" defaultOpen>
+      <Folder name="vercel-labs/agent-skills/" defaultOpen>
+        <File name="react-best-practices" target="../../../store/trees/sha256-…" />
+        <File name="web-design-guidelines" target="../../../store/trees/sha256-…" />
       </Folder>
-      <Folder name="gitlab.com/acme/skills">
-        <File name="deploy -> ../../../../store/trees/sha256-..." />
+      <Folder name="gitlab.com/acme/skills/">
+        <File name="deploy" target="../../../../store/trees/sha256-…" />
       </Folder>
-      <Folder name="_local">
-        <File name="custom-skill -> ../../store/trees/sha256-..." />
+      <Folder name="_local/">
+        <File name="custom-skill" target="../../store/trees/sha256-…" />
       </Folder>
     </Folder>
   </Folder>

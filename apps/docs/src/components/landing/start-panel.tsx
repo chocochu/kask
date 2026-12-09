@@ -5,8 +5,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { Fragment, useState, type ReactNode } from "react";
 import { AgentIcon, AGENT_MAP, type AgentId } from "../agent-icons";
 import { AutoHeight } from "./auto-height";
-import { CopyButton } from "./copy-button";
-import { InlineCode } from "./inline-code";
+import { CopyButton } from "../copy-button";
+import { InlineCode } from "../inline-code";
 import {
   agentSetupParagraphs,
   agentSetupPrompt,

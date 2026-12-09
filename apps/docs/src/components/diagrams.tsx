@@ -1,1330 +1,439 @@
+import type { ReactNode } from "react";
+import { AgentIcon, type AgentId } from "./agent-icons";
+import { TreeIcon } from "./files";
+
+interface Entry {
+  term: string;
+  detail: ReactNode;
+}
+
+interface TreeChild {
+  name: string;
+  note?: string;
+  link?: boolean;
+}
+
+const mcpAgents: AgentId[] = ["claude-code", "codex", "cursor", "gemini-cli", "opencode"];
+
+const arrowPaths = {
+  down: ["M12 4v15", "m6 13 6 6 6-6"],
+  both: ["M12 4v16", "m7 8.5 5-5 5 5", "m7 15.5 5 5 5-5"],
+} as const;
+
+function Figure({ caption, children }: { caption?: ReactNode; children: ReactNode }) {
+  return (
+    <figure className="not-prose @container/figure my-8">
+      <div className="rounded-2xl border border-fd-border bg-fd-card p-2 sm:p-3">{children}</div>
+      {caption ? (
+        <figcaption className="mt-3 px-1 text-[13px] leading-5 text-pretty text-fd-muted-foreground">
+          {caption}
+        </figcaption>
+      ) : null}
+    </figure>
+  );
+}
+
+function Node({
+  title,
+  meta,
+  accent = false,
+  children,
+}: {
+  title: ReactNode;
+  meta?: ReactNode;
+  accent?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <div
+      className={`@container rounded-xl border bg-fd-popover px-4 py-3.5 ${accent ? "border-fd-primary/35" : "border-fd-border"}`}
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+        <p className="text-[13.5px] font-medium tracking-[-0.005em] text-fd-foreground">{title}</p>
+        {meta ? <div className="text-xs text-fd-muted-foreground">{meta}</div> : null}
+      </div>
+      {children ? <div className="mt-2.5">{children}</div> : null}
+    </div>
+  );
+}
+
+function Entries({ items }: { items: Entry[] }) {
+  return (
+    <dl className="space-y-2 @lg:space-y-1.5">
+      {items.map((item) => (
+        <div
+          key={item.term}
+          className="@lg:grid @lg:grid-cols-[minmax(0,10.5rem)_minmax(0,1fr)] @lg:gap-x-4"
+        >
+          <dt className="font-mono text-xs leading-5 text-fd-foreground">{item.term}</dt>
+          <dd className="text-[12.5px] leading-5 text-pretty text-fd-muted-foreground">
+            {item.detail}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Detail({ children }: { children: ReactNode }) {
+  return <p className="text-[12.5px] leading-5 text-pretty text-fd-muted-foreground">{children}</p>;
+}
+
+function Mono({ children }: { children: ReactNode }) {
+  return <code className="font-mono text-[0.92em] text-fd-foreground">{children}</code>;
+}
+
+function Tokens({ items }: { items: string[] }) {
+  return (
+    <ul className="flex flex-wrap gap-x-3.5 gap-y-1 font-mono text-xs leading-5 text-fd-foreground">
+      {items.map((item) => (
+        <li key={item}>{item}</li>
+      ))}
+    </ul>
+  );
+}
+
+function Connector({
+  label,
+  brand = false,
+  direction = "down",
+}: {
+  label?: ReactNode;
+  brand?: boolean;
+  direction?: keyof typeof arrowPaths;
+}) {
+  return (
+    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2.5 py-1.5">
+      <span />
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className={`size-4 ${brand ? "text-fd-primary" : "text-fd-muted-foreground/70"}`}
+      >
+        {arrowPaths[direction].map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </svg>
+      {label ? (
+        <span
+          className={`font-mono text-[11.5px] ${brand ? "text-fd-primary" : "text-fd-muted-foreground"}`}
+        >
+          {label}
+        </span>
+      ) : (
+        <span />
+      )}
+    </div>
+  );
+}
+
+function Pair({ children }: { children: ReactNode }) {
+  return <div className="grid gap-2 @md/figure:grid-cols-2">{children}</div>;
+}
+
 export function BeforeAfterDiagram() {
   return (
-    <figure className="not-prose my-6 overflow-hidden rounded-xl border border-fd-border bg-fd-card/70">
-      <div className="overflow-x-auto p-5 sm:p-6">
-        <svg
-          role="img"
-          aria-label="Comparison showing global skill installs without kask versus kask's quiet local library with per-project pinned activation."
-          viewBox="0 0 780 264"
-          className="h-auto w-full min-w-[600px]"
-        >
-          <defs>
-            <marker
-              id="ba-arrow"
-              viewBox="0 0 10 10"
-              refX="8"
-              refY="5"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto-start-reverse"
-            >
-              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--color-fd-muted-foreground)" />
-            </marker>
-            <marker
-              id="ba-arrow-brand"
-              viewBox="0 0 10 10"
-              refX="8"
-              refY="5"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto-start-reverse"
-            >
-              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--color-fd-primary)" />
-            </marker>
-          </defs>
+    <Figure
+      caption={
+        <>
+          Think of <Mono>~/.kask/</Mono> as a shelf of books: saving a skill doesn&apos;t open it in
+          every workspace. Each project checks out only the ones it needs.
+        </>
+      }
+    >
+      <div className="grid divide-y divide-fd-border @2xl/figure:grid-cols-2 @2xl/figure:divide-x @2xl/figure:divide-y-0">
+        <div className="row-span-5 grid min-w-0 grid-rows-subgrid p-2 pb-4 @2xl/figure:pe-4 @2xl/figure:pb-2">
+          <SideHeader label="Without kask" title="Every skill loads in every project" />
+          <Node title={<Mono>~/.agents/skills/</Mono>} meta="40+ skills, all active">
+            <Tokens items={["react", "rust", "ios", "sql", "figma", "motion", "…"]} />
+          </Node>
+          <Connector label="loaded everywhere" />
+          <Node title="Every repo">
+            <Detail>Noisy agent context, and one update changes every project.</Detail>
+          </Node>
+          <div className="grid pt-2">
+            <Node title="Tool folders">
+              <Detail>
+                <Mono>.claude</Mono> <Mono>.cline</Mono> <Mono>.trae</Mono> left behind or dangling.
+              </Detail>
+            </Node>
+          </div>
+        </div>
 
-          {/* Left side: Without kask */}
-          <rect
-            x="12"
-            y="14"
-            width="362"
-            height="236"
-            rx="12"
-            fill="var(--color-fd-background)"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1.25"
-          />
-          <text
-            x="30"
-            y="40"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="11"
-            fontWeight="600"
-            fontFamily="var(--font-mono)"
-          >
-            TYPICAL GLOBAL INSTALL
-          </text>
-          <text
-            x="30"
-            y="60"
-            fill="var(--color-fd-foreground)"
-            fontSize="13.5"
-            fontWeight="600"
-            fontFamily="var(--default-font-family)"
-          >
-            One shared pile loaded into every project
-          </text>
-
-          <rect
-            x="30"
-            y="78"
-            width="326"
-            height="62"
-            rx="8"
-            fill="var(--color-fd-card)"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1"
-          />
-          <text
-            x="44"
-            y="100"
-            fill="var(--color-fd-foreground)"
-            fontSize="11.5"
-            fontWeight="600"
-            fontFamily="var(--font-mono)"
-          >
-            ~/.agents/skills/ (all 40+ skills active)
-          </text>
-          <text
-            x="44"
-            y="122"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            react · rust · ios · sql · figma · motion · ...
-          </text>
-
-          <line
-            x1="120"
-            y1="140"
-            x2="120"
-            y2="164"
-            stroke="var(--color-fd-muted-foreground)"
-            strokeWidth="1.25"
-            strokeDasharray="3 3"
-            markerEnd="url(#ba-arrow)"
-          />
-          <line
-            x1="264"
-            y1="140"
-            x2="264"
-            y2="164"
-            stroke="var(--color-fd-muted-foreground)"
-            strokeWidth="1.25"
-            strokeDasharray="3 3"
-            markerEnd="url(#ba-arrow)"
-          />
-
-          <rect
-            x="30"
-            y="168"
-            width="156"
-            height="64"
-            rx="8"
-            fill="var(--color-fd-card)"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1"
-          />
-          <text
-            x="44"
-            y="189"
-            fill="var(--color-fd-foreground)"
-            fontSize="11.5"
-            fontWeight="600"
-            fontFamily="var(--default-font-family)"
-          >
-            Any repo
-          </text>
-          <text
-            x="44"
-            y="207"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--default-font-family)"
-          >
-            Noisy agent context;
-          </text>
-          <text
-            x="44"
-            y="222"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--default-font-family)"
-          >
-            updates hit every repo
-          </text>
-
-          <rect
-            x="200"
-            y="168"
-            width="156"
-            height="64"
-            rx="8"
-            fill="var(--color-fd-card)"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1"
-          />
-          <text
-            x="214"
-            y="189"
-            fill="var(--color-fd-foreground)"
-            fontSize="11.5"
-            fontWeight="600"
-            fontFamily="var(--default-font-family)"
-          >
-            Extra tool folders
-          </text>
-          <text
-            x="214"
-            y="207"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            .claude .cline .trae
-          </text>
-          <text
-            x="214"
-            y="222"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--default-font-family)"
-          >
-            left behind or dangling
-          </text>
-
-          {/* Right side: With kask */}
-          <rect
-            x="398"
-            y="14"
-            width="370"
-            height="236"
-            rx="12"
-            fill="var(--color-fd-background)"
-            stroke="var(--color-fd-primary)"
-            strokeOpacity="0.6"
-            strokeWidth="1.5"
-          />
-          <text
-            x="416"
-            y="40"
-            fill="var(--color-fd-primary)"
-            fontSize="11"
-            fontWeight="600"
-            fontFamily="var(--font-mono)"
-          >
-            WITH KASK
-          </text>
-          <text
-            x="416"
-            y="60"
-            fill="var(--color-fd-foreground)"
-            fontSize="13.5"
-            fontWeight="600"
-            fontFamily="var(--default-font-family)"
-          >
-            Quiet local library, exact per-project pins
-          </text>
-
-          <rect
-            x="416"
-            y="78"
-            width="334"
-            height="58"
-            rx="8"
-            fill="var(--color-fd-card)"
-            stroke="var(--color-fd-primary)"
-            strokeOpacity="0.45"
-            strokeWidth="1.15"
-          />
-          <text
-            x="430"
-            y="100"
-            fill="var(--color-fd-foreground)"
-            fontSize="11.5"
-            fontWeight="600"
-            fontFamily="var(--font-mono)"
-          >
-            ~/.kask/ (passive library — inactive until used)
-          </text>
-          <text
-            x="430"
-            y="121"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--default-font-family)"
-          >
-            Immutable snapshots · browseable via CLI or MCP
-          </text>
-
-          <line
-            x1="494"
-            y1="136"
-            x2="494"
-            y2="164"
-            stroke="var(--color-fd-primary)"
-            strokeWidth="1.4"
-            markerEnd="url(#ba-arrow-brand)"
-          />
-          <line
-            x1="670"
-            y1="136"
-            x2="670"
-            y2="164"
-            stroke="var(--color-fd-primary)"
-            strokeWidth="1.4"
-            markerEnd="url(#ba-arrow-brand)"
-          />
-
-          <rect
-            x="416"
-            y="168"
-            width="160"
-            height="64"
-            rx="8"
-            fill="var(--color-fd-card)"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1"
-          />
-          <text
-            x="430"
-            y="189"
-            fill="var(--color-fd-foreground)"
-            fontSize="11.5"
-            fontWeight="600"
-            fontFamily="var(--default-font-family)"
-          >
-            Project A (Web)
-          </text>
-          <text
-            x="430"
-            y="207"
-            fill="var(--color-fd-primary)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            animate@v1 · react
-          </text>
-          <text
-            x="430"
-            y="222"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10"
-            fontFamily="var(--font-mono)"
-          >
-            .agents/skills-lock.json
-          </text>
-
-          <rect
-            x="590"
-            y="168"
-            width="160"
-            height="64"
-            rx="8"
-            fill="var(--color-fd-card)"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1"
-          />
-          <text
-            x="604"
-            y="189"
-            fill="var(--color-fd-foreground)"
-            fontSize="11.5"
-            fontWeight="600"
-            fontFamily="var(--default-font-family)"
-          >
-            Project B (API)
-          </text>
-          <text
-            x="604"
-            y="207"
-            fill="var(--color-fd-primary)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            sql-pack@v2 (--pack)
-          </text>
-          <text
-            x="604"
-            y="222"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10"
-            fontFamily="var(--font-mono)"
-          >
-            only detected adapters
-          </text>
-        </svg>
+        <div className="row-span-5 grid min-w-0 grid-rows-subgrid p-2 pt-4 @2xl/figure:ps-4 @2xl/figure:pt-2">
+          <SideHeader label="With kask" title="Each project pins only what it uses" />
+          <Node accent title={<Mono>~/.kask/</Mono>} meta="inactive until used">
+            <Detail>Immutable snapshots, searchable from the CLI or over MCP.</Detail>
+          </Node>
+          <Connector brand label="kask use" />
+          <Node title="Web app">
+            <Detail>
+              <Mono>react-best-practices</Mono>, pinned in <Mono>.agents/skills-lock.json</Mono>.
+            </Detail>
+          </Node>
+          <div className="grid pt-2">
+            <Node title="API service">
+              <Detail>
+                One <Mono>--pack</Mono> for <Mono>anthropics/skills</Mono>. Adapter folders only for
+                installed tools.
+              </Detail>
+            </Node>
+          </div>
+        </div>
       </div>
-      <figcaption className="border-t border-fd-border px-5 py-2.5 text-xs text-fd-muted-foreground">
-        Think of <code className="font-mono">~/.kask/</code> like a local shelf of books: saving a
-        skill doesn&apos;t open it in every workspace—you check out only the ones a project needs.
-      </figcaption>
-    </figure>
+    </Figure>
+  );
+}
+
+function SideHeader({ label, title }: { label: string; title: string }) {
+  return (
+    <div className="px-1 pb-3">
+      <p className="text-xs font-medium text-fd-muted-foreground">{label}</p>
+      <p className="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-balance text-fd-foreground">
+        {title}
+      </p>
+    </div>
   );
 }
 
 export function ArchitectureDiagram() {
   return (
-    <figure className="not-prose my-6 overflow-hidden rounded-xl border border-fd-border bg-fd-card/70">
-      <div className="overflow-x-auto p-5 sm:p-6">
-        <svg
-          role="img"
-          aria-label="kask architecture: Git and local sources fetch into the passive ~/.kask immutable store, projects pin revisions via .agents/skills-lock.json and symlink into .agents/skills, universal agents read directly while adapters link only when detected or pinned."
-          viewBox="0 0 820 264"
-          className="h-auto w-full min-w-[640px]"
-        >
-          <defs>
-            <marker
-              id="kask-arrow"
-              viewBox="0 0 10 10"
-              refX="8"
-              refY="5"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto-start-reverse"
-            >
-              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--color-fd-muted-foreground)" />
-            </marker>
-            <marker
-              id="kask-arrow-brand"
-              viewBox="0 0 10 10"
-              refX="8"
-              refY="5"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto-start-reverse"
-            >
-              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--color-fd-primary)" />
-            </marker>
-          </defs>
-
-          {/* Column 1: Sources */}
-          <rect
-            x="16"
-            y="64"
-            width="148"
-            height="136"
-            rx="10"
-            fill="var(--color-fd-background)"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1.25"
-          />
-          <text
-            x="32"
-            y="90"
-            fill="var(--color-fd-foreground)"
-            fontSize="12.5"
-            fontWeight="600"
-            fontFamily="var(--default-font-family)"
-          >
-            Sources
-          </text>
-          <text
-            x="32"
-            y="112"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="11"
-            fontFamily="var(--font-mono)"
-          >
-            owner/repo
-          </text>
-          <text
-            x="32"
-            y="132"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="11"
-            fontFamily="var(--font-mono)"
-          >
-            gitlab / git URLs
-          </text>
-          <text
-            x="32"
-            y="152"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="11"
-            fontFamily="var(--font-mono)"
-          >
-            ./local-skill
-          </text>
-          <text
-            x="32"
-            y="182"
-            fill="var(--color-fd-primary)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            kask add
-          </text>
-
-          {/* Arrow 1 -> 2 */}
-          <line
-            x1="164"
-            y1="132"
-            x2="208"
-            y2="132"
-            stroke="var(--color-fd-primary)"
-            strokeWidth="1.5"
-            markerEnd="url(#kask-arrow-brand)"
-          />
-
-          {/* Column 2: Passive Vault */}
-          <rect
-            x="212"
-            y="24"
-            width="206"
-            height="216"
-            rx="12"
-            fill="var(--color-fd-background)"
-            stroke="var(--color-fd-primary)"
-            strokeOpacity="0.55"
-            strokeWidth="1.5"
-          />
-          <text
-            x="228"
-            y="50"
-            fill="var(--color-fd-foreground)"
-            fontSize="12.5"
-            fontWeight="600"
-            fontFamily="var(--default-font-family)"
-          >
-            Passive Vault
-          </text>
-          <text
-            x="320"
-            y="50"
-            fill="var(--color-fd-primary)"
-            fontSize="11"
-            fontFamily="var(--font-mono)"
-          >
-            ~/.kask/
-          </text>
-
-          <rect
-            x="228"
-            y="66"
-            width="174"
-            height="56"
-            rx="8"
-            fill="var(--color-fd-card)"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1"
-          />
-          <text
-            x="240"
-            y="87"
-            fill="var(--color-fd-foreground)"
-            fontSize="11"
-            fontWeight="600"
-            fontFamily="var(--font-mono)"
-          >
-            store/trees/sha256-...
-          </text>
-          <text
-            x="240"
-            y="107"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--default-font-family)"
-          >
-            Immutable skill snapshots
-          </text>
-
-          <rect
-            x="228"
-            y="132"
-            width="174"
-            height="56"
-            rx="8"
-            fill="var(--color-fd-card)"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1"
-          />
-          <text
-            x="240"
-            y="153"
-            fill="var(--color-fd-foreground)"
-            fontSize="11"
-            fontWeight="600"
-            fontFamily="var(--font-mono)"
-          >
-            store/projections/
-          </text>
-          <text
-            x="240"
-            y="173"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--default-font-family)"
-          >
-            --pack routers &amp; --manual
-          </text>
-
-          <text
-            x="228"
-            y="214"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            vault-lock.json · config.json
-          </text>
-
-          {/* Arrow 2 -> 3 */}
-          <line
-            x1="418"
-            y1="132"
-            x2="462"
-            y2="132"
-            stroke="var(--color-fd-primary)"
-            strokeWidth="1.5"
-            markerEnd="url(#kask-arrow-brand)"
-          />
-          <text
-            x="440"
-            y="120"
-            textAnchor="middle"
-            fill="var(--color-fd-primary)"
-            fontSize="10"
-            fontFamily="var(--font-mono)"
-          >
-            use
-          </text>
-
-          {/* Column 3: Project Scope */}
-          <rect
-            x="466"
-            y="42"
-            width="164"
-            height="180"
-            rx="12"
-            fill="var(--color-fd-background)"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1.25"
-          />
-          <text
-            x="482"
-            y="68"
-            fill="var(--color-fd-foreground)"
-            fontSize="12.5"
-            fontWeight="600"
-            fontFamily="var(--default-font-family)"
-          >
-            Project Scope
-          </text>
-          <text
-            x="482"
-            y="92"
-            fill="var(--color-fd-foreground)"
-            fontSize="11"
-            fontFamily="var(--font-mono)"
-          >
-            .agents/skills/
-          </text>
-          <text
-            x="482"
-            y="112"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--default-font-family)"
-          >
-            Symlinks or --copy
-          </text>
-
-          <line
-            x1="482"
-            y1="128"
-            x2="614"
-            y2="128"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1"
-          />
-
-          <text
-            x="482"
-            y="150"
-            fill="var(--color-fd-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            skills-lock.json
-          </text>
-          <text
-            x="482"
-            y="167"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10"
-            fontFamily="var(--default-font-family)"
-          >
-            Committed pin file
-          </text>
-          <text
-            x="482"
-            y="192"
-            fill="var(--color-fd-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            .kask-state.json
-          </text>
-          <text
-            x="482"
-            y="209"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10"
-            fontFamily="var(--default-font-family)"
-          >
-            Excluded in .git/info
-          </text>
-
-          {/* Arrows 3 -> 4 */}
-          <path
-            d="M 630 96 C 652 96, 650 76, 668 76"
-            fill="none"
-            stroke="var(--color-fd-muted-foreground)"
-            strokeWidth="1.4"
-            markerEnd="url(#kask-arrow)"
-          />
-          <path
-            d="M 630 164 C 652 164, 650 184, 668 184"
-            fill="none"
-            stroke="var(--color-fd-muted-foreground)"
-            strokeWidth="1.4"
-            strokeDasharray="4 3"
-            markerEnd="url(#kask-arrow)"
-          />
-
-          {/* Column 4 Top: Universal Agents */}
-          <rect
-            x="672"
-            y="34"
-            width="132"
-            height="86"
-            rx="10"
-            fill="var(--color-fd-background)"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1.25"
-          />
-          <text
-            x="686"
-            y="58"
-            fill="var(--color-fd-foreground)"
-            fontSize="12"
-            fontWeight="600"
-            fontFamily="var(--default-font-family)"
-          >
-            15 Universal
-          </text>
-          <text
-            x="686"
-            y="78"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--default-font-family)"
-          >
-            Read .agents/skills/
-          </text>
-          <text
-            x="686"
-            y="96"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--default-font-family)"
-          >
-            directly (no adapters)
-          </text>
-
-          {/* Column 4 Bottom: Adapter-Linked Agents */}
-          <rect
-            x="672"
-            y="142"
-            width="132"
-            height="86"
-            rx="10"
-            fill="var(--color-fd-background)"
-            stroke="var(--color-fd-border)"
-            strokeDasharray="4 3"
-            strokeWidth="1.25"
-          />
-          <text
-            x="686"
-            y="166"
-            fill="var(--color-fd-foreground)"
-            fontSize="12"
-            fontWeight="600"
-            fontFamily="var(--default-font-family)"
-          >
-            4 Adapters
-          </text>
-          <text
-            x="686"
-            y="186"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            .claude · .cline
-          </text>
-          <text
-            x="686"
-            y="204"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            .trae · .continue
-          </text>
-        </svg>
-      </div>
-      <figcaption className="border-t border-fd-border px-5 py-2.5 text-xs text-fd-muted-foreground">
-        Vault writes never mutate active projects. Adapter directories are linked only when detected
-        on your machine or pinned in <code className="font-mono">config.json</code>.
-      </figcaption>
-    </figure>
+    <Figure
+      caption={
+        <>
+          Vault writes never change active projects. Adapter folders are linked only when that agent
+          is detected on your machine or pinned in <Mono>config.json</Mono>.
+        </>
+      }
+    >
+      <Node title="Sources" meta="Git hosts or local folders">
+        <Tokens
+          items={["owner/repo", "gitlab.com/acme/skills", "https://…/repo.git", "./local-skill"]}
+        />
+      </Node>
+      <Connector brand label="kask add" />
+      <Node accent title="Vault" meta={<Mono>~/.kask/</Mono>}>
+        <Entries
+          items={[
+            { term: "store/trees/", detail: "Immutable, content-addressed skill snapshots" },
+            { term: "store/projections/", detail: "Router packs and manual-only wrappers" },
+            { term: "vault-lock.json", detail: "Catalog of fetched repositories and digests" },
+            { term: "config.json", detail: "Presets, trust policy, and adapter pins" },
+          ]}
+        />
+      </Node>
+      <Connector brand label="kask use" />
+      <Node title="Project" meta={<Mono>&lt;repo&gt;/.agents/</Mono>}>
+        <Entries
+          items={[
+            {
+              term: "skills/",
+              detail: (
+                <>
+                  Symlinks into the store, or copies with <Mono>--copy</Mono>
+                </>
+              ),
+            },
+            {
+              term: "skills-lock.json",
+              detail: (
+                <>
+                  Committed pins for <Mono>kask install --frozen</Mono>
+                </>
+              ),
+            },
+            {
+              term: ".kask-state.json",
+              detail: (
+                <>
+                  Local ownership state, listed in <Mono>.git/info/exclude</Mono>
+                </>
+              ),
+            },
+          ]}
+        />
+      </Node>
+      <Connector />
+      <Pair>
+        <Node title="15 universal agents">
+          <Detail>
+            Read <Mono>.agents/skills/</Mono> directly. No extra folders.
+          </Detail>
+        </Node>
+        <Node title="4 adapter-linked agents">
+          <Detail>
+            <Mono>.claude</Mono> <Mono>.cline</Mono> <Mono>.trae</Mono> <Mono>.continue</Mono>,
+            linked only when detected or pinned.
+          </Detail>
+        </Node>
+      </Pair>
+    </Figure>
   );
 }
 
 export function ProjectionModesDiagram() {
   return (
-    <figure className="not-prose my-6 overflow-hidden rounded-xl border border-fd-border bg-fd-card/70">
-      <div className="overflow-x-auto p-5 sm:p-6">
-        <svg
-          role="img"
-          aria-label="Comparison of kask projection modes: Flat links directly to store/trees, Router Pack builds a navigator SKILL.md under store/projections linking member skills in kask-skills/, and Manual Wrapper writes disable-model-invocation and openai.yaml overrides under store/projections."
-          viewBox="0 0 780 230"
-          className="h-auto w-full min-w-[600px]"
-        >
-          {/* Card 1: Flat */}
-          <rect
-            x="12"
-            y="16"
-            width="236"
-            height="198"
-            rx="10"
-            fill="var(--color-fd-background)"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1.25"
-          />
-          <text
-            x="28"
-            y="42"
-            fill="var(--color-fd-primary)"
-            fontSize="11"
-            fontWeight="600"
-            fontFamily="var(--font-mono)"
-          >
-            FLAT (DEFAULT)
-          </text>
-          <text
-            x="28"
-            y="64"
-            fill="var(--color-fd-foreground)"
-            fontSize="12"
-            fontWeight="600"
-            fontFamily="var(--font-mono)"
-          >
-            .agents/skills/animate
-          </text>
-          <text
-            x="28"
-            y="84"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="11"
-            fontFamily="var(--font-mono)"
-          >
-            └─▶ store/trees/sha256-...
-          </text>
-          <line
-            x1="28"
-            y1="104"
-            x2="232"
-            y2="104"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1"
-          />
-          <text
-            x="28"
-            y="126"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="11"
-            fontFamily="var(--default-font-family)"
-          >
-            Direct symlink to tree snapshot.
-          </text>
-          <text
-            x="28"
-            y="146"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="11"
-            fontFamily="var(--default-font-family)"
-          >
-            Full prompt picker (/, $) and
-          </text>
-          <text
-            x="28"
-            y="164"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="11"
-            fontFamily="var(--default-font-family)"
-          >
-            native invocation features.
-          </text>
-          <text
-            x="28"
-            y="196"
-            fill="var(--color-fd-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            kask use repo#animate
-          </text>
-
-          {/* Card 2: Router Pack */}
-          <rect
-            x="272"
-            y="16"
-            width="236"
-            height="198"
-            rx="10"
-            fill="var(--color-fd-background)"
-            stroke="var(--color-fd-primary)"
-            strokeOpacity="0.55"
-            strokeWidth="1.5"
-          />
-          <text
-            x="288"
-            y="42"
-            fill="var(--color-fd-primary)"
-            fontSize="11"
-            fontWeight="600"
-            fontFamily="var(--font-mono)"
-          >
-            ROUTER PACK (--pack)
-          </text>
-          <text
-            x="288"
-            y="64"
-            fill="var(--color-fd-foreground)"
-            fontSize="12"
-            fontWeight="600"
-            fontFamily="var(--font-mono)"
-          >
-            .agents/skills/&lt;pack&gt;
-          </text>
-          <text
-            x="288"
-            y="84"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="11"
-            fontFamily="var(--font-mono)"
-          >
-            └─▶ store/projections/...
-          </text>
-          <text
-            x="298"
-            y="102"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            ├── SKILL.md (router index)
-          </text>
-          <text
-            x="298"
-            y="119"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            └── kask-skills/&lt;member&gt; →
-          </text>
-          <line
-            x1="288"
-            y1="136"
-            x2="492"
-            y2="136"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1"
-          />
-          <text
-            x="288"
-            y="156"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="11"
-            fontFamily="var(--default-font-family)"
-          >
-            One context entry for a whole
-          </text>
-          <text
-            x="288"
-            y="174"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="11"
-            fontFamily="var(--default-font-family)"
-          >
-            multi-skill repo.
-          </text>
-          <text
-            x="288"
-            y="196"
-            fill="var(--color-fd-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            kask use owner/skills --pack
-          </text>
-
-          {/* Card 3: Manual */}
-          <rect
-            x="532"
-            y="16"
-            width="236"
-            height="198"
-            rx="10"
-            fill="var(--color-fd-background)"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1.25"
-          />
-          <text
-            x="548"
-            y="42"
-            fill="var(--color-fd-primary)"
-            fontSize="11"
-            fontWeight="600"
-            fontFamily="var(--font-mono)"
-          >
-            MANUAL (--manual)
-          </text>
-          <text
-            x="548"
-            y="64"
-            fill="var(--color-fd-foreground)"
-            fontSize="12"
-            fontWeight="600"
-            fontFamily="var(--font-mono)"
-          >
-            .agents/skills/animate
-          </text>
-          <text
-            x="548"
-            y="84"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="11"
-            fontFamily="var(--font-mono)"
-          >
-            └─▶ store/projections/...
-          </text>
-          <text
-            x="558"
-            y="102"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            ├── SKILL.md (disable-model)
-          </text>
-          <text
-            x="558"
-            y="119"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            ├── agents/openai.yaml
-          </text>
-          <text
-            x="558"
-            y="136"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            └── references/ → tree
-          </text>
-          <line
-            x1="548"
-            y1="150"
-            x2="752"
-            y2="150"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1"
-          />
-          <text
-            x="548"
-            y="170"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="11"
-            fontFamily="var(--default-font-family)"
-          >
-            Explicit invocation only.
-          </text>
-          <text
-            x="548"
-            y="196"
-            fill="var(--color-fd-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            kask use repo#animate --manual
-          </text>
-        </svg>
+    <Figure>
+      <div className="grid divide-y divide-fd-border @3xl/figure:grid-cols-3 @3xl/figure:divide-x @3xl/figure:divide-y-0">
+        <ModeColumn
+          title="Flat"
+          meta="default for one skill"
+          command="kask use <repo>#<skill>"
+          name=".agents/skills/<skill>"
+          target="store/trees/sha256-…"
+          description="Links straight to the snapshot and keeps the prompt picker and native invocation features."
+        />
+        <ModeColumn
+          title="Router pack"
+          meta="default for a whole repo"
+          command="kask use <repo> --pack"
+          name=".agents/skills/<pack>"
+          target="store/projections/sha256-…"
+          entries={[
+            { name: "SKILL.md", note: "router index" },
+            { name: "kask-skills/<member>", link: true },
+          ]}
+          description="One context entry for a whole multi-skill repo, with members linked underneath."
+        />
+        <ModeColumn
+          title="Manual"
+          meta="opt-in"
+          command="kask use <repo>#<skill> --manual"
+          name=".agents/skills/<skill>"
+          target="store/projections/sha256-…"
+          entries={[
+            { name: "SKILL.md", note: "model invocation off" },
+            { name: "agents/openai.yaml", note: "implicit off" },
+            { name: "references/", link: true },
+          ]}
+          description="Runs only when you invoke it with / or $."
+        />
       </div>
-    </figure>
+    </Figure>
+  );
+}
+
+function ModeColumn({
+  title,
+  meta,
+  command,
+  name,
+  target,
+  entries,
+  description,
+}: {
+  title: string;
+  meta: string;
+  command: string;
+  name: string;
+  target: string;
+  entries?: TreeChild[];
+  description: string;
+}) {
+  return (
+    <div className="row-span-4 grid min-w-0 grid-rows-subgrid gap-3 p-3 sm:p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <p className="text-[15px] font-semibold tracking-[-0.015em] text-fd-foreground">{title}</p>
+        <p className="text-xs text-fd-muted-foreground">{meta}</p>
+      </div>
+      <p className="flex font-mono text-xs leading-5 text-fd-foreground">
+        <span className="w-[2ch] shrink-0 select-none text-fd-primary" aria-hidden="true">
+          $
+        </span>
+        <code className="min-w-0">{command}</code>
+      </p>
+      <div className="rounded-lg border border-fd-border bg-fd-popover px-3 py-2.5 font-mono text-[11.5px] leading-5">
+        <p className="flex items-center gap-1.5 text-fd-foreground">
+          <TreeIcon kind="link" className="text-fd-primary" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+        </p>
+        <p className="ps-5 text-fd-muted-foreground [overflow-wrap:anywhere]">
+          <span className="sr-only">links to </span>
+          <span aria-hidden="true">→ </span>
+          {target}
+        </p>
+        {entries ? (
+          <ul className="ms-[0.4rem] mt-1.5 border-s border-fd-border ps-3">
+            {entries.map((entry) => (
+              <li key={entry.name} className="flex min-w-0 items-baseline gap-2">
+                <span className="text-fd-foreground">{entry.name}</span>
+                {entry.link ? <span className="text-fd-muted-foreground">→ tree</span> : null}
+                {entry.note ? (
+                  <span className="ms-auto min-w-0 ps-2 text-end font-sans text-[11.5px] text-fd-muted-foreground">
+                    {entry.note}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+      <p className="text-[12.5px] leading-5 text-pretty text-fd-muted-foreground">{description}</p>
+    </div>
   );
 }
 
 export function McpBoundaryDiagram() {
   return (
-    <figure className="not-prose my-6 overflow-hidden rounded-xl border border-fd-border bg-fd-card/70">
-      <div className="overflow-x-auto p-5 sm:p-6">
-        <svg
-          role="img"
-          aria-label="MCP server boundary: Coding agents communicate over stdio JSON-RPC with kask mcp. Vault tools are read-only against ~/.kask, while project tools pass through a canonical realpath ancestor check against --allow-root."
-          viewBox="0 0 780 218"
-          className="h-auto w-full min-w-[600px]"
-        >
-          <defs>
-            <marker
-              id="mcp-arrow"
-              viewBox="0 0 10 10"
-              refX="8"
-              refY="5"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto-start-reverse"
-            >
-              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--color-fd-primary)" />
-            </marker>
-          </defs>
-
-          {/* Left: Coding Agent */}
-          <rect
-            x="16"
-            y="60"
-            width="160"
-            height="98"
-            rx="10"
-            fill="var(--color-fd-background)"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1.25"
-          />
-          <text
-            x="32"
-            y="88"
-            fill="var(--color-fd-foreground)"
-            fontSize="12.5"
-            fontWeight="600"
-            fontFamily="var(--default-font-family)"
+    <Figure
+      caption={
+        <>
+          Vault tools only read <Mono>~/.kask/</Mono>. Project tools resolve <Mono>projectDir</Mono>{" "}
+          with <Mono>realpath</Mono> and reject anything outside an allowed root before touching
+          disk.
+        </>
+      }
+    >
+      <Node
+        title="Coding agent"
+        meta={
+          <span
+            role="img"
+            aria-label="Claude Code, Codex, Cursor, Gemini CLI, OpenCode"
+            className="flex items-center gap-1.5"
           >
-            Coding Agent
-          </text>
-          <text
-            x="32"
-            y="110"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--default-font-family)"
-          >
-            Claude · Codex · Cursor
-          </text>
-          <text
-            x="32"
-            y="128"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--default-font-family)"
-          >
-            Gemini CLI · OpenCode
-          </text>
-
-          {/* Bidirectional stdio */}
-          <line
-            x1="180"
-            y1="109"
-            x2="254"
-            y2="109"
-            stroke="var(--color-fd-primary)"
-            strokeWidth="1.5"
-            markerStart="url(#mcp-arrow)"
-            markerEnd="url(#mcp-arrow)"
-          />
-          <text
-            x="217"
-            y="96"
-            textAnchor="middle"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10"
-            fontFamily="var(--font-mono)"
-          >
-            stdio JSON-RPC
-          </text>
-
-          {/* Center: kask mcp */}
-          <rect
-            x="258"
-            y="34"
-            width="216"
-            height="150"
-            rx="12"
-            fill="var(--color-fd-background)"
-            stroke="var(--color-fd-primary)"
-            strokeOpacity="0.55"
-            strokeWidth="1.5"
-          />
-          <text
-            x="276"
-            y="62"
-            fill="var(--color-fd-foreground)"
-            fontSize="13"
-            fontWeight="600"
-            fontFamily="var(--font-mono)"
-          >
-            kask mcp
-          </text>
-          <text
-            x="276"
-            y="84"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--default-font-family)"
-          >
-            7 direct tools · clean stdout
-          </text>
-
-          <rect
-            x="274"
-            y="100"
-            width="184"
-            height="68"
-            rx="8"
-            fill="var(--color-fd-card)"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1"
-          />
-          <text
-            x="286"
-            y="122"
-            fill="var(--color-fd-primary)"
-            fontSize="10.5"
-            fontWeight="600"
-            fontFamily="var(--font-mono)"
-          >
-            --allow-root gate
-          </text>
-          <text
-            x="286"
-            y="141"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10"
-            fontFamily="var(--default-font-family)"
-          >
-            realpath ancestor check
-          </text>
-          <text
-            x="286"
-            y="156"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10"
-            fontFamily="var(--font-mono)"
-          >
-            → BOUNDARY_VIOLATION
-          </text>
-
-          {/* Right Top: Read-Only Vault Tools */}
-          <path
-            d="M 474 78 C 502 78, 502 58, 526 58"
-            fill="none"
-            stroke="var(--color-fd-primary)"
-            strokeWidth="1.4"
-            markerEnd="url(#mcp-arrow)"
-          />
-          <rect
-            x="530"
-            y="18"
-            width="234"
-            height="82"
-            rx="10"
-            fill="var(--color-fd-background)"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1.25"
-          />
-          <text
-            x="546"
-            y="42"
-            fill="var(--color-fd-foreground)"
-            fontSize="11.5"
-            fontWeight="600"
-            fontFamily="var(--default-font-family)"
-          >
-            Vault Tools (read-only)
-          </text>
-          <text
-            x="546"
-            y="64"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            vault_list · vault_search
-          </text>
-          <text
-            x="546"
-            y="82"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            vault_inspect
-          </text>
-
-          {/* Right Bottom: Project Tools */}
-          <path
-            d="M 474 140 C 502 140, 502 160, 526 160"
-            fill="none"
-            stroke="var(--color-fd-primary)"
-            strokeWidth="1.4"
-            markerEnd="url(#mcp-arrow)"
-          />
-          <rect
-            x="530"
-            y="116"
-            width="234"
-            height="86"
-            rx="10"
-            fill="var(--color-fd-background)"
-            stroke="var(--color-fd-border)"
-            strokeWidth="1.25"
-          />
-          <text
-            x="546"
-            y="140"
-            fill="var(--color-fd-foreground)"
-            fontSize="11.5"
-            fontWeight="600"
-            fontFamily="var(--default-font-family)"
-          >
-            Project Tools (root-checked)
-          </text>
-          <text
-            x="546"
-            y="162"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            project_status · project_suggest
-          </text>
-          <text
-            x="546"
-            y="180"
-            fill="var(--color-fd-muted-foreground)"
-            fontSize="10.5"
-            fontFamily="var(--font-mono)"
-          >
-            project_use · project_unuse
-          </text>
-        </svg>
-      </div>
-    </figure>
+            {mcpAgents.map((id) => (
+              <AgentIcon key={id} id={id} size={15} />
+            ))}
+          </span>
+        }
+      />
+      <Connector brand direction="both" label="stdio JSON-RPC" />
+      <Node accent title={<Mono>kask mcp</Mono>} meta="7 tools">
+        <Entries
+          items={[
+            {
+              term: "--allow-root <dir>",
+              detail: (
+                <>
+                  Project roots the server may touch. Defaults to the launch <Mono>cwd</Mono>.
+                </>
+              ),
+            },
+            {
+              term: "stdout",
+              detail: "JSON-RPC only. Banners, prompts, and git output never reach it.",
+            },
+          ]}
+        />
+      </Node>
+      <Connector />
+      <Pair>
+        <Node title="Vault tools" meta="read-only">
+          <Tokens items={["vault_list", "vault_search", "vault_inspect"]} />
+        </Node>
+        <Node title="Project tools" meta="root-checked">
+          <Tokens items={["project_status", "project_suggest", "project_use", "project_unuse"]} />
+          <p className="mt-2 text-[12.5px] leading-5 text-fd-muted-foreground">
+            Outside a root: <Mono>BOUNDARY_VIOLATION</Mono>
+          </p>
+        </Node>
+      </Pair>
+    </Figure>
   );
 }
