@@ -1,0 +1,76 @@
+{
+  "name": "kask",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-first, CrustJS-powered skill package manager and MCP server for AI coding agents",
+  "license": "MIT",
+  "author": "Choco Chu",
+  "homepage": "https://github.com/chocochu/kask#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chocochu/kask.git",
+    "directory": "packages/kask"
+  },
+  "bugs": {
+    "url": "https://github.com/chocochu/kask/issues"
+  },
+  "keywords": [
+    "agent-skills",
+    "skills",
+    "ai-agents",
+    "coding-agents",
+    "mcp",
+    "claude-code",
+    "codex",
+    "cursor",
+    "opencode",
+    "package-manager",
+    "cli"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "kask": "./src/cli.ts"
+  },
+  "crust": {
+    "runtime": "node",
+    "artifact": "package"
+  },
+  "scripts": {
+    "test": "bun test",
+    "build": "bunx crust build --no-typecheck",
+    "publint": "bunx publint .crust/root --strict",
+    "release": "bunx crust publish"
+  },
+  "dependencies": {
+    "@crustjs/completion": "^0.7.0",
+    "@crustjs/core": "^0.7.0",
+    "@crustjs/extensions": "^0.7.0",
+    "@crustjs/mcp": "^0.3.0",
+    "@crustjs/progress": "^0.3.0",
+    "@crustjs/prompts": "^0.4.0",
+    "@crustjs/skills": "^0.7.0",
+    "@crustjs/store": "^0.6.0",
+    "@crustjs/style": "^0.5.0",
+    "atomically": "^2.1.1",
+    "jsonc-parser": "^3.3.1",
+    "minisearch": "^7.2.0",
+    "smol-toml": "^1.9.1",
+    "tinyexec": "^1.5.1",
+    "unbash": "^6.0.6",
+    "which": "^7.0.0",
+    "yaml": "^2.7.0",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@crustjs/crust": "^0.7.0",
+    "@crustjs/testing": "^0.2.0",
+    "@types/node": "^24",
+    "@types/which": "^3.0.4"
+  }
+}

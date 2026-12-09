@@ -1,5 +1,223 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="assets/icon.svg" width="64" height="64" alt="kask">
 
 # kask
 
-Created in [T3 Code](https://t3.codes).
+Local-first skill package manager and MCP server for AI coding agents, built with [Bun](https://bun.sh) and [CrustJS](https://crustjs.com).
+
+`kask` keeps downloaded [Agent Skills](https://agentskills.io/specification) in a **passive, repo-grouped vault** (`~/.kask/`) instead of dumping them into global `~/.agents/skills/`, activates only the skills relevant to each project, symlinks **only** to coding agents actually installed on your machine, and exposes progressive-disclosure vault search and activation over MCP.
+
+## Why kask
+
+- **No implicit global pollution** — `kask add` fetches into the passive vault only; `~/.agents/skills/` is never modified unless you explicitly pass `-g` / `--global` or run `kask setup`.
+- **Immutable content-addressed pins** — Every fetched skill snapshot lives under `~/.kask/store/trees/<sha256>/`. Updating the vault or Project B never silently mutates Project A's pinned Markdown or binary assets.
+- **Reproducible lockfiles** — `.agents/skills-lock.json` is self-sufficient for `kask install --frozen` on CI or a clean machine with an empty vault.
+- **Zero phantom tool folders** — Universal agents (Codex, OpenCode, Gemini CLI, Cursor, GitHub Copilot, Zed, and more) read `.agents/skills/` directly. Non-universal adapters (`.claude/skills`, `.cline/skills`, etc.) are linked only when detected or explicitly pinned.
+- **Strict ownership & atomic writes** — Managed paths are tracked in git-excluded `.agents/.kask-state.json` and added as exact entries to `.git/info/exclude` (never mutating `.gitignore`). Unowned or locally modified files are never overwritten unless `--force` is passed.
+- **Direct 7-tool MCP server** — Agents can list, search, inspect, suggest, activate (with `includeContent: true` for same-turn use), and remove skills inside explicit `--allow-root` boundaries.
+
+## Requirements & Install
+
+Requires `git` and [Node.js](https://nodejs.org) >= 24 (or [Bun](https://bun.sh) >= 1.4). Development and builds use [Bun](https://bun.sh).
+
+From this repository:
+
+```sh
+bun install
+bun run build
+```
+
+Run directly in development:
+
+```sh
+bun packages/kask/src/cli.ts --help
+```
+
+Or run the built Node bundle:
+
+```sh
+node packages/kask/.crust/root/bin/kask.js --help
+```
+
+Or link the `kask` binary globally from the workspace:
+
+```sh
+cd packages/kask && bun link
+```
+
+## Quick Start
+
+```sh
+# 1. Fetch skills into the passive vault (~/.kask/)
+kask add emilkowalski/skills
+kask add emilkowalski/skills -s animate        # fetch a single skill
+kask add emilkowalski/skills --pick            # interactive selection
+kask add ./local-skill --use                   # add a local directory and activate
+
+# 2. Activate skills in the current project
+kask use emilkowalski/skills#animate           # flat top-level skill
+kask use emilkowalski/skills --pack            # multi-skill repo as a router pack
+kask use emilkowalski/skills#animate --manual  # explicit-invocation wrapper (disable-model-invocation)
+kask use emilkowalski/skills#animate --copy    # self-contained git-trackable copy
+
+# 3. Inspect status, suggestions, and health
+kask status
+kask suggest
+kask doctor
+
+# 4. Update the vault without mutating pinned projects, then upgrade per project
+kask outdated
+kask update --diff
+kask upgrade --diff
+
+# 5. Reproduce a project cleanly from .agents/skills-lock.json
+kask install --frozen
+```
+
+Every command supports `--json` for machine-readable output.
+
+## Addressing & Activation Modes
+
+- **Repository**: `owner/repo` (GitHub shorthand), `host/owner/repo`, full git URL (`https://...`, `git@...`), or local path (`./path`, `/abs/path`).
+- **Skill**: `<repo>#<skill-name>` (e.g., `emilkowalski/skills#animate`). Slashes always mean `owner/repo`, never a skill name.
+- **Ref pinning**: `<repo>@<ref>` or `<repo>@<ref>#<skill-name>`.
+- **Shorthand**: `<skill>` or `<owner>#<skill>` resolves only when unambiguous in the local vault.
+- **Presets**: `@<preset-name>` (managed via `kask preset set|list|remove`), expanded into concrete entries when written to `.agents/skills-lock.json`.
+
+### Router Packs & Wrappers
+
+- **Generated router pack (`--pack` / `--pack=generate`)**: Packs a multi-skill repository behind a single generated navigator `SKILL.md` with members under `kask-skills/<member>/`. Previously active flat skills stay promoted top-level unless `--no-promote` is passed.
+- **Upstream router pack (`--pack=upstream`)**: Preserves a repository's own router skill verbatim and appends a fenced member index.
+- **Incremental pack edits**: Use `kask use <repo>#<skill> --into-pack` to add inside a pack without top-level promotion, `kask unuse <repo>#<skill> --unpromote` to keep it inside the pack, or `--from-pack` to remove it from the pack.
+- **Manual invocation (`--manual`)**: Creates an immutable wrapper under `~/.kask/store/projections/` setting `disable-model-invocation: true` in `SKILL.md` and `policy.allow_implicit_invocation: false` in `agents/openai.yaml` without mutating the vault tree.
+
+## Supported Agents
+
+`kask` ships built-in capability metadata and machine detection for **19 coding agents** — 15 universal agents that read `.agents/skills/` directly, and 4 adapter-linked agents whose adapter directories are symlinked **only** when detected on your machine or pinned in config.
+
+### Universal Agents (read `.agents/skills/` directly)
+
+No extra project folders are created for these agents. Global (`-g`) installs land in `~/.agents/skills`, which they also read.
+
+| Agent | ID | Picker | `--manual` Support | `kask setup` Automation |
+| --- | --- | --- | --- | --- |
+| **Codex** | `codex` | `$` | `agents/openai.yaml` | MCP (`$CODEX_HOME/config.toml`), Hooks (`$CODEX_HOME/hooks.json`, trust once via `/hooks`) |
+| **OpenCode** | `opencode` | `/` | — | MCP (`opencode.json` / `.jsonc` `mcp.servers`), Hooks (`plugins/kask-reroute.ts`); OpenCode 2.x only |
+| **Gemini CLI** | `gemini-cli` | `/` | — | MCP & Hooks (`~/.gemini/settings.json`) |
+| **Cursor** | `cursor` | `/` | `disable-model-invocation` | MCP (`~/.cursor/mcp.json`), Hooks (`~/.cursor/hooks.json`) |
+| **GitHub Copilot** | `github-copilot` | `/` | `disable-model-invocation` (VS Code) | — |
+| **Antigravity**<sup>1</sup> | `antigravity` | `/` | — | — |
+| **Amp** | `amp` | `/` | — | — |
+| **Windsurf (Devin Desktop)** | `windsurf` | `/` | — | — |
+| **Kiro CLI** | `kiro-cli` | `/` | — | — |
+| **Zed** | `zed` | `/` | — | — |
+| **Goose** | `goose` | — | — | — |
+| **OpenHands** | `openhands` | — | — | — |
+| **Qwen Code** | `qwen-code` | `/` | — | — |
+| **Junie** | `junie` | — | — | — |
+| **Augment** | `augment` | `/` | — | — |
+
+<sup>1</sup> Antigravity does not read `~/.agents/skills`, so global installs are also linked into `~/.gemini/config/skills`.
+
+### Adapter-Linked Agents (symlinked only when detected or pinned)
+
+Each active adapter links `<adapter-skills-dir>/<skill>` → `../../.agents/skills/<skill>` and cleans up empty kask-created directories when unused.
+
+| Agent | ID | Project Skills Dir | Global Skills Dir | Picker | `--manual` Support | `kask setup` Automation |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Claude Code** | `claude-code` | `.claude/skills` | `~/.claude/skills`<sup>2</sup> | `/` | `disable-model-invocation` | MCP (`~/.claude.json`<sup>2</sup>), Hooks (`~/.claude/settings.json`<sup>2</sup>) |
+| **Cline** | `cline` | `.cline/skills` | `~/.cline/skills` | `/` | — | — |
+| **Trae** | `trae` | `.trae/skills` | `~/.trae/skills` | `/` | — | — |
+| **Continue** | `continue` | `.continue/skills` | `~/.continue/skills` | `/` | — | — |
+
+<sup>2</sup> Relocated into `$CLAUDE_CONFIG_DIR` when set.
+
+Run `kask agents` (or `kask agents --all`) to inspect detection on your machine, and override automatic detection with `kask agents --pin <id>`, `--disable <id>`, or `--mode pinned`.
+
+## MCP Server
+
+`kask mcp` serves 7 direct tools over stdio and enforces canonical `realpath` checks against `--allow-root` (repeatable, or `KASK_MCP_ALLOWED_ROOTS`, defaulting to the server's launch `cwd`):
+
+| Tool | Purpose |
+| --- | --- |
+| `vault_list` | List skills stored in the local vault |
+| `vault_search` | Search vault skills by name, description, repo, or tags |
+| `vault_inspect` | Inspect metadata, files, digest, and optional `SKILL.md` body |
+| `project_suggest` | Scan project manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, configs) and match local vault skills |
+| `project_status` | Show active skills, linked adapters, prompt pickers, and vault drift |
+| `project_use` | Activate skills/repos/`@presets` in an allowed project (`includeContent: true` returns `SKILL.md` for same-turn use) |
+| `project_unuse` | Deactivate skills or router packs from an allowed project |
+
+Print ready-to-paste agent config or register automatically for detected agents:
+
+```sh
+kask mcp --allow-root ~/workspace
+kask mcp config --agent claude --allow-root ~/workspace
+kask setup --mcp --allow-root ~/workspace
+```
+
+## Migration & Reroute Setup
+
+Migrate existing Vercel `skills` (`.skill-lock.json`), Sentry `dotagents` (`agents.toml` / `agents.lock`), or unmanaged `~/.agents/skills/*` directories safely without guessing provenance:
+
+```sh
+kask migrate --dry-run         # inspect inventory and proposed plan
+kask migrate --apply           # import observed bytes into the immutable store (preserves originals)
+kask migrate --clean-links     # remove dangling legacy agent symlinks
+```
+
+Install `kask`'s bundled `kask-migrate-and-reroute` skill, MCP config, agent hooks (Claude Code, Cursor, Codex, Gemini CLI, OpenCode), and shell shim (`npx|pnpx|bunx skills` → `kask`):
+
+```sh
+kask setup --all                     # --skills, --mcp, and --hooks for detected agents
+kask setup --shell zsh               # print shell shim (or add --write to update rc file)
+```
+
+Prefix any command with `KASK_BYPASS=1` to bypass hooks or shell shims intentionally.
+
+## Command Reference
+
+| Group | Commands |
+| --- | --- |
+| **Vault** | `add`, `list` (`ls`), `search`, `inspect`, `outdated`, `update`, `remove` (`rm`), `vault restore`, `gc` |
+| **Project** | `use`, `unuse`, `upgrade`, `install` (`i`), `status`, `suggest`, `doctor` |
+| **Integration & Migration** | `migrate`, `setup`, `mcp` (`mcp config`) |
+| **Configuration** | `agents`, `preset` (`list`, `set`, `remove`) |
+| **Utilities** | `help`, `completion`, `skills` |
+
+## Filesystem Layout
+
+```text
+~/.kask/                                 # Overridable via KASK_HOME
+├── config.json                          # Preferences, pinned/disabled agents, trust policy, presets
+├── vault-lock.json                      # Vault catalog: repos, selections, commits, tree digests
+├── vault.lock                           # Advisory write lock
+├── store/
+│   ├── trees/sha256-<digest>/           # Immutable skill snapshots
+│   └── projections/sha256-<digest>/     # Immutable router & --manual wrappers
+└── vault/<owner>/<repo>/<skill>         # Human-browsable symlinks -> store/trees/<latest>
+
+<project>/
+├── .agents/
+│   ├── skills-lock.json                 # Committed, self-sufficient project lockfile
+│   ├── .kask-state.json                 # Local ownership state (in .git/info/exclude)
+│   ├── .kask.lock                       # Advisory write lock (in .git/info/exclude)
+│   └── skills/<name>                    # Symlinks, projections, or --copy directories
+└── .claude/skills/<name>                # Only for detected/pinned non-universal adapters
+```
+
+## Development
+
+See [docs/SPEC.md](docs/SPEC.md) for the full architecture, schemas, and invariants.
+
+```sh
+bun run format    # Format with bun fmt
+bun run lint      # Type-aware oxlint (--deny-warnings)
+bun run test      # Run packages/kask test suite
+bun run build     # Build package artifacts via CrustJS
+bun run publint   # Verify built package layout
+bun run check     # Run format check, lint, tests, and publint
+```
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,243 @@
+import { lstat, readdir, readFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import YAML from "yaml";
+import type { ParsedSkill, SkillFrontmatter, SpecValidationResult } from "../types";
+
+export const SKILL_NAME_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const MAX_SKILL_NAME_LENGTH = 64;
+export const MAX_SKILL_DESCRIPTION_LENGTH = 1024;
+
+export function isValidSpecSkillName(name: string) {
+  return (
+    typeof name === "string" &&
+    name.length >= 1 &&
+    name.length <= MAX_SKILL_NAME_LENGTH &&
+    SKILL_NAME_REGEX.test(name)
+  );
+}
+
+export function sanitizeSkillName(raw: string) {
+  const lowered = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, MAX_SKILL_NAME_LENGTH)
+    .replace(/-+$/g, "");
+
+  return lowered || "skill";
+}
+
+export function extractFrontmatterParts(raw: string) {
+  const normalized = raw.startsWith("\uFEFF") ? raw.slice(1) : raw;
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/.exec(normalized);
+
+  if (!match) {
+    const emptyMatch = /^---\r?\n---(?:\r?\n|$)([\s\S]*)$/.exec(normalized);
+
+    if (emptyMatch) {
+      return { hasFrontmatter: true, rawFrontmatter: "", body: emptyMatch[1] ?? "" };
+    }
+
+    return { hasFrontmatter: false, rawFrontmatter: "", body: normalized };
+  }
+
+  return {
+    hasFrontmatter: true,
+    rawFrontmatter: match[1] ?? "",
+    body: match[2] ?? "",
+  };
+}
+
+export function detectNativeInvocationFeatures(frontmatter: Record<string, unknown>, body: string) {
+  const reasons: string[] = [];
+
+  if (frontmatter.context === "fork") {
+    reasons.push("frontmatter sets `context: fork`");
+  }
+
+  if (/\$ARGUMENTS\b|\$1\b|\$2\b/.test(body)) {
+    reasons.push("body references `$ARGUMENTS` or positional prompt variables");
+  }
+
+  if (/!`[^`\n]+`/.test(body)) {
+    reasons.push("body uses dynamic shell command injection (!`...`)");
+  }
+
+  return { hasNative: reasons.length > 0, reasons };
+}
+
+export function parseSkillMarkdown(raw: string) {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  const parts = extractFrontmatterParts(raw);
+
+  if (!parts.hasFrontmatter) {
+    errors.push("SKILL.md is missing leading YAML frontmatter delimited by `---`.");
+
+    return { errors, warnings };
+  }
+
+  let data: unknown;
+
+  try {
+    data = YAML.parse(parts.rawFrontmatter);
+  } catch (err) {
+    errors.push(
+      `SKILL.md YAML frontmatter failed to parse: ${err instanceof Error ? err.message : String(err)}`,
+    );
+
+    return { errors, warnings };
+  }
+
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    errors.push("SKILL.md YAML frontmatter must be a mapping/object.");
+
+    return { errors, warnings };
+  }
+
+  const record = data as Record<string, unknown>;
+  const name = record.name;
+  const description = record.description;
+
+  if (typeof name !== "string" || name.trim() === "") {
+    errors.push("SKILL.md frontmatter requires a non-empty string `name` field.");
+  } else if (!isValidSpecSkillName(name)) {
+    errors.push(
+      `SKILL.md frontmatter \`name\` ("${name}") must be 1-${MAX_SKILL_NAME_LENGTH} lowercase [a-z0-9-] characters with no leading, trailing, or consecutive hyphens.`,
+    );
+  }
+
+  if (typeof description !== "string" || description.trim() === "") {
+    errors.push("SKILL.md frontmatter requires a non-empty string `description` field.");
+  } else if (description.length > MAX_SKILL_DESCRIPTION_LENGTH) {
+    errors.push(
+      `SKILL.md frontmatter \`description\` exceeds ${MAX_SKILL_DESCRIPTION_LENGTH} characters (${description.length}).`,
+    );
+  }
+
+  const native = detectNativeInvocationFeatures(record, parts.body);
+
+  const frontmatter: SkillFrontmatter = {
+    ...record,
+    name: typeof name === "string" ? name : "",
+    description: typeof description === "string" ? description.trim() : "",
+  };
+
+  const parsed: ParsedSkill = {
+    frontmatter,
+    rawFrontmatter: parts.rawFrontmatter,
+    body: parts.body,
+    raw,
+    hasNativeInvocationFeatures: native.hasNative,
+    nativeInvocationReasons: native.reasons,
+  };
+
+  return { parsed, errors, warnings };
+}
+
+export async function directoryHasScripts(skillDir: string) {
+  const scriptsDir = join(skillDir, "scripts");
+
+  try {
+    const st = await lstat(scriptsDir);
+
+    if (st.isDirectory()) {
+      const entries = await readdir(scriptsDir);
+
+      return entries.some((entry) => entry !== ".DS_Store");
+    }
+
+    if (st.isSymbolicLink()) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+
+  return false;
+}
+
+export async function validateSkillDirectory(
+  skillDir: string,
+  options?: { expectedName?: string; checkDirNameMatch?: boolean },
+) {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const skillMdPath = join(skillDir, "SKILL.md");
+
+  let raw: string;
+
+  try {
+    raw = await readFile(skillMdPath, "utf8");
+  } catch {
+    return {
+      valid: false,
+      errors: [`Missing SKILL.md in "${skillDir}".`],
+      warnings: [],
+      hasScripts: false,
+    } satisfies SpecValidationResult;
+  }
+
+  const { parsed, errors: parseErrors, warnings: parseWarnings } = parseSkillMarkdown(raw);
+
+  errors.push(...parseErrors);
+
+  warnings.push(...parseWarnings);
+
+  const checkDirNameMatch = options?.checkDirNameMatch ?? true;
+
+  if (parsed && parsed.frontmatter.name) {
+    const dirName = options?.expectedName ?? basename(skillDir);
+
+    if (checkDirNameMatch && parsed.frontmatter.name !== dirName) {
+      errors.push(
+        `SKILL.md \`name\` ("${parsed.frontmatter.name}") must match directory name ("${dirName}").`,
+      );
+    }
+  }
+
+  const hasScripts = await directoryHasScripts(skillDir);
+
+  if (hasScripts) {
+    warnings.push("Skill contains a scripts/ directory; review scripts before running.");
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    warnings,
+    ...(parsed !== undefined ? { parsed } : {}),
+    hasScripts,
+  } satisfies SpecValidationResult;
+}
+
+export function extractSkillTags(frontmatter: SkillFrontmatter) {
+  const tags = new Set<string>();
+  const meta = frontmatter.metadata;
+
+  if (meta && typeof meta === "object") {
+    const rawTags = meta.tags;
+
+    if (Array.isArray(rawTags)) {
+      for (const t of rawTags) {
+        if (typeof t === "string" && t.trim()) tags.add(t.trim().toLowerCase());
+      }
+    } else if (typeof rawTags === "string") {
+      for (const t of rawTags.split(/[\s,]+/)) {
+        if (t.trim()) tags.add(t.trim().toLowerCase());
+      }
+    }
+  }
+
+  const topTags = frontmatter.tags;
+
+  if (Array.isArray(topTags)) {
+    for (const t of topTags) {
+      if (typeof t === "string" && t.trim()) tags.add(t.trim().toLowerCase());
+    }
+  }
+
+  return [...tags].sort();
+}

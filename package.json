@@ -1,0 +1,27 @@
+{
+  "name": "kask-workspace",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "format": "bun fmt",
+    "lint": "bunx oxlint --type-aware --deny-warnings",
+    "typecheck": "bunx tsrs --noEmit -p packages/kask/tsconfig.src.json",
+    "test": "bun test packages/kask",
+    "build": "bun run --cwd packages/kask build",
+    "publint": "bun run build && bunx publint packages/kask/.crust/root --strict",
+    "release": "bun run --cwd packages/kask release",
+    "check": "bun fmt --check && bun run lint && bun run typecheck && bun run test && bun run publint"
+  },
+  "devDependencies": {
+    "@interfere/landmines": "^0.4.0",
+    "@types/bun": "^1.4.5",
+    "oxlint": "^1.97.0",
+    "publint": "^0.3.25",
+    "tsrs": "7.1.0-rc.2"
+  }
+}

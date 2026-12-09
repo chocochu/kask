@@ -1,0 +1,99 @@
+<img src="https://raw.githubusercontent.com/chocochu/kask/main/assets/icon.svg" width="64" height="64" alt="kask">
+
+# kask
+
+Local-first skill package manager and MCP server for AI coding agents, built with [Bun](https://bun.sh) and [CrustJS](https://crustjs.com).
+
+`kask` keeps downloaded [Agent Skills](https://agentskills.io/specification) in a **passive, repo-grouped vault** (`~/.kask/`) instead of dumping them into global `~/.agents/skills/`, activates only the skills relevant to each project, symlinks **only** to coding agents actually installed on your machine, and exposes progressive-disclosure vault search and activation over MCP.
+
+## Why kask
+
+- **No implicit global pollution** — `kask add` fetches into the passive vault only; `~/.agents/skills/` is never modified unless you explicitly pass `-g` / `--global` or run `kask setup`.
+- **Immutable content-addressed pins** — Every fetched skill snapshot lives under `~/.kask/store/trees/<sha256>/`. Updating the vault or Project B never silently mutates Project A's pinned Markdown or binary assets.
+- **Reproducible lockfiles** — `.agents/skills-lock.json` is self-sufficient for `kask install --frozen` on CI or a clean machine with an empty vault.
+- **Zero phantom tool folders** — Universal agents (`codex`, `opencode`, `gemini-cli`, `antigravity`, `amp`, `github-copilot`) read `.agents/skills/` directly. Non-universal adapters (`.claude/skills`, `.cursor/skills`, etc.) are linked only when detected or explicitly pinned.
+- **Strict ownership & atomic writes** — Managed paths are tracked in git-excluded `.agents/.kask-state.json` and added as exact entries to `.git/info/exclude` (never mutating `.gitignore`). Unowned or locally modified files are never overwritten unless `--force` is passed.
+- **Direct 7-tool MCP server** — Agents can list, search, inspect, suggest, activate (with `includeContent: true` for same-turn use), and remove skills inside explicit `--allow-root` boundaries.
+
+## Requirements & Install
+
+Requires `git` and [Node.js](https://nodejs.org) >= 24.
+
+```sh
+# npm
+npm install -g kask
+
+# bun
+bun add -g kask
+
+# Homebrew
+brew install chocochu/tap/kask
+```
+
+## Quick Start
+
+```sh
+# 1. Fetch skills into the passive vault (~/.kask/)
+kask add emilkowalski/skills
+kask add emilkowalski/skills -s animate        # fetch a single skill
+kask add emilkowalski/skills --pick            # interactive selection
+kask add ./local-skill --use                   # add a local directory and activate
+
+# 2. Activate skills in the current project
+kask use emilkowalski/skills#animate           # flat top-level skill
+kask use emilkowalski/skills --pack            # multi-skill repo as a router pack
+kask use emilkowalski/skills#animate --manual  # explicit-invocation wrapper (disable-model-invocation)
+kask use emilkowalski/skills#animate --copy    # self-contained git-trackable copy
+
+# 3. Inspect status, suggestions, and health
+kask status
+kask suggest
+kask doctor
+
+# 4. Update the vault without mutating pinned projects, then upgrade per project
+kask outdated
+kask update --diff
+kask upgrade --diff
+
+# 5. Reproduce a project cleanly from .agents/skills-lock.json
+kask install --frozen
+```
+
+Every command supports `--json` for machine-readable output.
+
+## MCP Server
+
+`kask mcp` serves 7 direct tools over stdio (`vault_list`, `vault_search`, `vault_inspect`, `project_suggest`, `project_status`, `project_use`, `project_unuse`) and enforces canonical `realpath` checks against `--allow-root` (repeatable, or `KASK_MCP_ALLOWED_ROOTS`, defaulting to the server's launch `cwd`):
+
+```sh
+kask mcp --allow-root ~/workspace
+kask mcp config --agent claude --allow-root ~/workspace
+kask setup --mcp --allow-root ~/workspace
+```
+
+## Migration & Reroute Setup
+
+Migrate existing Vercel `skills` (`.skill-lock.json`), Sentry `dotagents` (`agents.toml` / `agents.lock`), or unmanaged `~/.agents/skills/*` directories without guessing provenance:
+
+```sh
+kask migrate --dry-run         # inspect inventory and proposed plan
+kask migrate --apply           # import observed bytes into the immutable store (preserves originals)
+kask migrate --clean-links     # remove dangling legacy agent symlinks
+```
+
+Install `kask`'s bundled `kask-migrate-and-reroute` skill, MCP config, agent hooks (Claude Code, Cursor, Codex, Gemini CLI, OpenCode), and shell shim (`npx|pnpx|bunx skills` → `kask`):
+
+```sh
+kask setup --all                     # --skills, --mcp, and --hooks for detected agents
+kask setup --shell zsh               # print shell shim (or add --write to update rc file)
+```
+
+Prefix any command with `KASK_BYPASS=1` to bypass hooks or shell shims intentionally.
+
+## Documentation
+
+Full command reference, supported agents table, architecture, and specification live in the [chocochu/kask](https://github.com/chocochu/kask) repository and [docs/SPEC.md](https://github.com/chocochu/kask/blob/main/docs/SPEC.md).
+
+## License
+
+[MIT](https://github.com/chocochu/kask/blob/main/LICENSE)

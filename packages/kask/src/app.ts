@@ -1,0 +1,83 @@
+import { Crust, type ExecuteOptions } from "@crustjs/core";
+import { completion } from "@crustjs/completion";
+import { didYouMean, help, json, noColor, version } from "@crustjs/extensions";
+import { skills } from "@crustjs/skills";
+import { normalizeCliArgv } from "./argv";
+import { unuseCommand, upgradeCommand, useCommand } from "./commands/activate";
+import { addCommand } from "./commands/add";
+import { inspectCommand, listCommand, searchCommand } from "./commands/browse";
+import { agentsCommand, presetCommand } from "./commands/config";
+import { doctorCommand, installCommand, statusCommand } from "./commands/inspect";
+import { createMcpCommand, migrateCommand, suggestCommand } from "./commands/integrations";
+import {
+  gcCommand,
+  outdatedCommand,
+  removeCommand,
+  updateCommand,
+  vaultCommand,
+} from "./commands/maintain";
+import { hookRerouteCommand, setupCommand } from "./commands/setup";
+import pkg from "../package.json" with { type: "json" };
+
+export const KASK_VERSION = pkg.version;
+
+export function createApp() {
+  const app = new Crust("kask", {
+    version: KASK_VERSION,
+    description: "Local-first skill package manager and MCP server for AI coding agents",
+  })
+    .extend(help({ command: true }))
+    .extend(version())
+    .extend(didYouMean())
+    .extend(json())
+    .extend(noColor())
+    .extend(completion())
+    .extend(
+      skills({
+        extras: [new URL("../skills/kask-migrate-and-reroute", import.meta.url)],
+        autoUpdate: false,
+      }),
+    )
+    .group("Vault", (g) =>
+      g.add(
+        addCommand,
+        listCommand,
+        searchCommand,
+        inspectCommand,
+        outdatedCommand,
+        updateCommand,
+        removeCommand,
+        vaultCommand,
+        gcCommand,
+      ),
+    )
+    .group("Project", (g) =>
+      g.add(
+        useCommand,
+        unuseCommand,
+        upgradeCommand,
+        installCommand,
+        statusCommand,
+        suggestCommand,
+        doctorCommand,
+      ),
+    )
+    .group("Integration & Migration", (g) =>
+      g.add(migrateCommand, setupCommand, createMcpCommand(KASK_VERSION)),
+    )
+    .add(hookRerouteCommand)
+    .group("Configuration", (g) => g.add(agentsCommand, presetCommand));
+
+  const originalExecute = app.execute.bind(app);
+
+  app.execute = (options?: ExecuteOptions) => {
+    const rawArgv = options?.argv ?? process.argv.slice(2);
+
+    return originalExecute({
+      ...options,
+      argv: normalizeCliArgv(rawArgv),
+    });
+  };
+
+  return app;
+}

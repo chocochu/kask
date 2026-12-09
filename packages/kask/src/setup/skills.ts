@@ -1,0 +1,201 @@
+import { lstat, mkdir, readdir, readlink, rename, rm, symlink } from "node:fs/promises";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { loadPackagedSkills } from "@crustjs/skills";
+import { needsAdapterLink, resolveAgentGlobalSkillsDir } from "../agents/capabilities";
+import { computeTreeDigest, copySkillTree } from "../core/digest";
+import { KaskError } from "../core/errors";
+import { digestToDirName, getBundledSkillsDir, getGlobalSkillsDir } from "../core/paths";
+import type { SetupActionRecord } from "./fs";
+import type { DetectedAgent, RuntimeEnv } from "../types";
+
+function resolveBundledSkillSources() {
+  try {
+    const packaged = loadPackagedSkills();
+
+    if (packaged.length > 0) {
+      return packaged.map((s) => ({ name: s.name, sourceDir: s.sourceDir }));
+    }
+  } catch {
+    // WARNING: source dev runs have no staged .crust/root/skills artifact yet
+  }
+
+  const devSkillDir = fileURLToPath(
+    new URL("../../skills/kask-migrate-and-reroute", import.meta.url),
+  );
+
+  return [{ name: "kask-migrate-and-reroute", sourceDir: devSkillDir }];
+}
+
+async function pathExists(p: string) {
+  try {
+    await lstat(p);
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function materializeBundledSkill(
+  name: string,
+  sourceDir: string,
+  env: RuntimeEnv,
+  dryRun: boolean,
+) {
+  const digest = await computeTreeDigest(sourceDir);
+
+  const activeDirName = digestToDirName(digest);
+  const skillRoot = join(getBundledSkillsDir(env), name);
+  const targetDir = join(skillRoot, activeDirName);
+
+  if (dryRun || (await pathExists(targetDir))) {
+    return { targetDir, skillRoot, activeDirName };
+  }
+
+  await mkdir(skillRoot, { recursive: true });
+
+  const stageDir = join(
+    skillRoot,
+    `.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  );
+
+  try {
+    await copySkillTree(sourceDir, stageDir);
+
+    try {
+      await rename(stageDir, targetDir);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+
+      if ((code === "EEXIST" || code === "ENOTEMPTY") && (await pathExists(targetDir))) {
+        await rm(stageDir, { recursive: true, force: true });
+      } else {
+        throw err;
+      }
+    }
+  } catch (err) {
+    await rm(stageDir, { recursive: true, force: true }).catch(() => {});
+
+    throw err;
+  }
+
+  return { targetDir, skillRoot, activeDirName };
+}
+
+async function pruneStaleBundledVersions(skillRoot: string, activeDirName: string) {
+  const entries = await readdir(skillRoot).catch(() => [] as string[]);
+
+  for (const entry of entries) {
+    if (entry === activeDirName || !entry.startsWith("sha256-")) continue;
+
+    await rm(join(skillRoot, entry), { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+async function linkGlobalSkillSafely(
+  linkPath: string,
+  target: string,
+  options: { dryRun: boolean; force: boolean },
+) {
+  const existing = await lstat(linkPath).catch(() => null);
+
+  if (existing) {
+    if (existing.isSymbolicLink()) {
+      const currentTarget = await readlink(linkPath);
+
+      const pointsToSame =
+        currentTarget === target ||
+        resolve(dirname(linkPath), currentTarget) === resolve(dirname(linkPath), target);
+
+      if (pointsToSame && (await pathExists(resolve(dirname(linkPath), target)))) {
+        return "up-to-date" as const;
+      }
+
+      if (!options.force && !currentTarget.includes("kask")) {
+        throw new KaskError(
+          "OWNERSHIP_CONFLICT",
+          `Refusing to overwrite non-kask symlink at "${linkPath}" -> "${currentTarget}". Pass --force to replace.`,
+        );
+      }
+    } else if (!options.force) {
+      throw new KaskError(
+        "OWNERSHIP_CONFLICT",
+        `Refusing to overwrite existing non-symlink at "${linkPath}". Pass --force to replace.`,
+      );
+    }
+  }
+
+  if (options.dryRun) {
+    return "planned" as const;
+  }
+
+  await mkdir(dirname(linkPath), { recursive: true });
+
+  if (existing && !existing.isSymbolicLink()) {
+    await rm(linkPath, { recursive: true, force: true });
+  }
+
+  const tmpLink = `${linkPath}.kask-tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
+
+  await symlink(target, tmpLink);
+
+  await rename(tmpLink, linkPath);
+
+  return existing ? ("updated" as const) : ("installed" as const);
+}
+
+export async function setupBundledSkills(
+  detected: DetectedAgent[],
+  options: { dryRun: boolean; force: boolean; env: RuntimeEnv },
+) {
+  const actions: SetupActionRecord[] = [];
+  const skills = resolveBundledSkillSources();
+  const sharedDir = getGlobalSkillsDir(options.env);
+
+  const globalAdapters = detected.filter((a) => a.active && needsAdapterLink(a.capability, true));
+
+  for (const skill of skills) {
+    const materialized = await materializeBundledSkill(
+      skill.name,
+      skill.sourceDir,
+      options.env,
+      options.dryRun,
+    );
+
+    const sharedLink = join(sharedDir, skill.name);
+
+    const status = await linkGlobalSkillSafely(sharedLink, materialized.targetDir, options);
+
+    if (!options.dryRun) {
+      await pruneStaleBundledVersions(materialized.skillRoot, materialized.activeDirName);
+    }
+
+    actions.push({
+      component: "skills",
+      target: `shared:${skill.name}`,
+      path: sharedLink,
+      status,
+    });
+
+    for (const agent of globalAdapters) {
+      const agentSkillsDir = resolveAgentGlobalSkillsDir(agent.capability, options.env);
+
+      if (!agentSkillsDir || resolve(agentSkillsDir) === resolve(sharedDir)) continue;
+
+      const agentLink = join(agentSkillsDir, skill.name);
+      const relTarget = relative(dirname(agentLink), sharedLink);
+
+      const agentStatus = await linkGlobalSkillSafely(agentLink, relTarget, options);
+
+      actions.push({
+        component: "skills",
+        target: `${agent.capability.id}:${skill.name}`,
+        path: agentLink,
+        status: agentStatus,
+      });
+    }
+  }
+
+  return actions;
+}

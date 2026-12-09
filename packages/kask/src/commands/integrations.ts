@@ -1,0 +1,253 @@
+import { declareOutput, defineCommand } from "@crustjs/core";
+import { MCP_CLIENTS, renderClaudeAddCommand, renderClientConfig } from "@crustjs/mcp";
+import { bold, cyan, dim, green, table, yellow } from "@crustjs/style";
+import { serveKaskMcpStdio } from "../mcp/index";
+import { runMigrate } from "../migrate/index";
+import { resolveMcpLaunch } from "../setup/mcp";
+import { suggestSkillsForProject } from "../suggest/index";
+
+export const suggestCommand = defineCommand(
+  "suggest",
+  {
+    description: "Scan project manifests and suggest matching skills from the local vault",
+  },
+  (cmd) =>
+    cmd
+      .flags({
+        project: {
+          type: "path",
+          description: "Target project directory (defaults to current working directory)",
+        },
+        limit: {
+          type: "integer",
+          min: 1,
+          max: 50,
+          default: 10,
+          description: "Maximum number of suggestions to display",
+        },
+      })
+      .output(declareOutput<Record<string, unknown>>())
+      .action(async ({ flags, stdout }) => {
+        const report = await suggestSkillsForProject({
+          projectDir: flags.project,
+          limit: flags.limit,
+        });
+
+        stdout(
+          `${bold("Detected stack signals:")} ${report.signals.length > 0 ? report.signals.map((s) => s.signal).join(", ") : dim("(none)")}`,
+        );
+
+        if (report.suggestions.length === 0) {
+          stdout(dim("No matching skills found in the local vault."));
+
+          return report;
+        }
+
+        const rows = report.suggestions.map((s) => [
+          s.id,
+          String(s.score),
+          s.alreadyActive ? green("active") : cyan("suggested"),
+          s.matchedSignals.join(", "),
+          s.description.length > 52 ? `${s.description.slice(0, 49)}...` : s.description,
+        ]);
+
+        stdout("");
+
+        stdout(
+          table(["Skill", "Score", "State", "Matched Signals", "Description"], rows, {
+            border: false,
+          }),
+        );
+
+        return report;
+      }),
+);
+
+export const migrateCommand = defineCommand(
+  "migrate",
+  {
+    description:
+      "Inventory-first migration from Vercel .skill-lock.json, Sentry agents.toml, and unmanaged skills",
+    examples: ["kask migrate --dry-run", "kask migrate --apply", "kask migrate --clean-links"],
+  },
+  (cmd) =>
+    cmd
+      .flags({
+        "dry-run": {
+          type: "boolean",
+          description:
+            "Preview migration inventory and plan without modifying disk (default when --apply is omitted)",
+        },
+        apply: {
+          type: "boolean",
+          description:
+            "Import observed unmanaged skills into the immutable vault store (preserves originals)",
+        },
+        "clean-links": {
+          type: "boolean",
+          description:
+            "Remove dangling legacy agent symlinks across ~/.claude/skills, ~/.cursor/skills, etc.",
+        },
+        "include-external": {
+          type: "boolean",
+          description:
+            "Also snapshot externally managed symlinks (pointing outside ~/.agents and ~/.kask) into the vault",
+        },
+        project: {
+          type: "path",
+          description: "Optional project directory to include in migration scan",
+        },
+      })
+      .output(declareOutput<Record<string, unknown>>())
+      .action(async ({ flags, stdout }) => {
+        const report = await runMigrate({
+          projectDir: flags.project,
+          apply: flags.apply,
+          dryRun: flags["dry-run"],
+          cleanLinks: flags["clean-links"],
+          includeExternal: flags["include-external"],
+        });
+
+        stdout(
+          `${bold("Migration mode:")} ${report.mode}${report.cleanLinks ? " + clean-links" : ""}`,
+        );
+
+        if (report.discoveredLockfiles.length > 0) {
+          stdout("");
+
+          stdout(bold("Discovered legacy lockfiles:"));
+
+          for (const lf of report.discoveredLockfiles) {
+            stdout(`  - [${lf.format}] ${lf.path} (${lf.entries.length} entry/entries)`);
+          }
+        }
+
+        if (report.items.length === 0) {
+          stdout(dim("No unmanaged skill directories found to migrate."));
+        } else {
+          stdout("");
+
+          const rows = report.items.map((item) => [
+            item.name,
+            item.scope,
+            item.action,
+            item.destinationRepoKey ?? "-",
+            item.reason.length > 64 ? `${item.reason.slice(0, 61)}...` : item.reason,
+          ]);
+
+          stdout(
+            table(["Skill", "Scope", "Action", "Destination", "Notes"], rows, { border: false }),
+          );
+        }
+
+        if (report.legacyLinks.length > 0) {
+          stdout("");
+
+          stdout(bold(`Legacy/dangling agent symlinks (${report.legacyLinks.length}):`));
+
+          for (const link of report.legacyLinks) {
+            const tag = link.dangling ? yellow("dangling") : dim("global-link");
+
+            stdout(`  - [${link.agent}] ${link.linkPath} -> ${link.target} (${tag})`);
+          }
+        }
+
+        if (report.mode === "dry-run" && report.items.some((i) => i.action === "import-local")) {
+          stdout("");
+
+          stdout(
+            dim(
+              "Dry-run complete (no files changed). Re-run with `kask migrate --apply` to import into vault.",
+            ),
+          );
+        } else if (report.mode === "apply") {
+          stdout("");
+
+          stdout(
+            `${green("Applied migration:")} ${report.applied.imported.length} imported, ${report.applied.alreadyPresent.length} already in vault, ${report.applied.skipped.length} skipped.`,
+          );
+        }
+
+        if (report.cleanLinks) {
+          stdout(
+            `${green("Cleaned links:")} removed ${report.applied.cleanedLinks.length} dangling symlink(s).`,
+          );
+        }
+
+        return report;
+      }),
+);
+
+export function createMcpCommand(version: string) {
+  return defineCommand(
+    "mcp",
+    {
+      description: "Serve kask's 7 direct MCP tools over stdio",
+      examples: ["kask mcp", "kask mcp --allow-root ~/workspace", "kask mcp config --agent claude"],
+    },
+    (cmd) =>
+      cmd
+        .flags({
+          "allow-root": {
+            type: "path",
+            multiple: true,
+            description:
+              "Allowed root directory for project operations (repeatable; defaults to launch cwd)",
+          },
+        })
+        .command(
+          "config",
+          {
+            description: "Print MCP agent configuration JSON for Claude, Cursor, or VS Code",
+          },
+          (sub) =>
+            sub
+              .flags({
+                agent: {
+                  type: "string",
+                  choices: MCP_CLIENTS,
+                  default: "claude",
+                  description: "Agent whose MCP configuration format to print",
+                },
+                "allow-root": {
+                  type: "path",
+                  multiple: true,
+                  description: "Include --allow-root flag(s) in generated MCP launch args",
+                },
+              })
+              .output(declareOutput<string>({ type: "string" }))
+              .action(async ({ flags, stdout, stderr }) => {
+                const baseLaunch = await resolveMcpLaunch(process.env);
+
+                const extraArgs: string[] = [];
+
+                for (const root of flags["allow-root"] ?? []) {
+                  extraArgs.push("--allow-root", root);
+                }
+
+                const launch = {
+                  command: baseLaunch.command,
+                  args: [...baseLaunch.args, ...extraArgs],
+                };
+
+                const rendered = renderClientConfig(flags.agent, "kask", launch);
+
+                stdout(rendered);
+
+                if (flags.agent === "claude") {
+                  stderr(`Or run: ${renderClaudeAddCommand("kask", launch)}`);
+                }
+
+                return rendered;
+              }),
+        )
+        .action(async ({ flags }) => {
+          await serveKaskMcpStdio({
+            version,
+            allowRoots: flags["allow-root"],
+            cwd: process.cwd(),
+            env: process.env,
+          });
+        }),
+  );
+}

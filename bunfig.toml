@@ -1,0 +1,3 @@
+[fmt]
+printWidth = 100
+ignorePatterns = ["docs/SPEC.md", "packages/kask/skills/**", "README.md"]
