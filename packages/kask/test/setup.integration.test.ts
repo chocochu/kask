@@ -182,6 +182,10 @@ describe("Phase 3: Bundled skill, hook-reroute, and setup", () => {
 
     expect(setupRes.exitCode).toBe(0);
 
+    expect((await lstat(join(sb.home, ".agents", "skills", "kask"))).isSymbolicLink()).toBe(true);
+
+    expect((await lstat(join(sb.home, ".claude", "skills", "kask"))).isSymbolicLink()).toBe(true);
+
     expect(
       (
         await lstat(join(sb.home, ".agents", "skills", "kask-migrate-and-reroute"))

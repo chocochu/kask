@@ -20,11 +20,12 @@ function resolveBundledSkillSources() {
     // WARNING: source dev runs have no staged .crust/root/skills artifact yet
   }
 
-  const devSkillDir = fileURLToPath(
-    new URL("../../skills/kask-migrate-and-reroute", import.meta.url),
-  );
+  const devSkillsRoot = fileURLToPath(new URL("../../skills", import.meta.url));
 
-  return [{ name: "kask-migrate-and-reroute", sourceDir: devSkillDir }];
+  return loadPackagedSkills(devSkillsRoot).map((s) => ({
+    name: s.name,
+    sourceDir: s.sourceDir,
+  }));
 }
 
 async function pathExists(p: string) {

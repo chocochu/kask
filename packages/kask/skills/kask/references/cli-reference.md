@@ -1,0 +1,50 @@
+# kask CLI Reference
+
+Every runnable command accepts global flags `--json` (structured stdout, JSON errors on stderr), `--color` / `--no-color`, and `-h` / `--help`.
+
+When running in a non-interactive shell or agent tool call, pass explicit positional arguments and flags (plus `--yes` / `-y` on confirmation-enabled commands when needed).
+
+## Vault Commands
+
+| Command | Usage & Key Flags | Guided TTY Behavior |
+| --- | --- | --- |
+| `add` | `kask add <source> [-s <skill>...] [--all] [--pick] [-u\|--use] [-g\|--global] [--copy] [--flat] [--pack\|--pack=generate\|--pack=upstream] [--manual] [--name <name>] [--project <dir>] [--allow-untrusted] [--force]` | Missing `<source>` prompts for repo/path; `--pick` opens fuzzy `multifilter` over multi-skill repos. |
+| `list` (`ls`) | `kask list [group]` | Read-only table of local vault skills. |
+| `search` | `kask search [query...] [--limit <1..100>]` | Missing query prompts for search input. |
+| `inspect` | `kask inspect [ref] [--body\|--full]` | Missing `<ref>` or multi-skill repo ref opens fuzzy `filter` picker. |
+| `outdated` | `kask outdated [repo]` | Read-only upstream check via `git ls-remote`. |
+| `update` | `kask update [repo] [--diff] [--dry-run] [--allow-untrusted]` | Refreshes vault snapshots only; never mutates projects. |
+| `remove` (`rm`) | `kask remove [ref] [-y\|--yes]` | Missing `<ref>` opens fuzzy `multifilter`; confirms removal on TTY unless `-y`. |
+| `vault restore` | `kask vault restore` | Re-hydrates missing/corrupt store trees and catalog links from `vault-lock.json`. |
+| `gc` | `kask gc [--dry-run] [--project <dir>...] [-y\|--yes]` | Previews unreferenced trees/projections and confirms deletion on TTY unless `-y`. |
+
+## Project Commands
+
+| Command | Usage & Key Flags | Guided TTY Behavior |
+| --- | --- | --- |
+| `use` | `kask use [targets...] [--pack\|--pack=generate\|--pack=upstream] [--flat] [--manual] [--copy] [--promote\|--no-promote] [--into-pack] [--name <name>] [-g\|--global] [--project <dir>] [--force]` | Missing targets opens fuzzy `multifilter` over presets, repos, and skills, then prompts router pack vs. flat for multi-skill repos. |
+| `unuse` | `kask unuse [targets...] [--unpromote] [--from-pack] [-g\|--global] [--project <dir>] [--force]` | Missing targets opens fuzzy `multifilter` over active entries (filtered for `--unpromote` / `--from-pack`). |
+| `upgrade` | `kask upgrade [--diff] [--dry-run] [-g\|--global] [--project <dir>] [--force] [-y\|--yes]` | Previews pending pin upgrades and confirms on TTY unless `-y`. |
+| `install` (`i`) | `kask install [--frozen] [-g\|--global] [--project <dir>] [--force]` | Restores exact pinned trees from `.agents/skills-lock.json` even with an empty vault. `--frozen` fails on missing lockfile or digest mismatch. |
+| `status` | `kask status [-g\|--global] [--project <dir>]` | Shows managed entries, linked adapters, drift vs. vault, and external unmanaged entries. |
+| `suggest` | `kask suggest [--project <dir>] [--limit <1..50>]` | Scans `package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, and configs to rank local vault skills. |
+| `doctor` | `kask doctor [-g\|--global] [--project <dir>]` | Exits `0` when clean or warnings-only; exits `1` on spec, link, or ownership errors. |
+
+## Integration, Migration & Configuration Commands
+
+| Command | Usage & Key Flags | Guided TTY Behavior |
+| --- | --- | --- |
+| `setup` | `kask setup [--skills] [--mcp] [--hooks] [--shell <auto\|zsh\|bash\|fish>] [--write] [--all] [--allow-root <dir>...] [--dry-run] [--force] [-y\|--yes]` | Bare `kask setup` shows detected agents, lets you pick components (skills, MCP + allow-roots, hooks, shell shim), shows dry-run paths, and confirms before writing. |
+| `migrate` | `kask migrate [--dry-run] [--apply] [--clean-links] [--include-external] [--project <dir>] [-y\|--yes]` | Bare `kask migrate` scans first, lets you choose import and/or clean-links, and confirms before applying. |
+| `mcp` | `kask mcp [--allow-root <dir>...]` | Serves 7 direct MCP tools over stdio (never pollutes stdout). |
+| `mcp config` | `kask mcp config [--agent <claude\|cursor\|vscode>] [--allow-root <dir>...]` | Prints client MCP JSON (and `claude mcp add` hint on stderr for Claude). |
+| `agents` | `kask agents [--configure] [--pin <id>...] [--unpin <id>...] [--disable <id>...] [--enable <id>...] [--mode <auto\|pinned>] [--all]` | `--configure` walks through adapter mode, pinned adapters, and disabled adapters interactively. |
+| `preset list` (`ls`) | `kask preset list` | Lists named `@presets` in `~/.kask/config.json`. |
+| `preset set` | `kask preset set <name> [targets...]` | Missing `<name>` prompts via `prompts()`; missing targets opens fuzzy `multifilter` over vault. |
+| `preset remove` (`rm`) | `kask preset remove [name] [-y\|--yes]` | Missing `<name>` opens preset `select`; confirms deletion on TTY unless `-y`. |
+| `completion` | `kask completion <bash\|zsh\|fish\|powershell>` | Generates shell tab-completion scripts. |
+| `skills` | `kask skills [install\|repair\|uninstall] [--scope <project\|global>] [--all] [--agent <id>...] [--skill <name>...]` | CrustJS packaged skill link manager (for non-interactive setup, prefer `kask setup --skills`). |
+
+## Error Codes (`--json` stderr)
+
+`INVALID_REF`, `AMBIGUOUS_REF`, `NOT_FOUND`, `SPEC_INVALID`, `SECURITY_VIOLATION`, `TRUST_DENIED`, `OWNERSHIP_CONFLICT`, `COLLISION`, `FROZEN_LOCKFILE`, `DIGEST_MISMATCH`, `LOCK_TIMEOUT`, `FETCH_FAILED`, `BOUNDARY_VIOLATION`, `INVALID_ARGS`, `INVALID_SCHEMA`, `CONFIRMATION_REQUIRED`.

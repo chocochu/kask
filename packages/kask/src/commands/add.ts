@@ -1,9 +1,14 @@
 import { declareOutput, defineCommand } from "@crustjs/core";
-import { canPrompt, multiselect } from "@crustjs/prompts";
+import { nextSteps } from "@crustjs/extensions";
+import { canPrompt, multifilter } from "@crustjs/prompts";
+import type {} from "@crustjs/prompts/extension";
 import { bold, cyan, dim, green, yellow } from "@crustjs/style";
 import { KaskError } from "../core/errors";
 import { useTargets } from "../project/use";
 import { addToVault } from "../vault/add";
+import { useCommand } from "./activate";
+import { inspectCommand } from "./browse";
+import { isJsonOutput, truncateHint } from "./interactive";
 import type { RouterStrategy } from "../types";
 
 function shortDigest(digest: string) {
@@ -17,15 +22,18 @@ export const addCommand = defineCommand(
     examples: [
       "kask add vercel-labs/agent-skills",
       "kask add anthropics/skills -s frontend-design --use",
+      "kask add anthropics/skills --pick",
       "kask add ./local-skill --use",
     ],
   },
   (cmd) =>
     cmd
+      .use(nextSteps)
       .args({
         name: "source",
         type: "string",
         required: true,
+        prompt: "Skill repository (owner/repo, git URL) or local path",
         description:
           "Repository (owner/repo, host/owner/repo, git URL) or local path, optionally @ref and #skill",
       })
@@ -96,9 +104,9 @@ export const addCommand = defineCommand(
         },
       })
       .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ args, flags, stdout, stderr }) => {
+      .action(async ({ args, flags, ctx, stdout, stderr }) => {
         if (flags.pick) {
-          if ("json" in flags && flags.json === true) {
+          if (isJsonOutput(flags)) {
             throw new KaskError(
               "INVALID_ARGS",
               "`--pick` is interactive and cannot be combined with `--json`. Pass `-s <skill>` or `--all` instead.",
@@ -119,12 +127,13 @@ export const addCommand = defineCommand(
           allowUntrusted: flags["allow-untrusted"],
           pickSkills: flags.pick
             ? async (available) =>
-                multiselect({
+                multifilter({
                   message: `Select skills to add from ${args.source}`,
+                  placeholder: "Type to filter skills...",
                   choices: available.map((s) => ({
                     label: s.name,
                     value: s.name,
-                    hint: s.description.slice(0, 72),
+                    hint: truncateHint(s.description),
                   })),
                   required: true,
                 })
@@ -175,6 +184,32 @@ export const addCommand = defineCommand(
           stdout(
             `${green("Activated")} ${activation.activated.length} entr${activation.activated.length === 1 ? "y" : "ies"} in ${activation.global ? "~/.agents/skills" : activation.scopeRoot}`,
           );
+        } else if (!isJsonOutput(flags)) {
+          const steps = await ctx.nextSteps;
+
+          const scriptedSkill = result.addedSkills.find((s) => s.hasScripts);
+
+          if (scriptedSkill) {
+            steps.add(
+              inspectCommand,
+              { args: { ref: `${result.repoKey}#${scriptedSkill.name}` } },
+              "Review bundled scripts before activating",
+            );
+          }
+
+          if (result.addedSkills.length > 1 && result.selection === "all") {
+            steps.add(
+              useCommand,
+              { args: { targets: [result.repoKey] }, flags: { pack: true } },
+              "Activate this repository in a project as a router pack",
+            );
+          } else if (result.addedSkills[0]) {
+            steps.add(
+              useCommand,
+              { args: { targets: [`${result.repoKey}#${result.addedSkills[0].name}`] } },
+              "Activate in the current project",
+            );
+          }
         }
 
         return {

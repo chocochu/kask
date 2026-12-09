@@ -1,6 +1,15 @@
 import { Crust, type ExecuteOptions } from "@crustjs/core";
 import { completion } from "@crustjs/completion";
-import { didYouMean, help, json, noColor, version } from "@crustjs/extensions";
+import {
+  confirmation,
+  didYouMean,
+  help,
+  json,
+  nextSteps,
+  noColor,
+  version,
+} from "@crustjs/extensions";
+import { prompts } from "@crustjs/prompts/extension";
 import { skills } from "@crustjs/skills";
 import { normalizeCliArgv } from "./argv";
 import { unuseCommand, upgradeCommand, useCommand } from "./commands/activate";
@@ -31,10 +40,17 @@ export function createApp() {
     .extend(didYouMean())
     .extend(json())
     .extend(noColor())
+    .extend(prompts())
+    .extend(confirmation())
+    .extend(nextSteps())
     .extend(completion())
     .extend(
       skills({
-        extras: [new URL("../skills/kask-migrate-and-reroute", import.meta.url)],
+        extras: [
+          new URL("../skills/kask", import.meta.url),
+          new URL("../skills/kask-migrate-and-reroute", import.meta.url),
+        ],
+        generated: false,
         autoUpdate: false,
       }),
     )

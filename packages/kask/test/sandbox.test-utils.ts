@@ -2,6 +2,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { captureExecute } from "@crustjs/testing";
+import { runInteractive, type InteractiveRun } from "@crustjs/testing/interactive";
 import { createApp } from "../src/app";
 
 export interface TestSandbox {
@@ -14,6 +15,10 @@ export interface TestSandbox {
     argv: string[],
     options?: { cwd?: string; env?: Record<string, string | undefined>; stdin?: string },
   ) => Promise<Awaited<ReturnType<typeof captureExecute>>>;
+  runInteractiveCli: (
+    argv: string[],
+    options?: { cwd?: string; env?: Record<string, string | undefined> },
+  ) => InteractiveRun;
   cleanup: () => Promise<void>;
 }
 
@@ -96,11 +101,37 @@ export async function createTestSandbox() {
     });
   }
 
+  function runInteractiveCli(
+    argv: string[],
+    options?: { cwd?: string; env?: Record<string, string | undefined> },
+  ) {
+    const app = createApp();
+
+    const mergedEnv: Record<string, string | undefined> = {
+      ...env,
+      ...options?.env,
+    };
+
+    return runInteractive(app, argv, {
+      cwd: options?.cwd ?? root,
+      env: mergedEnv,
+    });
+  }
+
   async function cleanup() {
     await rm(root, { recursive: true, force: true }).catch(() => {});
   }
 
-  const sandbox: TestSandbox = { root, home, kaskHome, env, makeProject, runCli, cleanup };
+  const sandbox: TestSandbox = {
+    root,
+    home,
+    kaskHome,
+    env,
+    makeProject,
+    runCli,
+    runInteractiveCli,
+    cleanup,
+  };
 
   return sandbox;
 }

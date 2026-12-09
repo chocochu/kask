@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { loadPackagedSkills } from "@crustjs/skills";
 import { makeSkillMd } from "../../test/sandbox.test-utils";
 import { parseSkillMarkdown, validateSkillDirectory } from "./spec";
 
@@ -79,17 +80,55 @@ describe("Spec parser and validator", () => {
     );
   });
 
-  test("bundled kask-migrate-and-reroute skill conforms strictly to Agent Skills spec", async () => {
-    const skillDir = resolve(import.meta.dir, "../../skills/kask-migrate-and-reroute");
+  test("bundled kask and kask-migrate-and-reroute skills conform strictly to Agent Skills spec and @crustjs/skills loader", async () => {
+    const skillsRoot = resolve(import.meta.dir, "../../skills");
 
-    const validation = await validateSkillDirectory(skillDir, { checkDirNameMatch: true });
+    const packaged = loadPackagedSkills(skillsRoot);
 
-    expect(validation.valid).toBe(true);
-    expect(validation.parsed?.frontmatter.name).toBe("kask-migrate-and-reroute");
-    expect(validation.parsed?.frontmatter.description).toContain("npx skills");
-    expect(validation.parsed?.frontmatter.description).toContain("~/.agents/skills");
+    expect(packaged.map((s) => s.name).sort()).toEqual(["kask", "kask-migrate-and-reroute"]);
 
-    const refPath = join(skillDir, "references", "command-mapping.md");
+    for (const skill of packaged) {
+      const validation = await validateSkillDirectory(skill.sourceDir, {
+        checkDirNameMatch: true,
+      });
+
+      expect(validation.valid).toBe(true);
+      expect(validation.parsed?.frontmatter.name).toBe(skill.name);
+      expect(skill.description.length).toBeGreaterThan(40);
+      expect(skill.description.length).toBeLessThanOrEqual(1024);
+
+      const skillMd = await readFile(join(skill.sourceDir, "SKILL.md"), "utf8");
+
+      expect(skillMd.split("\n").length).toBeLessThan(500);
+      expect(skillMd).toContain("## Gotchas");
+    }
+
+    const kaskSkillDir = join(skillsRoot, "kask");
+
+    const cliRefText = await readFile(join(kaskSkillDir, "references", "cli-reference.md"), "utf8");
+
+    expect(cliRefText).toContain("kask add");
+    expect(cliRefText).toContain("kask setup");
+    expect(cliRefText).toContain("kask install");
+
+    const modesRefText = await readFile(
+      join(kaskSkillDir, "references", "modes-and-mcp.md"),
+      "utf8",
+    );
+
+    expect(modesRefText).toContain("project_use");
+    expect(modesRefText).toContain("--pack=upstream");
+
+    const rerouteDir = join(skillsRoot, "kask-migrate-and-reroute");
+
+    const rerouteValidation = await validateSkillDirectory(rerouteDir, {
+      checkDirNameMatch: true,
+    });
+
+    expect(rerouteValidation.parsed?.frontmatter.description).toContain("npx skills");
+    expect(rerouteValidation.parsed?.frontmatter.description).toContain("~/.agents/skills");
+
+    const refPath = join(rerouteDir, "references", "command-mapping.md");
 
     const refText = await readFile(refPath, "utf8");
 

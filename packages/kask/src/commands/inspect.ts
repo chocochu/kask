@@ -1,8 +1,12 @@
 import { declareOutput, defineCommand } from "@crustjs/core";
+import { nextSteps } from "@crustjs/extensions";
 import { bold, dim, green, red, table, yellow } from "@crustjs/style";
 import { runDoctor } from "../project/doctor";
 import { getProjectStatus } from "../project/status";
 import { installFromLockfile } from "../project/sync";
+import { upgradeCommand, useCommand } from "./activate";
+import { suggestCommand } from "./integrations";
+import { isJsonOutput } from "./interactive";
 
 function shortDigest(digest?: string) {
   if (!digest) return "-";
@@ -72,6 +76,7 @@ export const statusCommand = defineCommand(
   },
   (cmd) =>
     cmd
+      .use(nextSteps)
       .flags({
         global: {
           type: "boolean",
@@ -84,7 +89,7 @@ export const statusCommand = defineCommand(
         },
       })
       .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ flags, stdout }) => {
+      .action(async ({ flags, ctx, stdout }) => {
         const report = await getProjectStatus({
           projectDir: flags.project,
           global: flags.global,
@@ -148,6 +153,38 @@ export const statusCommand = defineCommand(
           }
         }
 
+        if (!isJsonOutput(flags)) {
+          const steps = await ctx.nextSteps;
+
+          const hasBehind = report.entries.some((e) => e.drift === "behind-vault");
+
+          if (hasBehind) {
+            steps.add(
+              upgradeCommand,
+              {
+                flags: {
+                  diff: true,
+                  ...(flags.global ? { global: true } : {}),
+                  ...(flags.project ? { project: flags.project } : {}),
+                },
+              },
+              "Review and upgrade skills that are behind the vault",
+            );
+          } else if (report.entries.length === 0 && !flags.global) {
+            steps.add(
+              suggestCommand,
+              flags.project ? { flags: { project: flags.project } } : undefined,
+              "Find local vault skills matching this project",
+            );
+
+            steps.add(
+              useCommand,
+              flags.project ? { flags: { project: flags.project } } : undefined,
+              "Pick vault skills interactively",
+            );
+          }
+        }
+
         return report;
       }),
 );
@@ -160,6 +197,7 @@ export const doctorCommand = defineCommand(
   },
   (cmd) =>
     cmd
+      .use(nextSteps)
       .flags({
         global: {
           type: "boolean",
@@ -172,7 +210,7 @@ export const doctorCommand = defineCommand(
         },
       })
       .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ flags, stdout, exitCode }) => {
+      .action(async ({ flags, ctx, stdout, exitCode }) => {
         const report = await runDoctor({
           projectDir: flags.project,
           global: flags.global,
@@ -200,6 +238,23 @@ export const doctorCommand = defineCommand(
         }
 
         if (!report.ok) {
+          if (!isJsonOutput(flags)) {
+            const steps = await ctx.nextSteps;
+
+            const scopeFlags = {
+              ...(flags.global ? { global: true } : {}),
+              ...(flags.project ? { project: flags.project } : {}),
+            };
+
+            steps.add(statusCommand, { flags: scopeFlags }, "Inspect active project skill status");
+
+            steps.add(
+              installCommand,
+              { flags: scopeFlags },
+              "Reconcile links from .agents/skills-lock.json",
+            );
+          }
+
           exitCode(1);
         }
 

@@ -1,8 +1,21 @@
 import { declareOutput, defineCommand } from "@crustjs/core";
+import { confirmation, nextSteps } from "@crustjs/extensions";
+import { multifilter } from "@crustjs/prompts";
 import { bold, cyan, dim, green, yellow } from "@crustjs/style";
-import { syncProject } from "../project/sync";
+import { readConfig } from "../core/config";
+import { KaskError } from "../core/errors";
+import { getProjectStatus } from "../project/status";
+import { syncProject, type SyncChange } from "../project/sync";
 import { unuseTargets } from "../project/unuse";
 import { useTargets } from "../project/use";
+import { readVaultLock } from "../vault/catalog";
+import {
+  buildVaultTargetChoices,
+  canGuide,
+  isJsonOutput,
+  promptVaultTargetPick,
+  promptWholeRepoActivationMode,
+} from "./interactive";
 import type { RouterStrategy } from "../types";
 
 function shortDigest(digest?: string) {
@@ -11,12 +24,35 @@ function shortDigest(digest?: string) {
   return digest.startsWith("sha256:") ? digest.slice(0, 19) : digest.slice(0, 12);
 }
 
+function printSyncChanges(
+  changes: ReadonlyArray<SyncChange>,
+  dryRun: boolean,
+  writeLine: (line: string) => void,
+) {
+  const prefix = dryRun ? "[dry-run] " : "";
+
+  for (const ch of changes) {
+    writeLine(
+      `${prefix}${cyan("~")} ${bold(ch.publicName)} ${dim(shortDigest(ch.fromDigest))} -> ${dim(shortDigest(ch.toDigest))}`,
+    );
+
+    if (ch.fileDiff) {
+      for (const f of ch.fileDiff.added) writeLine(`    ${green("+")} ${f}`);
+
+      for (const f of ch.fileDiff.modified) writeLine(`    ${cyan("~")} ${f}`);
+
+      for (const f of ch.fileDiff.removed) writeLine(`    ${yellow("-")} ${f}`);
+    }
+  }
+}
+
 export const useCommand = defineCommand(
   "use",
   {
     description:
       "Activate vault skills, repositories, or @presets in the current project (or globally with -g)",
     examples: [
+      "kask use",
       "kask use vercel-labs/agent-skills#web-design-guidelines",
       "kask use anthropics/skills --pack",
       "kask use @frontend",
@@ -24,12 +60,13 @@ export const useCommand = defineCommand(
   },
   (cmd) =>
     cmd
+      .use(nextSteps)
       .args({
         name: "targets",
         type: "string",
-        required: true,
         variadic: true,
-        description: "Skill refs, repo refs, or @preset names to activate",
+        description:
+          "Skill refs, repo refs, or @preset names to activate (opens interactive picker if omitted in a terminal)",
       })
       .flags({
         pack: {
@@ -83,18 +120,85 @@ export const useCommand = defineCommand(
         },
       })
       .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ args, flags, stdout, stderr }) => {
-        const packOpt: boolean | RouterStrategy | undefined = flags["pack-strategy"]
+      .action(async ({ args, flags, ctx, stdout, stderr }) => {
+        let targets = args.targets;
+
+        let packOpt: boolean | RouterStrategy | undefined = flags["pack-strategy"]
           ? flags["pack-strategy"]
           : flags.pack
             ? true
             : undefined;
 
-        const result = await useTargets(args.targets, {
+        let flatOpt = flags.flat;
+
+        if (targets.length === 0) {
+          if (!canGuide(flags)) {
+            throw new KaskError(
+              "INVALID_ARGS",
+              "Specify at least one skill, repo, or @preset to activate.",
+            );
+          }
+
+          const [config, vault, status] = await Promise.all([
+            readConfig(),
+            readVaultLock(),
+            getProjectStatus({ projectDir: flags.project, global: flags.global }),
+          ]);
+
+          const activeIds = new Set<string>();
+
+          for (const entry of status.entries) {
+            activeIds.add(entry.id);
+
+            if (entry.members) {
+              for (const member of entry.members) {
+                activeIds.add(`${entry.id}#${member.name}`);
+              }
+            }
+          }
+
+          const choices = buildVaultTargetChoices(vault, {
+            activeIds,
+            presets: config.presets,
+          });
+
+          if (choices.length === 0) {
+            stdout(dim("Vault is empty. Add skills with `kask add <owner>/<repo>`."));
+
+            const steps = await ctx.nextSteps;
+
+            steps.add("kask add <owner>/<repo>", "Fetch a skill repository into the local vault");
+
+            return {
+              scopeRoot: status.scopeRoot,
+              global: status.global,
+              activated: [],
+              adapters: status.adapters,
+              warnings: [],
+              agentNotes: [],
+            };
+          }
+
+          targets = await promptVaultTargetPick({
+            message: "Select skills, repositories, or @presets to activate",
+            placeholder: "Type to filter vault skills...",
+            choices,
+          });
+
+          if (packOpt === undefined && !flatOpt && !flags.manual) {
+            const repoActivation = await promptWholeRepoActivationMode(targets, vault, config);
+
+            if (repoActivation.pack !== undefined) packOpt = repoActivation.pack;
+
+            if (repoActivation.flat) flatOpt = true;
+          }
+        }
+
+        const result = await useTargets(targets, {
           projectDir: flags.project,
           global: flags.global,
           pack: packOpt,
-          flat: flags.flat,
+          flat: flatOpt,
           manual: flags.manual,
           copy: flags.copy,
           noPromote: !flags.promote,
@@ -150,15 +254,16 @@ export const unuseCommand = defineCommand(
   "unuse",
   {
     description: "Deactivate skills or router packs from the current project (or globally with -g)",
+    examples: ["kask unuse", "kask unuse web-design-guidelines", "kask unuse anthropics/skills"],
   },
   (cmd) =>
     cmd
       .args({
         name: "targets",
         type: "string",
-        required: true,
         variadic: true,
-        description: "Skill names, canonical IDs, or repo refs to deactivate",
+        description:
+          "Skill names, canonical IDs, or repo refs to deactivate (opens interactive picker if omitted in a terminal)",
       })
       .flags({
         unpromote: {
@@ -185,7 +290,83 @@ export const unuseCommand = defineCommand(
       })
       .output(declareOutput<Record<string, unknown>>())
       .action(async ({ args, flags, stdout }) => {
-        const result = await unuseTargets(args.targets, {
+        let targets = args.targets;
+
+        if (targets.length === 0) {
+          if (!canGuide(flags)) {
+            throw new KaskError(
+              "INVALID_ARGS",
+              "Specify at least one skill or repo to deactivate.",
+            );
+          }
+
+          const status = await getProjectStatus({
+            projectDir: flags.project,
+            global: flags.global,
+          });
+
+          const choices: Array<{ label: string; value: string; hint: string }> = [];
+
+          for (const entry of status.entries) {
+            if (entry.kind === "pack") {
+              if (flags.unpromote) {
+                for (const member of entry.members ?? []) {
+                  if (!member.promoted) continue;
+
+                  choices.push({
+                    label: `${entry.id}#${member.name}`,
+                    value: `${entry.id}#${member.name}`,
+                    hint: `promoted member of ${entry.publicName}`,
+                  });
+                }
+              } else if (flags["from-pack"]) {
+                for (const member of entry.members ?? []) {
+                  choices.push({
+                    label: `${entry.id}#${member.name}`,
+                    value: `${entry.id}#${member.name}`,
+                    hint: `member of ${entry.publicName}`,
+                  });
+                }
+              } else {
+                choices.push({
+                  label: entry.publicName,
+                  value: entry.id,
+                  hint: `pack (${entry.members?.length ?? 0} members) [${entry.delivery}]`,
+                });
+              }
+            } else if (!flags.unpromote && !flags["from-pack"]) {
+              choices.push({
+                label: entry.publicName,
+                value: entry.publicName,
+                hint: `${entry.id} [${entry.mode}/${entry.delivery}]`,
+              });
+            }
+          }
+
+          if (choices.length === 0) {
+            stdout(
+              dim(
+                `No matching kask-managed skills active in ${status.global ? "~/.agents/skills" : status.scopeRoot}.`,
+              ),
+            );
+
+            return {
+              scopeRoot: status.scopeRoot,
+              global: status.global,
+              deactivated: [],
+              removedPaths: [],
+            };
+          }
+
+          targets = await multifilter({
+            message: "Select skills or packs to deactivate",
+            placeholder: "Type to filter active skills...",
+            choices,
+            required: true,
+          });
+        }
+
+        const result = await unuseTargets(targets, {
           projectDir: flags.project,
           global: flags.global,
           unpromote: flags.unpromote,
@@ -211,6 +392,7 @@ export const upgradeCommand = defineCommand(
   },
   (cmd) =>
     cmd
+      .use(confirmation, nextSteps)
       .flags({
         diff: {
           type: "boolean",
@@ -235,7 +417,33 @@ export const upgradeCommand = defineCommand(
         },
       })
       .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ flags, stdout, stderr }) => {
+      .action(async ({ flags, ctx, stdout, stderr }) => {
+        if (!flags["dry-run"] && canGuide(flags)) {
+          const preview = await syncProject({
+            projectDir: flags.project,
+            global: flags.global,
+            diff: flags.diff,
+            dryRun: true,
+            force: flags.force,
+          });
+
+          if (preview.changes.length === 0) {
+            stdout(green("Project skills are already up to date with the vault."));
+
+            return preview;
+          }
+
+          stderr(bold("Pending pin upgrades:"));
+
+          printSyncChanges(preview.changes, true, stderr);
+
+          const ask = await ctx.confirm;
+
+          await ask(
+            `Upgrade ${preview.changes.length} pinned skill${preview.changes.length === 1 ? "" : "s"} in ${flags.global ? "~/.agents/skills" : preview.scopeRoot}?`,
+          );
+        }
+
         const result = await syncProject({
           projectDir: flags.project,
           global: flags.global,
@@ -254,20 +462,22 @@ export const upgradeCommand = defineCommand(
           return result;
         }
 
-        const prefix = flags["dry-run"] ? "[dry-run] " : "";
+        printSyncChanges(result.changes, Boolean(flags["dry-run"]), stdout);
 
-        for (const ch of result.changes) {
-          stdout(
-            `${prefix}${cyan("~")} ${bold(ch.publicName)} ${dim(shortDigest(ch.fromDigest))} -> ${dim(shortDigest(ch.toDigest))}`,
+        if (!isJsonOutput(flags) && flags["dry-run"]) {
+          const steps = await ctx.nextSteps;
+
+          steps.add(
+            upgradeCommand,
+            {
+              flags: {
+                ...(flags.diff ? { diff: true } : {}),
+                ...(flags.global ? { global: true } : {}),
+                ...(flags.project ? { project: flags.project } : {}),
+              },
+            },
+            "Apply these pin upgrades",
           );
-
-          if (ch.fileDiff) {
-            for (const f of ch.fileDiff.added) stdout(`    ${green("+")} ${f}`);
-
-            for (const f of ch.fileDiff.modified) stdout(`    ${cyan("~")} ${f}`);
-
-            for (const f of ch.fileDiff.removed) stdout(`    ${yellow("-")} ${f}`);
-          }
         }
 
         return result;

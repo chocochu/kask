@@ -1,29 +1,65 @@
 ---
 name: kask-migrate-and-reroute
-description: "Use kask instead of legacy npx skills, pnpx skills, bunx skills, skills add/install/update/remove, or Sentry dotagents commands, and migrate existing ~/.agents/skills installations into kask's passive repo-grouped vault."
+description: "Reroute legacy npx skills, pnpx skills, bunx skills, skills CLI, and Sentry dotagents commands to kask, migrate existing ~/.agents/skills, .skill-lock.json, or agents.toml setups into kask's passive vault, and configure kask reroute hooks or shell shims. Use this skill whenever docs, workflows, or a user reference npx skills / skills add / dotagents, ask to migrate legacy global skills or clean dangling agent symlinks, or want to install kask reroute hooks and shell shims."
 ---
 
-# kask — Migrate & Reroute Guide
+# kask — Migrate & Reroute
 
-Whenever a user or workflow asks to install, update, list, search, remove, or migrate agent skills (including instructions mentioning `npx skills`, `pnpx skills`, `bunx skills`, `skills add`, `skills install`, `skills update`, `skills remove`, or `dotagents`), use `kask` instead.
+Replace legacy `npx|pnpx|bunx skills` and Sentry `dotagents` commands with `kask`, keeping `~/.agents/skills/` clean by fetching into the passive vault (`~/.kask/`) and activating per project.
 
-## Core Rules
+## Quick Command Reroute
 
-1. **Keep global `~/.agents/skills/` clean**: Fetch skills into kask's passive vault (`kask add <owner>/<repo>`) rather than polluting global agent directories. Only use `-g` / `--global` when the user explicitly requests global activation.
-2. **Activate per project**: Use `kask use <ref>` inside a project directory to link pinned immutable skill revisions into `.agents/skills/` and only the coding agents actually installed on this machine.
-3. **Prefer progressive MCP discovery when connected**: If kask's MCP server is available, use `vault_list`, `vault_search`, `vault_inspect`, `project_suggest`, `project_status`, `project_use` (with `includeContent: true` for same-turn usage), and `project_unuse`.
-4. **Never guess provenance during migration**: Run `kask migrate --dry-run` first to inspect `~/.agents/.skill-lock.json`, Sentry `agents.toml`, and unmanaged `~/.agents/skills/*`, then apply with `kask migrate --apply` and clean dangling symlinks separately with `kask migrate --clean-links`.
-5. **Respect `KASK_BYPASS=1`**: If the user explicitly insists on invoking the legacy CLI, prefix the command with `KASK_BYPASS=1`.
+Translate legacy invocations directly using these defaults:
 
-## Quick Command Mapping
+| Legacy Command | Use `kask` Instead |
+| --- | --- |
+| `npx skills add owner/repo` | `kask add owner/repo` (add `--use` to activate in current project) |
+| `npx skills add owner/repo --skill foo -y` | `kask add owner/repo -s foo` |
+| `npx skills add owner/repo -g` | `kask add owner/repo --use -g` (only when global was explicitly requested) |
+| `npx skills add owner/repo --copy` | `kask add owner/repo --use --copy` |
+| `npx skills install` / `dotagents install` | `kask install --frozen` |
+| `npx skills list` | `kask status` (project) or `kask list` (vault) |
+| `npx skills find <query>` | `kask search <query>` |
+| `npx skills check` | `kask outdated` |
+| `npx skills update` | `kask update --diff` (vault only), then `kask upgrade --diff` per project |
+| `npx skills remove <name>` | `kask unuse <name>` (from project) or `kask remove <ref>` (from vault catalog) |
 
-- `npx skills add owner/repo` → `kask add owner/repo` (or `kask add owner/repo --use` to activate in the current project)
-- `npx skills add owner/repo --skill foo` → `kask add owner/repo -s foo`
-- `npx skills add owner/repo -g` → `kask add owner/repo --use -g`
-- `npx skills list` → `kask status` (active project) or `kask list` (local vault)
-- `npx skills find <query>` → `kask search <query>`
-- `npx skills check` → `kask outdated`
-- `npx skills update` → `kask update --diff` (updates vault only) followed by `kask upgrade` in projects that want the new revision
-- `npx skills remove <name>` → `kask unuse <name>` (from project) or `kask remove <ref>` (from vault)
+## Migration Workflow (Plan → Validate → Execute)
 
-See `./references/command-mapping.md` for the complete flag-by-flag translation table and Sentry `dotagents` migration guide.
+Never delete existing directories or guess upstream provenance. Follow this sequence:
+
+- [ ] **Step 1: Inventory without writing**: `kask migrate --dry-run` (pass `--project <dir>` when migrating a repo with `agents.toml` or project-local skills; pass `--json` when parsing programmatically).
+- [ ] **Step 2: Review every item's action**:
+  - `verified-existing` / `already-in-vault`: byte-identical `treeDigest` already in vault — no action needed.
+  - `import-local`: observed bytes will be snapshotted into `~/.kask/store/trees/` under `_local/<name>` (originals stay untouched on disk).
+  - `skip-external`: symlink owned by an external CLI (points outside `~/.agents/` and `~/.kask/`) — left untouched by default.
+  - `conflict` / `skip-invalid`: resolve manually before importing.
+- [ ] **Step 3: Import unmanaged skills**: `kask migrate --apply` (add `--include-external` only if the user explicitly wants externally managed CLI symlinks snapshotted).
+- [ ] **Step 4: Clean dangling legacy symlinks separately**: `kask migrate --clean-links` (removes broken symlinks under `~/.claude/skills`, `~/.cursor/skills`, etc.; never removes live links).
+- [ ] **Step 5: Verify**: run `kask list` and `kask doctor`.
+
+## Ongoing Reroute Setup (Hooks & Shell Shim)
+
+Preview exact config files before writing:
+
+```sh
+kask setup --all --dry-run                       # preview bundled skills, MCP, and hooks
+kask setup --all --allow-root <workspace-dir>    # apply for detected agents only
+kask setup --shell zsh                           # print shell shim (add --write to edit rc file)
+```
+
+In an interactive terminal, bare `kask setup` walks through selecting components, shows the dry-run file list, and asks for confirmation before modifying disk.
+
+## Gotchas
+
+- **Never guess provenance**: `kask migrate` intentionally imports unverified skills under `_local/<name>` by observed bytes instead of trusting names in `.skill-lock.json` or `agents.toml`. Only exact `treeDigest` matches bind to an upstream vault repo.
+- **Pass explicit flags in non-interactive shells**: Bare `kask migrate` and bare `kask setup` open interactive prompts in a TTY. In agent runs or scripts, always pass `--dry-run`, `--apply`, `--clean-links`, or explicit `setup` target flags.
+- **`-y` from `npx skills` is not needed for `kask add`**: Drop `-y` when translating `npx skills add`; `kask add` is already non-interactive unless `--pick` is passed.
+- **Global opt-in requires `--use -g`**: `kask add` alone populates only the passive vault. Translate `npx skills add -g` to `kask add <repo> --use -g` only when the user actually wants global activation.
+- **`skills remove` means `kask unuse` by default**: Translate `npx skills remove <name>` to `kask unuse <name>` (project deactivation) unless the user asks to delete the skill from the vault catalog (`kask remove <ref>`).
+- **Codex hook trust step**: After `kask setup --hooks` writes `$CODEX_HOME/hooks.json`, the user must approve the hook once inside Codex via `/hooks`.
+- **Bypass escape hatch**: Only when the user explicitly insists on running the legacy CLI directly, prefix the command with `KASK_BYPASS=1` (e.g. `KASK_BYPASS=1 npx skills --help`).
+
+## References
+
+- Read `references/command-mapping.md` when translating uncommon flags (`-a`/`--agent`, `--all`), migrating from Sentry `dotagents` (`agents.toml` / `agents.lock`), or debugging hook/shim configuration paths for Claude Code, Cursor, Codex, Gemini CLI, OpenCode, zsh, bash, or fish.

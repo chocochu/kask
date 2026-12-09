@@ -1,8 +1,11 @@
 import { declareOutput, defineCommand } from "@crustjs/core";
+import { filter, input } from "@crustjs/prompts";
 import { bold, dim, table, yellow } from "@crustjs/style";
 import { resolveVaultRef } from "../core/addressing";
+import { KaskError } from "../core/errors";
 import { readVaultLock } from "../vault/catalog";
 import { flattenVaultSkills, inspectVaultSkill, searchVaultSkills } from "../vault/query";
+import { canGuide, truncateHint } from "./interactive";
 
 function shortDigest(digest: string) {
   return digest.startsWith("sha256:") ? digest.slice(0, 19) : digest.slice(0, 12);
@@ -60,9 +63,8 @@ export const searchCommand = defineCommand(
       .args({
         name: "query",
         type: "string",
-        required: true,
         variadic: true,
-        description: "Search query terms",
+        description: "Search query terms (prompts interactively if omitted in a terminal)",
       })
       .flags({
         limit: {
@@ -75,7 +77,27 @@ export const searchCommand = defineCommand(
       })
       .output(declareOutput<Record<string, unknown>>())
       .action(async ({ args, flags, stdout }) => {
-        const query = args.query.join(" ");
+        let query = args.query.join(" ").trim();
+
+        if (!query) {
+          if (!canGuide(flags)) {
+            throw new KaskError(
+              "INVALID_ARGS",
+              "Specify search query terms (e.g. `kask search react`).",
+            );
+          }
+
+          query = (
+            await input({
+              message: "Search vault skills",
+              validate(value) {
+                if (!value.trim()) {
+                  throw new Error("Enter a search query.");
+                }
+              },
+            })
+          ).trim();
+        }
 
         const vault = await readVaultLock();
 
@@ -104,14 +126,18 @@ export const inspectCommand = defineCommand(
   "inspect",
   {
     description: "Inspect a vault skill's frontmatter, files, digest, and optional SKILL.md body",
+    examples: [
+      "kask inspect",
+      "kask inspect vercel-labs/agent-skills#web-design-guidelines --body",
+    ],
   },
   (cmd) =>
     cmd
       .args({
         name: "ref",
         type: "string",
-        required: true,
-        description: "Skill reference (<owner>/<repo>#<skill> or unambiguous shorthand)",
+        description:
+          "Skill reference (<owner>/<repo>#<skill> or unambiguous shorthand; opens interactive picker if omitted in a terminal)",
       })
       .flags({
         body: {
@@ -124,11 +150,43 @@ export const inspectCommand = defineCommand(
       .action(async ({ args, flags, stdout }) => {
         const vault = await readVaultLock();
 
-        const resolved = resolveVaultRef(args.ref, vault);
+        let ref = args.ref;
+
+        if (!ref) {
+          if (!canGuide(flags)) {
+            throw new KaskError(
+              "INVALID_ARGS",
+              "Specify a skill reference to inspect (e.g. `kask inspect owner/repo#skill`).",
+            );
+          }
+
+          const allSkills = flattenVaultSkills(vault);
+
+          if (allSkills.length === 0) {
+            stdout(dim("Vault is empty. Add skills with `kask add <owner>/<repo>`."));
+
+            return { count: 0 };
+          }
+
+          ref = await filter({
+            message: "Select a vault skill to inspect",
+            placeholder: "Type to filter skills...",
+            choices: allSkills.map((s) => ({
+              label: s.id,
+              value: s.id,
+              hint: truncateHint(s.description),
+            })),
+          });
+        }
+
+        const resolved = resolveVaultRef(ref, vault);
         const repoRec = vault.repos[resolved.repoKey];
 
         if (!repoRec) {
-          throw new Error(`Repository "${resolved.repoKey}" was not found in the local vault.`);
+          throw new KaskError(
+            "NOT_FOUND",
+            `Repository "${resolved.repoKey}" was not found in the local vault.`,
+          );
         }
 
         let skillName = resolved.skillName;
@@ -138,9 +196,20 @@ export const inspectCommand = defineCommand(
 
           if (names.length === 1 && names[0] !== undefined) {
             skillName = names[0];
+          } else if (names.length > 1 && canGuide(flags)) {
+            skillName = await filter({
+              message: `Select a skill from ${resolved.repoKey} to inspect`,
+              placeholder: "Type to filter skills...",
+              choices: names.map((name) => ({
+                label: name,
+                value: name,
+                hint: truncateHint(repoRec.skills[name]?.description ?? ""),
+              })),
+            });
           } else {
-            throw new Error(
-              `"${args.ref}" is a multi-skill repository (${names.join(", ")}). Specify ${resolved.repoKey}#<skill>.`,
+            throw new KaskError(
+              "AMBIGUOUS_REF",
+              `"${ref}" is a multi-skill repository (${names.join(", ")}). Specify ${resolved.repoKey}#<skill>.`,
             );
           }
         }
@@ -148,7 +217,8 @@ export const inspectCommand = defineCommand(
         const skill = repoRec.skills[skillName];
 
         if (!skill) {
-          throw new Error(
+          throw new KaskError(
+            "NOT_FOUND",
             `Skill "${resolved.repoKey}#${skillName}" was not found in the local vault.`,
           );
         }
