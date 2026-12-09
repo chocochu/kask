@@ -1,167 +1,188 @@
-import { projectRows, type TreeRow } from "./showcase-data";
-
-export interface ResultRow {
-  value: string;
-  detail?: string;
-  score?: number;
-  picked?: boolean;
+export interface ShelfRepo {
+  repo: string;
+  skills: string[];
 }
 
-export interface ResultField {
-  key: string;
-  rows: ResultRow[];
+export interface SkillMatch {
+  score: number;
+  signals: string[];
 }
 
-export interface ToolCall {
+export interface TraceCall {
   tool: string;
-  intro: string;
   args: string;
-  result: ResultField[];
-  summary: string;
+  result: string;
+  signals?: string[];
 }
 
-export interface DiscoveryStep {
+export interface DiscoveryProject {
   id: string;
-  label: string;
-  title: string;
-  body: string;
-  project: TreeRow[];
-  projectNote?: string;
-  call?: ToolCall;
+  name: string;
+  stack: string;
+  dir: string;
+  manifest: string;
+  task: string;
+  matches: Record<string, SkillMatch>;
+  search?: { query: string; skill: string };
+  linked: string[];
+  calls: TraceCall[];
+  reply: string;
 }
 
-export const discoveryPrompt = "The checkout page is slow. Find out why and fix it.";
+export const shelf: ShelfRepo[] = [
+  { repo: "anthropics/skills", skills: ["frontend-design", "pdf", "webapp-testing", "xlsx"] },
+  { repo: "vercel-labs/agent-skills", skills: ["deploy-to-vercel", "web-design-guidelines"] },
+  { repo: "getsentry/skills", skills: ["code-review", "security-review"] },
+];
 
-export const discoveryReply =
-  "Following `react-best-practices`: checkout waits for the cart, shipping rates, and saved addresses one after another. I'll start all three with `Promise.all` (`async-parallel`) and load the address autocomplete with `next/dynamic` (`bundle-dynamic-imports`).";
+export const shelfSize = shelf.reduce((total, group) => total + group.skills.length, 0);
 
-const untouched = projectRows(["src", "manifest"]);
+export function skillRef(name: string) {
+  const group = shelf.find((item) => item.skills.includes(name));
 
-const skillRef = "vercel-labs/agent-skills#react-best-practices";
+  return group ? `${group.repo}#${name}` : name;
+}
 
-export const discoverySteps: DiscoveryStep[] = [
+export const discoveryProjects: DiscoveryProject[] = [
   {
-    id: "ask",
-    label: "Ask",
-    title: "Describe the task, not the skill",
-    body: "Nothing is linked in this project yet. `~/.kask/` holds skills saved from four repositories, and the agent works out which ones apply.",
-    project: untouched,
-    projectNote:
-      "package.json lists next, react, react-dom, and @sentry/nextjs. No skills are linked here yet.",
+    id: "storefront",
+    name: "storefront",
+    stack: "Next.js",
+    dir: "~/code/storefront",
+    manifest: "package.json",
+    task: "Redesign the product page, then deploy a preview.",
+    matches: {
+      "deploy-to-vercel": { score: 88, signals: ["vercel"] },
+      "frontend-design": { score: 54, signals: ["frontend"] },
+      "webapp-testing": { score: 27, signals: ["frontend"] },
+      "web-design-guidelines": { score: 16, signals: ["vercel"] },
+    },
+    linked: ["frontend-design", "deploy-to-vercel"],
+    calls: [
+      {
+        tool: "project_suggest",
+        args: '{ "projectDir": "~/code/storefront" }',
+        signals: [
+          "css",
+          "frontend",
+          "next",
+          "nextjs",
+          "react",
+          "tailwind",
+          "tailwindcss",
+          "ts",
+          "typescript",
+          "vercel",
+          "analytics",
+          "react-dom",
+          "javascript",
+          "node",
+        ],
+        result: "Scored 4 of 8 saved skills against `package.json`.",
+      },
+      {
+        tool: "vault_inspect",
+        args: '{ "ref": "frontend-design" }',
+        result: "Guidance for building or reshaping UI. No scripts.",
+      },
+      {
+        tool: "vault_inspect",
+        args: '{ "ref": "deploy-to-vercel" }',
+        result: "Deploys apps to Vercel, including preview deployments. No scripts.",
+      },
+      {
+        tool: "project_use",
+        args: '{ "targets": ["frontend-design", "deploy-to-vercel"], "includeContent": true }',
+        result: "Linked both and returned their `SKILL.md` files.",
+      },
+    ],
+    reply:
+      "Following `frontend-design`, I'll settle type, color, and layout in a short plan before editing the page. Then I'll deploy a preview, not production, as `deploy-to-vercel` asks.",
   },
   {
-    id: "suggest",
-    label: "Suggest",
-    title: "Match the project to saved skills",
-    body: "`project_suggest` turns the dependencies in `package.json` (or `Cargo.toml`, `pyproject.toml`, `go.mod`) into keywords, then ranks saved skills whose names, tags, or descriptions match.",
-    project: untouched,
-    projectNote: "Unchanged. Suggesting only reads files.",
-    call: {
-      tool: "project_suggest",
-      intro: "Checking which saved skills fit this project.",
-      args: '{ "projectDir": "~/code/web-app" }',
-      summary: "react-best-practices ranked first",
-      result: [
-        {
-          key: "signals",
-          rows: [
-            {
-              value:
-                "frontend, next, nextjs, observability, react, sentry, react-dom, javascript, node",
-            },
-          ],
-        },
-        {
-          key: "suggestions",
-          rows: [
-            { score: 108, value: skillRef, detail: "next, react", picked: true },
-            {
-              score: 81,
-              value: "gitlab.com/acme/skills#nextjs-conventions",
-              detail: "next, nextjs",
-            },
-            { score: 54, value: "anthropics/skills#frontend-design", detail: "frontend" },
-            { score: 27, value: "getsentry/skills#code-review", detail: "sentry" },
-          ],
-        },
-      ],
+    id: "invoices",
+    name: "invoices",
+    stack: "FastAPI",
+    dir: "~/code/invoices",
+    manifest: "pyproject.toml",
+    task: "Generate this month's invoices as PDFs.",
+    matches: {
+      xlsx: { score: 30, signals: ["python"] },
     },
+    search: { query: "invoice pdf", skill: "pdf" },
+    linked: ["pdf"],
+    calls: [
+      {
+        tool: "project_suggest",
+        args: '{ "projectDir": "~/code/invoices" }',
+        signals: ["python", "fastapi", "pydantic", "sqlalchemy"],
+        result: "Only `xlsx` matches, on `python`. Nothing for PDFs.",
+      },
+      {
+        tool: "vault_search",
+        args: '{ "query": "invoice pdf" }',
+        result: "`pdf` matches by name and description.",
+      },
+      {
+        tool: "vault_inspect",
+        args: '{ "ref": "pdf" }',
+        result: "Reads, merges, and creates PDFs. Ships 8 Python scripts.",
+      },
+      {
+        tool: "project_use",
+        args: '{ "targets": ["pdf"], "includeContent": true }',
+        result: "Linked `pdf` and returned its `SKILL.md`.",
+      },
+    ],
+    reply:
+      "Following `pdf`, I'll build each invoice with reportlab's `SimpleDocTemplate` and write one file per customer.",
   },
   {
-    id: "inspect",
-    label: "Inspect",
-    title: "Read the skill before linking it",
-    body: "`vault_inspect` returns the skill's description, file list, and whether it ships scripts, so the agent knows what it's adding before anything is written.",
-    project: untouched,
-    projectNote: "Unchanged. Inspecting only reads ~/.kask/.",
-    call: {
-      tool: "vault_inspect",
-      intro:
-        "react-best-practices covers React and Next.js performance. Reading it before I link it.",
-      args: `{ "ref": "${skillRef}" }`,
-      summary: "Markdown rules, no scripts",
-      result: [
-        {
-          key: "description",
-          rows: [
-            {
-              value:
-                "React and Next.js performance optimization guidelines from Vercel Engineering. …",
-            },
-          ],
-        },
-        { key: "hasScripts", rows: [{ value: "false" }] },
-        {
-          key: "files",
-          rows: [
-            {
-              value: "AGENTS.md, README.md, SKILL.md, metadata.json, rules/async-api-routes.md, …",
-            },
-          ],
-        },
-      ],
+    id: "api",
+    name: "api",
+    stack: "Hono + Sentry",
+    dir: "~/code/api",
+    manifest: "package.json",
+    task: "Review my branch before I open a pull request.",
+    matches: {
+      "webapp-testing": { score: 81, signals: ["testing"] },
+      "code-review": { score: 54, signals: ["sentry", "testing"] },
+      xlsx: { score: 27, signals: ["api"] },
     },
-  },
-  {
-    id: "activate",
-    label: "Activate",
-    title: "Link it and use it in the same reply",
-    body: "`project_use` links the skill into `.agents/skills/`, records it in `skills-lock.json`, and adds `.claude/skills/` because Claude Code is installed. With `includeContent`, the response carries `SKILL.md`, so the agent applies it right away.",
-    project: projectRows([
-      ["agents", "added"],
-      ["skills", "added"],
-      ["skillWeb", "added"],
-      ["state", "added"],
-      ["lock", "added"],
-      ["claude", "added"],
-      ["claudeWeb", "added"],
-      ["exclude", "updated"],
-      "src",
-      "manifest",
-    ]),
-    projectNote: "The same files kask use writes when you run it yourself.",
-    call: {
-      tool: "project_use",
-      intro: "Markdown rules, no scripts. Linking it here.",
-      args: `{\n  "projectDir": "~/code/web-app",\n  "targets": ["${skillRef}"],\n  "includeContent": true\n}`,
-      summary: "linked into .agents/skills/",
-      result: [
-        {
-          key: "filesystem.installed",
-          rows: [{ value: "react-best-practices", detail: "flat, symlink" }],
-        },
-        { key: "filesystem.adaptersLinked", rows: [{ value: "claude-code" }] },
-        {
-          key: "contents.react-best-practices",
-          rows: [
-            { value: "# Vercel React Best Practices" },
-            {
-              value:
-                "Comprehensive performance optimization guide for React and Next.js applications, …",
-            },
-          ],
-        },
-      ],
-    },
+    linked: ["code-review"],
+    calls: [
+      {
+        tool: "project_suggest",
+        args: '{ "projectDir": "~/code/api" }',
+        signals: [
+          "api",
+          "hono",
+          "observability",
+          "sentry",
+          "testing",
+          "ts",
+          "typescript",
+          "validation",
+          "vitest",
+          "zod",
+          "node",
+          "javascript",
+        ],
+        result:
+          "Scored 3 of 8 saved skills. `webapp-testing` ranks first, but it drives a browser and this API has no UI.",
+      },
+      {
+        tool: "vault_inspect",
+        args: '{ "ref": "code-review" }',
+        result: "Sentry's review practices for security, performance, and tests. No scripts.",
+      },
+      {
+        tool: "project_use",
+        args: '{ "targets": ["code-review"], "includeContent": true }',
+        result: "Linked `code-review` and returned its `SKILL.md`.",
+      },
+    ],
+    reply:
+      "Following `code-review`, I'm checking the diff for runtime errors, N+1 queries, breaking API changes, and missing tests.",
   },
 ];

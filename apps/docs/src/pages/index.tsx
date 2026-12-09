@@ -8,6 +8,12 @@ import {
   invariants,
   quickstart,
 } from "../components/landing/content";
+import {
+  discoveryProjects,
+  shelf,
+  shelfSize,
+  skillRef,
+} from "../components/landing/discovery-data";
 import { LandingMotion } from "../components/landing/motion";
 import {
   Agents,
@@ -46,6 +52,21 @@ const invariantList = invariants
   .map((item) => `- **${item.title}**: ${item.body} See [${item.linkLabel}](${item.href}).`)
   .join("\n");
 
+const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+
+const code = (text: string) => `\`${text}\``;
+
+const shelfRepos = listFormat.format(shelf.map((group) => code(group.repo)));
+
+const discoveryRows = discoveryProjects
+  .map((project) => {
+    const tools = [...new Set(project.calls.map((call) => code(call.tool)))].join(", ");
+    const linked = project.linked.map((name) => code(skillRef(name))).join(", ");
+
+    return `| ${code(project.dir)} (${code(project.manifest)}) | ${project.task} | ${tools} | ${linked} |`;
+  })
+  .join("\n");
+
 const universalAgentNames = SUPPORTED_AGENTS.filter((agent) => agent.kind === "universal")
   .map((agent) => agent.name)
   .join(", ");
@@ -81,11 +102,17 @@ Agent-readable docs live at [\`/llms.txt\`](https://kask.chocology.dev/llms.txt)
 
 ## How agents find and activate skills
 
-With the kask MCP server registered (\`kask setup --mcp --allow-root ~/code\`), a coding agent can wire skills into a project without you naming them:
+Every project draws from the same \`~/.kask/\`. With the kask MCP server registered (\`kask setup --mcp --allow-root ~/code\`), a coding agent picks skills for whichever project it's working in, without you naming them:
 
-1. \`project_suggest\` reads the project's manifests (\`package.json\`, \`Cargo.toml\`, \`pyproject.toml\`, \`go.mod\`) and ranks matching skills saved in \`~/.kask/\`. When no dependency matches the task, \`vault_search\` finds skills by keyword.
+1. \`project_suggest\` reads the project's manifests (\`package.json\`, \`Cargo.toml\`, \`pyproject.toml\`, \`go.mod\`) and scores saved skills against the signals it finds. When none fit the task, \`vault_search\` finds skills by keyword.
 2. \`vault_inspect\` returns a skill's description, file list, and whether it ships scripts, before anything is linked.
 3. \`project_use\` with \`includeContent: true\` links the skill into \`.agents/skills/\`, records it in \`.agents/skills-lock.json\`, links adapter folders for agents that are installed or pinned, such as \`.claude/skills/\`, and returns \`SKILL.md\` so the agent applies it in the same turn.
+
+For example, with ${shelfSize} skills saved from ${shelfRepos}:
+
+| Project | Task | Agent calls | Linked |
+| --- | --- | --- | --- |
+${discoveryRows}
 
 Project tools only work inside directories passed to \`--allow-root\`. See [MCP Server](/docs/guides/mcp-server).
 

@@ -133,11 +133,11 @@ export function Discovery() {
               Agents find the skills each repo needs.
             </h2>
             <p className={lede}>
-              With the kask MCP server registered, your coding agent checks a project&apos;s
-              dependencies against the skills in{" "}
-              <code className="font-mono text-[0.9em]">~/.kask/</code>, links the ones that fit, and
-              starts using them in the same reply. You don&apos;t browse folders or load every skill
-              into every project.
+              Every project draws from the same{" "}
+              <code className="font-mono text-[0.9em]">~/.kask/</code>. With the kask MCP server
+              registered, your coding agent matches saved skills to the repo&apos;s dependencies,
+              searches by keyword when none fit the task, and links only what the task needs, then
+              uses it in the same reply.
             </p>
           </div>
           <Link href="/docs/guides/mcp-server" className={`${accentLink} shrink-0`}>

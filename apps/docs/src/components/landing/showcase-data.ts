@@ -101,7 +101,7 @@ function rows<K extends string>(entries: Record<K, TreeEntry>, list: Row<K>[]): 
 }
 
 const vault = (list: Row<keyof typeof vaultEntries>[]) => rows(vaultEntries, list);
-export const projectRows = (list: Row<keyof typeof projectEntries>[]) => rows(projectEntries, list);
+const projectRows = (list: Row<keyof typeof projectEntries>[]) => rows(projectEntries, list);
 
 export const showcaseSteps: ShowcaseStep[] = [
   {

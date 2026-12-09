@@ -5,261 +5,343 @@ import { AnimatePresence, motion } from "motion/react";
 import { useState, type ReactNode } from "react";
 import { AutoHeight } from "./auto-height";
 import {
-  discoveryPrompt,
-  discoveryReply,
-  discoverySteps,
-  type DiscoveryStep,
-  type ResultField,
-  type ToolCall,
+  discoveryProjects,
+  shelf,
+  shelfSize,
+  type DiscoveryProject,
+  type TraceCall,
 } from "./discovery-data";
 import { InlineCode } from "../inline-code";
-import { TreePane } from "./vault-showcase";
 
-const expand = {
-  initial: { height: 0, opacity: 0 },
-  animate: { height: "auto", opacity: 1 },
-  exit: { height: 0, opacity: 0 },
-  transition: { duration: 0.35 },
+const indicatorTransition = { type: "spring", bounce: 0, duration: 0.45 } as const;
+
+const tileStagger = 0.03;
+
+const shelfOrder = new Map(
+  shelf.flatMap((group) => group.skills).map((name, index) => [name, index]),
+);
+
+const tileStyles = {
+  idle: "border-transparent bg-fd-accent",
+  candidate: "border-fd-border bg-elevated shadow-(--kask-shadow-soft)",
+  linked:
+    "border-fd-primary/45 bg-[color-mix(in_oklab,var(--color-fd-primary)_9%,var(--color-elevated))] shadow-(--kask-shadow-soft)",
 } as const;
 
 export function SkillDiscovery() {
-  const [index, setIndex] = useState(0);
-  const step = discoverySteps[index] ?? discoverySteps[0];
-  const next = discoverySteps[(index + 1) % discoverySteps.length];
+  const [projectId, setProjectId] = useState(discoveryProjects[0]?.id);
+  const project = discoveryProjects.find((item) => item.id === projectId) ?? discoveryProjects[0];
 
-  if (!step || !next) {
+  if (!project) {
     return null;
   }
 
-  const isLast = index === discoverySteps.length - 1;
-  const visibleSteps = discoverySteps.slice(0, index + 1);
-  const firstCallId = discoverySteps.find((item) => item.call)?.id;
-
   return (
-    <Tabs.Root
-      value={step.id}
-      onValueChange={(value: string) =>
-        setIndex(discoverySteps.findIndex((item) => item.id === value))
-      }
-      className="overflow-hidden rounded-2xl border border-fd-border bg-fd-popover shadow-(--kask-shadow-raised)"
-    >
+    <Tabs.Root value={project.id} onValueChange={(value: string) => setProjectId(value)}>
       <Tabs.List
-        aria-label="How an agent activates a skill"
-        className="grid grid-cols-4 divide-x divide-fd-border border-b border-fd-border"
+        aria-label="Project the agent is working in"
+        className="grid grid-cols-3 gap-1 rounded-xl bg-fd-accent p-1 sm:inline-grid"
       >
-        {discoverySteps.map((item, itemIndex) => (
+        {discoveryProjects.map((item) => (
           <Tabs.Tab
             key={item.id}
             value={item.id}
-            className="group relative flex cursor-pointer flex-col items-start gap-0.5 px-3 py-3 text-left transition-colors duration-200 hover:bg-fd-accent focus-visible:-outline-offset-2 sm:px-5 sm:py-4"
+            className="group relative min-w-0 cursor-pointer rounded-lg px-2.5 py-2 text-start sm:min-w-36 sm:px-4"
           >
-            <span className="font-mono text-[11px] tabular-nums text-fd-muted-foreground transition-colors group-data-active:text-fd-primary">
-              {itemIndex + 1}
-            </span>
-            <span className="text-[13px] font-medium text-fd-muted-foreground transition-colors group-hover:text-fd-foreground group-data-active:text-fd-foreground sm:text-sm">
-              {item.label}
-            </span>
-            {item.id === step.id ? (
+            {item.id === project.id ? (
               <motion.span
-                layoutId="discovery-step-indicator"
-                transition={{ type: "spring", bounce: 0, duration: 0.5 }}
-                className="absolute inset-x-0 -bottom-px h-0.5 bg-fd-primary"
+                layoutId="discovery-project-indicator"
+                transition={indicatorTransition}
+                className="absolute inset-0 rounded-lg bg-elevated shadow-(--kask-shadow-soft)"
               />
             ) : null}
+            <span className="relative block truncate font-mono text-[13px] font-medium text-fd-muted-foreground transition-colors duration-200 group-hover:text-fd-foreground group-data-active:text-fd-foreground">
+              {item.name}
+            </span>
+            <span className="relative mt-0.5 block text-xs leading-4 text-fd-muted-foreground">
+              {item.stack}
+            </span>
           </Tabs.Tab>
         ))}
       </Tabs.List>
 
-      <Tabs.Panel value={step.id} className="focus-visible:-outline-offset-2">
-        <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between sm:gap-8 sm:p-6">
+      <Tabs.Panel
+        value={project.id}
+        className="mt-8 grid gap-10 focus-visible:outline-offset-8 sm:mt-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr] lg:gap-x-14 lg:gap-y-8"
+      >
+        <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+          <p className="text-xs font-medium text-fd-muted-foreground">
+            You, in{" "}
+            <Swap id={project.dir} className="inline-block font-mono">
+              {project.dir}
+            </Swap>
+          </p>
+          <AutoHeight>
+            <Swap id={project.task} className="block pt-2">
+              <span className="block text-lg/7 font-medium tracking-[-0.012em] text-pretty text-fd-foreground">
+                {project.task}
+              </span>
+            </Swap>
+          </AutoHeight>
+        </div>
+
+        <Shelf project={project} />
+
+        <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+          <p className="text-xs font-medium text-fd-muted-foreground">Agent</p>
           <AutoHeight>
             <AnimatePresence mode="wait" initial={false}>
-              <StepSummary key={step.id} step={step} />
+              <motion.div
+                key={project.id}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.18 }}
+              >
+                <ol
+                  aria-label="MCP tool calls"
+                  className="mt-3 space-y-4 border-s border-fd-border"
+                >
+                  {project.calls.map((call) => (
+                    <Call key={call.args} call={call} project={project} />
+                  ))}
+                </ol>
+                <p className="mt-5 text-[14.5px] leading-6 text-pretty text-fd-foreground">
+                  <InlineCode text={project.reply} />
+                </p>
+              </motion.div>
             </AnimatePresence>
           </AutoHeight>
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.97 }}
-            onClick={() => setIndex((index + 1) % discoverySteps.length)}
-            className="group inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 self-start rounded-lg border border-fd-border bg-fd-background px-3.5 text-sm font-medium text-fd-foreground transition-colors duration-200 hover:bg-fd-accent"
-          >
-            {isLast ? "Start over" : `Next: ${next.label}`}
-            <svg
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-              className="size-3.5 text-fd-muted-foreground transition-transform duration-300 ease-out-quint group-hover:translate-x-0.5"
-            >
-              <path d="M3 8h10M9 4l4 4-4 4" />
-            </svg>
-          </motion.button>
+          <p className="mt-8 border-t border-fd-border pt-4 text-xs leading-5 text-pretty text-fd-muted-foreground">
+            <InlineCode text="Project tools only work inside folders you pass to `--allow-root`." />
+          </p>
         </div>
-
-        <div className="grid divide-y divide-fd-border border-t border-fd-border lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:divide-x lg:divide-y-0">
-          <section aria-label="Agent transcript" className="min-w-0 px-5 py-5 sm:px-6">
-            <Turn speaker="You">
-              <p className="text-[13.5px] leading-6 text-fd-foreground">{discoveryPrompt}</p>
-              <p className="font-mono text-xs leading-5 text-fd-muted-foreground">
-                in ~/code/web-app
-              </p>
-            </Turn>
-            <ol>
-              <AnimatePresence initial={false}>
-                {visibleSteps.map((item) =>
-                  item.call ? (
-                    <CallEntry
-                      key={item.id}
-                      call={item.call}
-                      speaker={item.id === firstCallId ? "Agent" : ""}
-                      expanded={item.id === step.id}
-                    />
-                  ) : null,
-                )}
-                {isLast ? (
-                  <motion.li key="reply" {...expand} className="overflow-hidden">
-                    <Turn speaker="" className="pt-4">
-                      <p className="text-[13.5px] leading-6 text-pretty text-fd-foreground">
-                        <InlineCode text={discoveryReply} />
-                      </p>
-                    </Turn>
-                  </motion.li>
-                ) : null}
-              </AnimatePresence>
-            </ol>
-          </section>
-          <TreePane
-            path="~/code/web-app/"
-            caption="What the agent writes"
-            rows={step.project}
-            note={step.projectNote}
-          />
-        </div>
-
-        <p className="border-t border-fd-border px-5 py-3 text-pretty text-xs leading-5 text-fd-muted-foreground sm:px-6">
-          <InlineCode text="Agents can only change projects inside folders you allow with `--allow-root`. When no dependency matches the task, they search by keyword with `vault_search`." />
-        </p>
       </Tabs.Panel>
     </Tabs.Root>
   );
 }
 
-function StepSummary({ step }: { step: DiscoveryStep }) {
+function Call({ call, project }: { call: TraceCall; project: DiscoveryProject }) {
+  const matched = new Set(Object.values(project.matches).flatMap((match) => match.signals));
+
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -6 }}
-      transition={{ duration: 0.18 }}
-      className="min-w-0 max-w-2xl"
-    >
-      <h3 className="text-base font-semibold tracking-tight text-fd-foreground">{step.title}</h3>
-      <p className="mt-2 text-pretty text-sm leading-6 text-fd-muted-foreground">
-        <InlineCode text={step.body} />
+    <li className="ps-4">
+      <p className="font-mono text-[12.5px] leading-5 [overflow-wrap:anywhere]">
+        <span className="font-medium text-fd-foreground">{call.tool}</span>{" "}
+        <span className="text-fd-muted-foreground">{call.args}</span>
       </p>
-    </motion.div>
-  );
-}
-
-function Turn({
-  speaker,
-  children,
-  className = "",
-}: {
-  speaker: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={`grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-2 ${className}`.trim()}>
-      <span className="text-xs font-medium leading-6 text-fd-muted-foreground">{speaker}</span>
-      <div className="min-w-0">{children}</div>
-    </div>
-  );
-}
-
-function CallEntry({
-  call,
-  speaker,
-  expanded,
-}: {
-  call: ToolCall;
-  speaker: string;
-  expanded: boolean;
-}) {
-  return (
-    <motion.li {...expand} className="overflow-hidden">
-      <Turn speaker={speaker} className="pt-4">
-        <p className="text-[13.5px] leading-6 text-pretty text-fd-foreground">{call.intro}</p>
-        <div
-          className={`mt-2 border-s-2 ps-3.5 font-mono text-[12px] leading-5 transition-colors duration-300 ${expanded ? "border-fd-primary" : "border-fd-border"}`}
-        >
-          <p className="flex flex-wrap items-baseline gap-x-3">
-            <span className="font-medium text-fd-foreground">{call.tool}</span>
-            <AnimatePresence initial={false}>
-              {expanded ? null : (
-                <motion.span
-                  key="summary"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.2 }}
-                  className="font-sans text-xs text-fd-muted-foreground"
-                >
-                  {call.summary}
-                </motion.span>
-              )}
-            </AnimatePresence>
+      {call.signals ? (
+        <div className="mt-2">
+          <p className="text-xs text-fd-muted-foreground">
+            Signals from <InlineCode text={`\`${project.manifest}\``} />
           </p>
+          <ul className="mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5 font-mono text-xs leading-5">
+            {call.signals.map((signal) =>
+              matched.has(signal) ? (
+                <li key={signal} className="text-fd-foreground">
+                  <Matched>{signal}</Matched>
+                  <span className="sr-only"> (matched a saved skill)</span>
+                </li>
+              ) : (
+                <li key={signal} className="text-fd-muted-foreground">
+                  {signal}
+                </li>
+              ),
+            )}
+          </ul>
+        </div>
+      ) : null}
+      <p className="mt-1 text-[13.5px] leading-6 text-pretty text-fd-muted-foreground">
+        <InlineCode text={call.result} />
+      </p>
+    </li>
+  );
+}
+
+function Shelf({ project }: { project: DiscoveryProject }) {
+  return (
+    <section
+      aria-labelledby="discovery-shelf-heading"
+      className="min-w-0 self-start overflow-hidden rounded-2xl border border-fd-border bg-fd-popover shadow-(--kask-shadow-raised) lg:col-start-2 lg:row-span-2 lg:row-start-1"
+    >
+      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 pt-5 sm:px-6">
+        <h3
+          id="discovery-shelf-heading"
+          className="font-mono text-[13px] font-medium text-fd-foreground"
+        >
+          ~/.kask/
+        </h3>
+        <p className="text-xs text-fd-muted-foreground">
+          {shelfSize} saved skills, shared by every project
+        </p>
+      </header>
+
+      <div className="space-y-5 px-5 pb-6 pt-4 sm:px-6">
+        {shelf.map((group) => (
+          <div key={group.repo}>
+            <h4 className="font-mono text-xs text-fd-muted-foreground">{group.repo}</h4>
+            <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+              {group.skills.map((name) => (
+                <SkillTile key={name} name={name} project={project} />
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+
+      <footer className="border-t border-fd-border px-5 py-4 sm:px-6">
+        <p className="font-mono text-[12.5px] text-fd-foreground [overflow-wrap:anywhere]">
+          <Swap id={project.dir}>{project.dir}</Swap>/.agents/skills/
+        </p>
+        <ul
+          aria-label="Linked skills"
+          className="relative mt-2 flex min-h-5 flex-wrap gap-x-5 gap-y-1"
+        >
+          <AnimatePresence mode="popLayout" initial={false}>
+            {project.linked.map((name, index) => (
+              <motion.li
+                key={`${project.id}:${name}`}
+                layout
+                initial={{ opacity: 0, y: 4 }}
+                animate={{
+                  opacity: 1,
+                  y: 0,
+                  transition: { duration: 0.25, delay: 0.2 + index * 0.06 },
+                }}
+                exit={{ opacity: 0, transition: { duration: 0.12 } }}
+                className="flex items-center gap-1.5 font-mono text-[12.5px] leading-5 text-fd-foreground"
+              >
+                <LinkIcon />
+                {name}
+              </motion.li>
+            ))}
+          </AnimatePresence>
+        </ul>
+      </footer>
+    </section>
+  );
+}
+
+function SkillTile({ name, project }: { name: string; project: DiscoveryProject }) {
+  const match = project.matches[name];
+  const found = project.search?.skill === name ? project.search : undefined;
+  const linked = project.linked.includes(name);
+  const delay = (shelfOrder.get(name) ?? 0) * tileStagger;
+  const state = linked ? "linked" : match || found ? "candidate" : "idle";
+
+  return (
+    <li
+      style={{ transitionDelay: `${Math.round(delay * 1000)}ms` }}
+      className={`rounded-lg border px-3 py-2.5 transition-[background-color,border-color,box-shadow] duration-300 ${tileStyles[state]}`}
+    >
+      <div className="flex items-center gap-2">
+        <span className="flex w-3 shrink-0 justify-center">
           <AnimatePresence initial={false}>
-            {expanded ? (
-              <motion.div key="detail" {...expand} className="overflow-hidden">
-                <pre className="whitespace-pre-wrap text-fd-muted-foreground [overflow-wrap:anywhere]">
-                  {call.args}
-                </pre>
-                <p className="mt-3 font-sans text-xs text-fd-muted-foreground">Response</p>
-                <dl className="mt-1.5 space-y-2 pb-0.5">
-                  {call.result.map((field) => (
-                    <Field key={field.key} field={field} />
-                  ))}
-                </dl>
-              </motion.div>
+            {linked ? (
+              <motion.span
+                key="linked"
+                initial={{ opacity: 0, scale: 0.6 }}
+                animate={{ opacity: 1, scale: 1, transition: { duration: 0.25, delay } }}
+                exit={{ opacity: 0, scale: 0.6, transition: { duration: 0.12 } }}
+                className="flex"
+              >
+                <LinkIcon />
+              </motion.span>
             ) : null}
           </AnimatePresence>
-        </div>
-      </Turn>
-    </motion.li>
+        </span>
+        <span
+          style={{ transitionDelay: `${Math.round(delay * 1000)}ms` }}
+          className={`min-w-0 truncate font-mono text-[12.5px] leading-5 transition-colors duration-300 ${state === "idle" ? "text-fd-muted-foreground" : "text-fd-foreground"}`}
+        >
+          {name}
+        </span>
+        <span className="ms-auto shrink-0 font-mono text-xs tabular-nums text-fd-muted-foreground">
+          <Swap id={match ? String(match.score) : ""} delay={delay}>
+            {match ? (
+              <>
+                <span className="sr-only">score </span>
+                {match.score}
+              </>
+            ) : null}
+          </Swap>
+        </span>
+      </div>
+      <p className="mt-0.5 h-4 ps-5 font-mono text-[11.5px] leading-4 text-fd-muted-foreground">
+        <Swap id={match ? match.signals.join() : (found?.query ?? "")} delay={delay}>
+          {match ? (
+            <>
+              <span className="sr-only">matched </span>
+              {match.signals.map((signal, index) => (
+                <span key={signal}>
+                  {index > 0 ? ", " : ""}
+                  <Matched>{signal}</Matched>
+                </span>
+              ))}
+            </>
+          ) : found ? (
+            <>
+              <span className="sr-only">found with </span>
+              vault_search &quot;{found.query}&quot;
+            </>
+          ) : null}
+        </Swap>
+      </p>
+      <span className="sr-only">
+        {linked ? "Linked into this project." : match || found ? "Not linked." : "No match."}
+      </span>
+    </li>
   );
 }
 
-function Field({ field }: { field: ResultField }) {
+function Swap({
+  id,
+  delay = 0,
+  className = "inline-block",
+  children,
+}: {
+  id: string;
+  delay?: number;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <div>
-      <dt className="text-fd-muted-foreground [overflow-wrap:anywhere]">{field.key}</dt>
-      <dd>
-        <ul className="mt-0.5">
-          {field.rows.map((row) => (
-            <li
-              key={row.value}
-              className={`-mx-2 flex flex-wrap items-baseline gap-x-3 rounded-md px-2 py-0.5 ${row.picked ? "bg-fd-primary/8" : ""}`}
-            >
-              {row.score === undefined ? null : (
-                <span className="w-[3ch] shrink-0 text-end tabular-nums text-fd-muted-foreground">
-                  {row.score}
-                </span>
-              )}
-              <span className="min-w-0 text-fd-foreground [overflow-wrap:anywhere]">
-                {row.value}
-              </span>
-              {row.detail ? <span className="text-fd-muted-foreground">{row.detail}</span> : null}
-              {row.picked ? <span className="sr-only">(chosen by the agent)</span> : null}
-            </li>
-          ))}
-        </ul>
-      </dd>
-    </div>
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.span
+        key={id}
+        initial={{ opacity: 0, y: 3 }}
+        animate={{ opacity: 1, y: 0, transition: { duration: 0.2, delay } }}
+        exit={{ opacity: 0, y: -3, transition: { duration: 0.12 } }}
+        className={className}
+      >
+        {children}
+      </motion.span>
+    </AnimatePresence>
+  );
+}
+
+function Matched({ children }: { children: ReactNode }) {
+  return (
+    <span className="underline decoration-fd-primary/60 decoration-[1.5px] underline-offset-[3px]">
+      {children}
+    </span>
+  );
+}
+
+function LinkIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="size-3 shrink-0 text-fd-primary"
+    >
+      <path d="m15 10 5 5-5 5" />
+      <path d="M4 4v7a4 4 0 0 0 4 4h12" />
+    </svg>
   );
 }
