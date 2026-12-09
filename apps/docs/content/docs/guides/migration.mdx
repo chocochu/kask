@@ -6,6 +6,20 @@ icon: arrow-right-left
 
 `kask migrate` safely imports existing skill installations into `~/.kask/` without guessing provenance or deleting originals behind your back.
 
+## Let Your Agent Migrate for You
+
+Paste this prompt into your coding agent to audit your existing skills first and apply the migration only after you review the plan:
+
+<CopyPrompt
+  title="Migrate existing skills to kask"
+  prompt={`Read https://kask.chocology.dev/docs/guides/migration.md and migrate my existing Agent Skills to kask:
+1. Verify \`kask\` is installed (install globally with npm, pnpm, or bun if missing).
+2. Run \`kask migrate --dry-run --json\` (and include \`--project <path>\` for any project I mention) without modifying disk.
+3. Report: legacy lockfiles found, unmanaged skills to snapshot into \`~/.kask/\`, external symlinks skipped, and any dangling legacy symlinks.
+4. Wait for my confirmation, then run \`kask migrate --apply\` (plus \`--include-external\` or \`kask migrate --clean-links\` only if I approve).
+5. Offer to run \`kask setup --all --allow-root <my-workspace-dir> --dry-run\` next so future skill installs route through kask.`}
+/>
+
 ## Supported Sources
 
 `kask migrate` scans:

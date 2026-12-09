@@ -15,6 +15,26 @@ icon: book-open
 - **Strict ownership & atomic writes** — Managed entries live in git-excluded `.agents/.kask-state.json` and exact entries in `.git/info/exclude` (never mutating `.gitignore`). Unowned or locally edited files are never overwritten without `--force`.
 - **Direct 7-tool MCP server** — Coding agents can list, search, inspect, suggest, activate (with `includeContent: true` for same-turn use), and deactivate skills inside explicit `--allow-root` boundaries.
 
+## Let Your Coding Agent Set It Up
+
+Every core `kask` command is non-interactive by default and supports `--json`. Paste this prompt into Claude Code, Codex, Cursor, OpenCode, or Gemini CLI to have it inspect your environment and set up `kask` safely:
+
+<CopyPrompt
+  title="Set up kask with your coding agent"
+  prompt={`Read https://kask.chocology.dev/llms.txt and set up kask on my machine:
+1. Check if \`kask\` is installed; if not, install it globally with my preferred package manager (npm, pnpm, or bun).
+2. Run \`kask agents --json\` and \`kask migrate --dry-run --json\` to see what coding agents and existing skills are on this machine.
+3. Run \`kask setup --all --allow-root <my-workspace-dir> --dry-run --json\` to preview bundled skills, MCP registration, and reroute hooks.
+4. Show me the dry-run summary and wait for my confirmation before applying migration or setup changes.
+Always use non-interactive flags (\`--json\`, \`-s\`, \`--all\`; never \`--pick\`).`}
+/>
+
+<Callout type="info">
+  **Agent-readable docs**: Every page on this site is available as raw Markdown by appending `.md`
+  to the URL (or sending `Accept: text/markdown`). Full indexes live at `/llms.txt` and
+  `/llms-full.txt`.
+</Callout>
+
 ## Quick Start
 
 <Steps>

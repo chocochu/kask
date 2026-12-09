@@ -6,10 +6,19 @@ icon: terminal
 
 Every command accepts global flags:
 
-- `--json` — print machine-readable JSON on stdout (logs and warnings go to stderr)
+- `--json` — print machine-readable JSON on `stdout` (warnings and structured `{ "code", "message" }` JSON errors go to `stderr` with exit code `1`)
 - `--color` / `--no-color` — toggle ANSI color output
 - `-h`, `--help` — show command help
 - `-v`, `--version` — show CLI version (root command)
+
+## Non-Interactive & Agent Usage
+
+All core `kask` commands are **non-interactive by default**—there are no `y/N` confirmation prompts, and `git` subprocesses run with `GIT_TERMINAL_PROMPT=0` and explicit timeouts so they never hang waiting for input.
+
+- Prefer explicit flags (`--dry-run`, `--apply`, `--frozen`, `--force`, `--allow-untrusted`, `--json`) in scripts and coding-agent tool calls.
+- `--pick` on `kask add` is the only interactive flag on core commands; it rejects non-TTY shells and `--json` immediately with `INVALID_ARGS` before cloning (use `-s <name>` or `--all` instead).
+- For bundled skills management, use `kask setup --skills` or `kask skills install --all` non-interactively rather than bare `kask skills install`.
+- Agents can also read these docs directly at `/llms.txt`, `/llms-full.txt`, or `<page-url>.md`.
 
 ## Vault Commands
 

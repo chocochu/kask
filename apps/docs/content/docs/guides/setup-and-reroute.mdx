@@ -20,6 +20,17 @@ Preview every file change before writing anything:
 kask setup --all --allow-root ~/workspace --dry-run
 ```
 
+## Let Your Agent Run Setup
+
+<CopyPrompt
+  title="Configure bundled skills, MCP, hooks, and shell shim"
+  prompt={`Read https://kask.chocology.dev/docs/guides/setup-and-reroute.md and configure kask for my installed coding agents:
+1. Run \`kask agents --json\` to list detected coding agents on this machine.
+2. Run \`kask setup --all --allow-root <my-workspace-dir> --dry-run --json\` and summarize the exact files it will write (bundled skills, MCP configs, and reroute hooks).
+3. Wait for my confirmation before running \`kask setup --all --allow-root <my-workspace-dir>\`.
+4. Ask if I also want the shell shim (\`kask setup --shell --write\`) to intercept \`npx|pnpx|bunx skills\` in my terminal.`}
+/>
+
 ## Individual Setup Targets
 
 ### Bundled Skills (`--skills`)

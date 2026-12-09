@@ -7,6 +7,7 @@ import { Tab, Tabs } from "fumadocs-ui/components/tabs";
 import { TypeTable } from "fumadocs-ui/components/type-table";
 import type { MDXComponents } from "mdx/types";
 import { AgentIcon, AgentLabel } from "./agent-icons";
+import { CopyPrompt } from "./copy-prompt";
 import { ArchitectureDiagram, McpBoundaryDiagram, ProjectionModesDiagram } from "./diagrams";
 
 export default {
@@ -16,6 +17,7 @@ export default {
   AgentIcon,
   AgentLabel,
   ArchitectureDiagram,
+  CopyPrompt,
   File,
   Files,
   Folder,

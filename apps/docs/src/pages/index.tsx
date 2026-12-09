@@ -4,6 +4,7 @@ import { asMarkdown, md } from "fumapress/markdown";
 import { File, Files, Folder } from "fumadocs-ui/components/files";
 import { AgentIcon, SUPPORTED_AGENTS } from "../components/agent-icons";
 import { KaskMark, OgCard } from "../components/brand";
+import { CopyPrompt } from "../components/copy-prompt";
 import { CopySnippet } from "../components/copy-snippet";
 import { ArchitectureDiagram } from "../components/diagrams";
 
@@ -32,6 +33,12 @@ const quickstartLines = [
   { command: "kask use emilkowalski/skills --pack", comment: "or bundle behind a router pack" },
   { command: "kask install --frozen", comment: "reproduce cleanly on CI" },
 ] as const;
+
+const agentSetupPrompt = `Read https://kask.chocology.dev/llms.txt, then help me set up kask on this machine:
+1. Install kask globally if it isn't installed yet (npm, pnpm, or bun).
+2. Run \`kask migrate --dry-run --json\` and \`kask setup --all --allow-root <my-workspace> --dry-run --json\` first.
+3. Summarize what you found and ask me to confirm before applying migration, cleaning dangling links, or writing MCP/hook/shell configs.
+Use non-interactive flags (\`--json\`, \`-s\`, \`--all\`; never \`--pick\`).`;
 
 const principles = [
   {
@@ -81,6 +88,12 @@ kask use emilkowalski/skills#animate
 kask use emilkowalski/skills --pack
 kask install --frozen
 ~~~
+
+## For Coding Agents
+
+- Full docs index: [\`/llms.txt\`](https://kask.chocology.dev/llms.txt) and [\`/llms-full.txt\`](https://kask.chocology.dev/llms-full.txt)
+- Append \`.md\` to any docs URL for clean Markdown (or send \`Accept: text/markdown\`).
+- Every core \`kask\` command is non-interactive by default and supports \`--json\`.
 
 ## Documentation
 
@@ -136,6 +149,28 @@ kask install --frozen
         </div>
 
         <CopySnippet lines={quickstartLines} />
+
+        <div className="space-y-2 pt-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-sm font-medium text-fd-foreground">
+              Or let your coding agent set it up for you
+            </p>
+            <span className="text-xs text-fd-muted-foreground">
+              Agent-readable docs:{" "}
+              <a href="/llms.txt" className="font-mono text-fd-primary hover:underline">
+                /llms.txt
+              </a>{" "}
+              ·{" "}
+              <a href="/llms-full.txt" className="font-mono text-fd-primary hover:underline">
+                /llms-full.txt
+              </a>
+            </span>
+          </div>
+          <CopyPrompt
+            title="Paste into Claude Code, Codex, Cursor, OpenCode, or Gemini CLI"
+            prompt={agentSetupPrompt}
+          />
+        </div>
       </section>
 
       <section className="mt-20 border-t border-fd-border pt-14">
