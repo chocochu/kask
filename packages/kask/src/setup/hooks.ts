@@ -12,17 +12,30 @@ import {
   resolveXdgConfigHome,
   type SetupActionRecord,
 } from "./fs";
+import { resolveCliLaunch } from "./mcp";
 import type { DetectedAgent, RuntimeEnv } from "../types";
 
 const CURSOR_SHELL_MATCHER =
-  "\\b(npx|pnpx|bunx)(\\s+-\\S+)*\\s+skills(@\\S+)?(\\s|$)|(^|[;&|(\\s])skills\\s+(add|install|i|update|remove|rm|find|list|ls|check|init)([\\s;&|)]|$)";
+  "(^|[;&|(\\s])(sudo\\s+)?((npx|pnpx|bunx|pnpm\\s+dlx|bun\\s+x|yarn\\s+dlx|npm\\s+exec)(\\s+-\\S+)*\\s+skills(@\\S+)?(?![\\w-])|skills\\s+(add|install|i|update|remove|rm|find|list|ls|check)([\\s;&|)]|$))";
 
 const CODEX_TRUST_NOTE =
   "Codex runs user hooks only after you trust them: open Codex and approve the kask hook in /hooks.";
 
+const HOOK_REROUTE_MARKER = "hook-reroute";
+
+function quoteShellToken(tok: string) {
+  if (/^[A-Za-z0-9_./:@#=-]+$/.test(tok)) return tok;
+
+  return `'${tok.replaceAll("'", "'\\''")}'`;
+}
+
+function formatHookCommand(command: string, baseArgs: ReadonlyArray<string>, agent: string) {
+  return [command, ...baseArgs, "hook-reroute", "--agent", agent].map(quoteShellToken).join(" ");
+}
+
 function generateOpenCodePluginSource() {
   return `const LEGACY_SKILLS_CLI =
-  /^\\s*(?:(?:npx|pnpx|bunx)\\s+(?:-[\\w-]+\\s+)*skills(?:@\\S+)?|skills\\s+(?:add|install|update|remove|find|list|check))\\b/;
+  /(?:^|[;&|(\\s])(?:sudo\\s+)?(?:(?:npx|pnpx|bunx|pnpm\\s+dlx|bun\\s+x|yarn\\s+dlx|npm\\s+exec)\\s+(?:-[\\w-]+\\s+)*skills(?:@\\S+)?(?![\\w-])|skills\\s+(?:add|install|i|update|remove|rm|find|list|ls|check)(?:[\\s;&|)]|$))/;
 
 function rerouteLegacySkillsCommand(command: unknown) {
   if (typeof command !== "string") return;
@@ -51,28 +64,58 @@ export default {
 `;
 }
 
-function hasHookCommand(entries: unknown, commandSubstr: string) {
-  if (!Array.isArray(entries)) return false;
+function isKaskHandlerObject(handler: unknown) {
+  if (!handler || typeof handler !== "object") return false;
 
-  return entries.some((entry) => {
-    if (!entry || typeof entry !== "object") return false;
+  const cmd = (handler as Record<string, unknown>).command;
+
+  return typeof cmd === "string" && cmd.includes(HOOK_REROUTE_MARKER);
+}
+
+function stripKaskFromHookEntries(existingList: ReadonlyArray<unknown>) {
+  const preserved: unknown[] = [];
+  const exactKaskGroups: unknown[] = [];
+  let removedAny = false;
+
+  for (const entry of existingList) {
+    if (!entry || typeof entry !== "object") {
+      preserved.push(entry);
+
+      continue;
+    }
 
     const rec = entry as Record<string, unknown>;
 
-    if (typeof rec.command === "string" && rec.command.includes(commandSubstr)) return true;
+    if (typeof rec.command === "string" && rec.command.includes(HOOK_REROUTE_MARKER)) {
+      exactKaskGroups.push(entry);
 
-    if (Array.isArray(rec.hooks)) {
-      return rec.hooks.some(
-        (h) =>
-          h &&
-          typeof h === "object" &&
-          typeof (h as Record<string, unknown>).command === "string" &&
-          String((h as Record<string, unknown>).command).includes(commandSubstr),
-      );
+      removedAny = true;
+
+      continue;
     }
 
-    return false;
-  });
+    if (Array.isArray(rec.hooks)) {
+      const remaining = rec.hooks.filter((h) => !isKaskHandlerObject(h));
+
+      if (remaining.length === rec.hooks.length) {
+        preserved.push(entry);
+      } else if (remaining.length === 0) {
+        exactKaskGroups.push(entry);
+
+        removedAny = true;
+      } else {
+        preserved.push({ ...rec, hooks: remaining });
+
+        removedAny = true;
+      }
+
+      continue;
+    }
+
+    preserved.push(entry);
+  }
+
+  return { preserved, exactKaskGroups, removedAny };
 }
 
 async function syncJsoncHookEntry(options: {
@@ -95,9 +138,7 @@ async function syncJsoncHookEntry(options: {
     ? [...(hooks[options.eventKey] as unknown[])]
     : [];
 
-  const isKaskEntry = (entry: unknown) => hasHookCommand([entry], "kask hook-reroute");
-  const kaskEntries = existingList.filter(isKaskEntry);
-  const otherEntries = existingList.filter((entry) => !isKaskEntry(entry));
+  const { preserved, exactKaskGroups, removedAny } = stripKaskFromHookEntries(existingList);
 
   const record = (status: SetupActionRecord["status"]) =>
     ({
@@ -108,7 +149,12 @@ async function syncJsoncHookEntry(options: {
       ...(options.note ? { note: options.note } : {}),
     }) satisfies SetupActionRecord;
 
-  if (kaskEntries.length === 1 && isDeepStrictEqual(kaskEntries[0], options.entry)) {
+  const alreadyUpToDate =
+    exactKaskGroups.length === 1 &&
+    preserved.length + 1 === existingList.length &&
+    isDeepStrictEqual(exactKaskGroups[0], options.entry);
+
+  if (alreadyUpToDate) {
     return record("up-to-date");
   }
 
@@ -124,12 +170,12 @@ async function syncJsoncHookEntry(options: {
 
   patches.push({
     path: ["hooks", options.eventKey],
-    value: [...otherEntries, options.entry],
+    value: [...preserved, options.entry],
   });
 
   await patchJsoncFileAtomic(options.filePath, raw, patches);
 
-  return record(kaskEntries.length > 0 ? "updated" : "installed");
+  return record(removedAny ? "updated" : "installed");
 }
 
 export async function setupHooks(
@@ -142,8 +188,14 @@ export async function setupHooks(
   const claudeDir = resolveClaudeConfigDir(options.env);
 
   const detectedIds = new Set(
-    detected.filter((a) => a.detected || a.active).map((a) => a.capability.id),
+    detected.filter((a) => (a.detected || a.active) && !a.disabled).map((a) => a.capability.id),
   );
+
+  const launch = await resolveCliLaunch(options.env);
+
+  const ephemeralNote = launch.ephemeralCache
+    ? "kask is not on PATH; hook runs via `npx -y kask`. Install globally (`npm i -g kask`) for instant hook execution."
+    : undefined;
 
   if (detectedIds.has("claude-code")) {
     actions.push(
@@ -153,8 +205,14 @@ export async function setupHooks(
         eventKey: "PreToolUse",
         entry: {
           matcher: "Bash",
-          hooks: [{ type: "command", command: "kask hook-reroute --agent claude-code" }],
+          hooks: [
+            {
+              type: "command",
+              command: formatHookCommand(launch.command, launch.baseArgs, "claude-code"),
+            },
+          ],
         },
+        ...(ephemeralNote ? { note: ephemeralNote } : {}),
         dryRun: options.dryRun,
       }),
     );
@@ -166,14 +224,20 @@ export async function setupHooks(
         target: "cursor",
         filePath: join(home, ".cursor", "hooks.json"),
         eventKey: "beforeShellExecution",
-        entry: { command: "kask hook-reroute --agent cursor", matcher: CURSOR_SHELL_MATCHER },
+        entry: {
+          command: formatHookCommand(launch.command, launch.baseArgs, "cursor"),
+          matcher: CURSOR_SHELL_MATCHER,
+        },
         ensureVersion: 1,
+        ...(ephemeralNote ? { note: ephemeralNote } : {}),
         dryRun: options.dryRun,
       }),
     );
   }
 
   if (detectedIds.has("codex")) {
+    const codexNote = ephemeralNote ? `${CODEX_TRUST_NOTE} ${ephemeralNote}` : CODEX_TRUST_NOTE;
+
     actions.push(
       await syncJsoncHookEntry({
         target: "codex",
@@ -181,9 +245,14 @@ export async function setupHooks(
         eventKey: "PreToolUse",
         entry: {
           matcher: "Bash",
-          hooks: [{ type: "command", command: "kask hook-reroute --agent codex" }],
+          hooks: [
+            {
+              type: "command",
+              command: formatHookCommand(launch.command, launch.baseArgs, "codex"),
+            },
+          ],
         },
-        note: CODEX_TRUST_NOTE,
+        note: codexNote,
         dryRun: options.dryRun,
       }),
     );
@@ -197,8 +266,14 @@ export async function setupHooks(
         eventKey: "BeforeTool",
         entry: {
           matcher: "^run_shell_command$",
-          hooks: [{ type: "command", command: "kask hook-reroute --agent gemini-cli" }],
+          hooks: [
+            {
+              type: "command",
+              command: formatHookCommand(launch.command, launch.baseArgs, "gemini-cli"),
+            },
+          ],
         },
+        ...(ephemeralNote ? { note: ephemeralNote } : {}),
         dryRun: options.dryRun,
       }),
     );

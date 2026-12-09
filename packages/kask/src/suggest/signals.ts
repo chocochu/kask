@@ -266,9 +266,22 @@ export async function detectProjectSignals(projectDir: string) {
     try {
       const content = (await readFile(goModPath, "utf8")).toLowerCase();
 
-      for (const mod of ["gin", "echo", "fiber", "cobra", "gorm", "sqlc", "bubbletea"]) {
-        if (content.includes(mod)) {
-          addSignal(signals, mod, `go.mod:${mod}`, 16);
+      const goModuleSignals: ReadonlyArray<{ signal: string; pattern: RegExp }> = [
+        { signal: "gin", pattern: /\bgithub\.com\/gin-gonic\/gin\b/ },
+        { signal: "echo", pattern: /\bgithub\.com\/labstack\/echo\b/ },
+        { signal: "fiber", pattern: /\bgithub\.com\/gofiber\/fiber\b/ },
+        { signal: "cobra", pattern: /\bgithub\.com\/spf13\/cobra\b/ },
+        { signal: "gorm", pattern: /\bgorm\.io\/gorm\b/ },
+        {
+          signal: "sqlc",
+          pattern: /\b(?:github\.com\/sqlc-dev\/sqlc|github\.com\/kyleconroy\/sqlc)\b/,
+        },
+        { signal: "bubbletea", pattern: /\bgithub\.com\/charmbracelet\/bubbletea\b/ },
+      ];
+
+      for (const item of goModuleSignals) {
+        if (item.pattern.test(content)) {
+          addSignal(signals, item.signal, `go.mod:${item.signal}`, 16);
         }
       }
     } catch {

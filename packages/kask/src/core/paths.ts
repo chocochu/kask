@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, parse, resolve } from "node:path";
+import { KaskError } from "./errors";
 import type { RuntimeEnv } from "../types";
 
 export function getHomeDir(env: RuntimeEnv = process.env) {
@@ -104,16 +105,42 @@ export function getProjectionDir(digest: string, env: RuntimeEnv = process.env) 
   return join(getStoreProjectionsDir(env), digestToDirName(digest));
 }
 
+export function isFilesystemRoot(absPath: string) {
+  const resolved = resolve(absPath);
+
+  return resolved === parse(resolved).root;
+}
+
 export function getScopeRoot(
   projectDir: string | undefined,
   globalScope: boolean,
   env: RuntimeEnv = process.env,
 ) {
+  const homeDir = getHomeDir(env);
+
   if (globalScope) {
-    return getHomeDir(env);
+    return homeDir;
   }
 
-  return resolve(projectDir ?? process.cwd());
+  const scopeRoot = resolve(projectDir ?? process.cwd());
+
+  if (scopeRoot === homeDir) {
+    throw new KaskError(
+      "INVALID_ARGS",
+      `Refusing to use home directory "${homeDir}" as a project scope. Pass -g / --global to operate on global skills, or specify --project <dir>.`,
+      { details: { scopeRoot, homeDir } },
+    );
+  }
+
+  if (isFilesystemRoot(scopeRoot)) {
+    throw new KaskError(
+      "INVALID_ARGS",
+      `Refusing to use filesystem root "${scopeRoot}" as a project scope. Run from a project directory or pass --project <dir>.`,
+      { details: { scopeRoot } },
+    );
+  }
+
+  return scopeRoot;
 }
 
 export function getProjectAgentsDir(scopeRoot: string) {

@@ -26,12 +26,15 @@ import {
   Workflow,
 } from "../components/landing/sections";
 
+const SITE_TITLE = "kask — Local-first skill package manager for coding agents";
+const SITE_DESCRIPTION =
+  "Download Agent Skills once into ~/.kask/, activate only what each project needs, and let coding agents search them over MCP.";
+
 export function getConfig() {
   return {
     data: {
-      title: "kask — Local-first skill package manager for coding agents",
-      description:
-        "Download Agent Skills once into ~/.kask/, activate only what each project needs, and let coding agents search them over MCP.",
+      title: SITE_TITLE,
+      description: SITE_DESCRIPTION,
       ogImage: {
         node: (
           <OgCard
@@ -151,16 +154,22 @@ See [Supported Agents](/docs/guides/supported-agents) for the full capability ma
   }
 
   return (
-    <LandingMotion>
-      <div className="flex flex-1 flex-col">
-        <Hero />
-        <Discovery />
-        <Workflow />
-        <Invariants />
-        <Agents />
-        <Closing />
-        <Footer />
-      </div>
-    </LandingMotion>
+    <>
+      <meta property="og:title" content={SITE_TITLE} />
+      <meta property="og:description" content={SITE_DESCRIPTION} />
+      <meta property="og:type" content="website" />
+      <meta property="og:site_name" content="kask" />
+      <LandingMotion>
+        <div className="flex flex-1 flex-col">
+          <Hero />
+          <Discovery />
+          <Workflow />
+          <Invariants />
+          <Agents />
+          <Closing />
+          <Footer />
+        </div>
+      </LandingMotion>
+    </>
   );
 }

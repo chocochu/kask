@@ -1,9 +1,40 @@
+import { createHash } from "node:crypto";
+import { resolve } from "node:path";
 import { parseAddress } from "../core/addressing";
 import { readConfig } from "../core/config";
 import { KaskError } from "../core/errors";
 import { readVaultLock, withVaultLock, writeVaultLock } from "./catalog";
 import { evaluateTrust, fetchSource, storeDiscoveredSkills } from "./discover";
-import type { RuntimeEnv, VaultRepoRecord, VaultSkillRecord } from "../types";
+import type { RuntimeEnv, VaultLock, VaultRepoRecord, VaultSkillRecord } from "../types";
+
+function resolveLocalRepoIdentity(
+  vault: VaultLock,
+  defaultRepoKey: string,
+  defaultRepoName: string,
+  locator: string,
+) {
+  const normalizedLocator = resolve(locator);
+
+  for (const [key, rec] of Object.entries(vault.repos)) {
+    if (rec.host === "local" && resolve(rec.source) === normalizedLocator) {
+      return { repoKey: key, repoName: rec.repo };
+    }
+  }
+
+  const existing = vault.repos[defaultRepoKey];
+
+  if (!existing || resolve(existing.source) === normalizedLocator) {
+    return { repoKey: defaultRepoKey, repoName: defaultRepoName };
+  }
+
+  const suffix = createHash("sha256").update(normalizedLocator).digest("hex").slice(0, 6);
+  const disambiguatedRepo = `${defaultRepoName}-${suffix}`;
+
+  return {
+    repoKey: `_local/${disambiguatedRepo}`,
+    repoName: disambiguatedRepo,
+  };
+}
 
 export interface AddToVaultOptions {
   skills?: string[] | undefined;
@@ -66,6 +97,12 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
       );
     }
 
+    for (const bad of fetched.invalidSkills) {
+      warnings.push(
+        `Skipped invalid SKILL.md at "${bad.path}" in "${fetched.repoKey}": ${bad.errors.join("; ")}`,
+      );
+    }
+
     const requestedSkills = new Set<string>(options.skills ?? []);
 
     if (parsed.skillName) {
@@ -121,7 +158,13 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
     return await withVaultLock(async () => {
       const vault = await readVaultLock(env);
 
-      const existingRepo = vault.repos[fetched.repoKey];
+      const identity =
+        fetched.host === "local"
+          ? resolveLocalRepoIdentity(vault, fetched.repoKey, fetched.repo, fetched.locator)
+          : { repoKey: fetched.repoKey, repoName: fetched.repo };
+
+      const targetRepoKey = identity.repoKey;
+      const existingRepo = vault.repos[targetRepoKey];
 
       const storedNewSkills = await storeDiscoveredSkills(
         selectedDiscovered,
@@ -161,7 +204,7 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
 
         if (movedExisting.length > 0) {
           warnings.push(
-            `Upstream "${fetched.repoKey}" moved to ${fetched.commitSha.slice(0, 12)} since previously added skill(s) [${movedExisting.join(", ")}] were fetched. Existing pinned skills were preserved; run \`kask update ${fetched.repoKey}\` to align all skills.`,
+            `Upstream "${targetRepoKey}" moved to ${fetched.commitSha.slice(0, 12)} since previously added skill(s) [${movedExisting.join(", ")}] were fetched. Existing pinned skills were preserved; run \`kask update ${targetRepoKey}\` to align all skills.`,
           );
         }
 
@@ -175,25 +218,30 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
             : [...new Set([...existingRepo.selection, ...targetSkillNames])].sort();
       }
 
+      const remainingExcluded = (existingRepo?.excludedSkills ?? []).filter(
+        (name) => !targetSkillNames.includes(name),
+      );
+
       const nextRepoRec: VaultRepoRecord = {
         source: fetched.locator,
         sourceType: fetched.sourceType,
         host: fetched.host,
         owner: fetched.owner,
-        repo: fetched.repo,
+        repo: identity.repoName,
         ref: fetched.ref,
         selection: nextSelection,
+        ...(remainingExcluded.length > 0 ? { excludedSkills: remainingExcluded } : {}),
         detectedRouter: fetched.detectedRouter,
         availableSkills: fetched.skills.map((s) => s.name),
         skills: mergedSkills,
       };
 
-      vault.repos[fetched.repoKey] = nextRepoRec;
+      vault.repos[targetRepoKey] = nextRepoRec;
 
       await writeVaultLock(vault, env);
 
       return {
-        repoKey: fetched.repoKey,
+        repoKey: targetRepoKey,
         source: fetched.locator,
         ref: fetched.ref,
         commitSha: fetched.commitSha,

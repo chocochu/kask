@@ -73,8 +73,8 @@ export const AGENT_CAPABILITIES: readonly AgentCapability[] = [
     supportsUserInvocable: false,
     discoveryBehavior:
       "Reads project .agents/skills/ directly; global skills only from ~/.gemini/config/skills/ (not ~/.agents/skills/).",
-    detectDirs: [".gemini/antigravity", ".gemini/antigravity-cli"],
-    detectBinaries: ["agy"],
+    detectDirs: [".gemini/antigravity", ".gemini/antigravity-cli", ".antigravity"],
+    detectBinaries: ["agy", "antigravity"],
   },
   {
     id: "amp",

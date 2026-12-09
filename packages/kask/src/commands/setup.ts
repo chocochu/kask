@@ -4,6 +4,7 @@ import { confirm, input, multiselect, select } from "@crustjs/prompts";
 import { bold, cyan, dim, green } from "@crustjs/style";
 import { inspectAgents } from "../agents/detect";
 import { readConfig } from "../core/config";
+import { KaskError } from "../core/errors";
 import { evaluateHookPayload } from "../hooks";
 import { runSetup, type SetupReport } from "../setup/index";
 import { detectUserShell, getShellRcPath, type ShellKind } from "../setup/shell";
@@ -223,11 +224,10 @@ export const setupCommand = defineCommand(
 
         if (!hasTargets) {
           if (!canGuide(flags)) {
-            stdout(
+            throw new KaskError(
+              "INVALID_ARGS",
               "Select at least one setup target: --skills, --mcp, --hooks, --shell [zsh|bash|fish], or --all.",
             );
-
-            return { dryRun: Boolean(flags["dry-run"]), detectedAgents: [], actions: [] };
           }
 
           const plan = await promptSetupPlan({

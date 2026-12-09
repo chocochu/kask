@@ -17,6 +17,12 @@ export interface RerouteMatch {
   reason?: string;
 }
 
+const RUNNER_FLAG_WITH_VALUE = new Set(["-p", "--package", "-c", "--call", "--prefix", "--cwd"]);
+
+const MAPPED_SKILLS_SUBCOMMANDS = new Set(
+  "add install i update remove rm find search list ls check".split(" "),
+);
+
 function quoteShellToken(tok: string) {
   if (/^[A-Za-z0-9_./:@#=-]+$/.test(tok)) return tok;
 
@@ -37,81 +43,131 @@ function hasBypassAssignment(cmd: Command) {
   );
 }
 
+function isExportBypassCommand(cmd: Command) {
+  if (cmd.name?.value !== "export") return false;
+
+  return cmd.args.some((arg) => extractArgText(arg) === "KASK_BYPASS=1");
+}
+
 function extractArgText(arg: CommandArgument) {
   return arg.type === "Word" ? arg.value : arg.text;
 }
 
+function looksLikeAgentIdToken(token: string) {
+  return /^[a-z0-9][a-z0-9-]*$/i.test(token);
+}
+
+function advancePastAgentValues(args: ReadonlyArray<string>, startIndex: number) {
+  let idx = startIndex;
+
+  while (idx + 1 < args.length) {
+    const nextArg = args[idx + 1];
+
+    if (!nextArg || nextArg.startsWith("-") || !looksLikeAgentIdToken(nextArg)) break;
+
+    idx++;
+  }
+
+  return idx;
+}
+
+function translateAddArgs(args: ReadonlyArray<string>) {
+  const out: string[] = ["kask", "add"];
+  let sawGlobal = false;
+  let sawCopy = false;
+  let sawUse = false;
+
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+
+    if (arg === undefined || arg === "-y" || arg === "--yes") continue;
+
+    if (arg === "-g" || arg === "--global") {
+      sawGlobal = true;
+    } else if (arg === "--use" || arg === "-u") {
+      sawUse = true;
+    } else if (arg === "-a" || arg === "--agent") {
+      i = advancePastAgentValues(args, i);
+    } else if (arg === "--skill" || arg === "-s") {
+      out.push("-s");
+
+      if (args[i + 1] !== undefined) {
+        i++;
+
+        out.push(args[i] ?? "");
+      }
+    } else if (arg === "--copy") {
+      sawCopy = true;
+    } else {
+      out.push(arg);
+    }
+  }
+
+  if (sawGlobal) {
+    out.push("--use", "-g");
+  } else if (sawUse || sawCopy) {
+    out.push("--use");
+  }
+
+  if (sawCopy) {
+    out.push("--copy");
+  }
+
+  return formatShellCommand(out);
+}
+
+function hasPositionalSourceArg(args: ReadonlyArray<string>) {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+
+    if (!arg) continue;
+
+    if (arg === "-a" || arg === "--agent") {
+      i = advancePastAgentValues(args, i);
+    } else if (arg === "-s" || arg === "--skill") {
+      i++;
+    } else if (!arg.startsWith("-")) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function stripFlags(
+  args: ReadonlyArray<string>,
+  flagsToDrop: ReadonlySet<string>,
+  stripAgent: boolean,
+) {
+  const cleaned: string[] = [];
+
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+
+    if (arg === undefined || flagsToDrop.has(arg)) continue;
+
+    if (stripAgent && (arg === "-a" || arg === "--agent")) {
+      i = advancePastAgentValues(args, i);
+    } else {
+      cleaned.push(arg);
+    }
+  }
+
+  return cleaned;
+}
+
 function mapSubcommandToKask(sub: string, args: string[]) {
-  const out: string[] = ["kask"];
+  if (!sub || !MAPPED_SKILLS_SUBCOMMANDS.has(sub)) {
+    return null;
+  }
 
   switch (sub) {
-    case "add": {
-      out.push("add");
-
-      let sawGlobal = false;
-
-      for (let i = 0; i < args.length; i++) {
-        const arg = args[i];
-
-        if (arg === "-y" || arg === "--yes") {
-          continue;
-        }
-
-        if (arg === "-g" || arg === "--global") {
-          sawGlobal = true;
-
-          continue;
-        }
-
-        if (arg === "-a" || arg === "--agent") {
-          const nextArg = args[i + 1];
-
-          if (nextArg !== undefined && !nextArg.startsWith("-")) i++;
-
-          continue;
-        }
-
-        if (arg === "--skill" || arg === "-s") {
-          out.push("-s");
-
-          const nextArg = args[i + 1];
-
-          if (nextArg !== undefined) {
-            i++;
-
-            out.push(nextArg);
-          }
-
-          continue;
-        }
-
-        if (arg === "--all") {
-          out.push("--all");
-
-          continue;
-        }
-
-        if (arg === "--copy") {
-          out.push("--copy");
-
-          continue;
-        }
-
-        if (arg !== undefined) {
-          out.push(arg);
-        }
-      }
-
-      if (sawGlobal) {
-        out.push("--use", "-g");
-      }
-
-      return formatShellCommand(out);
-    }
+    case "add":
+      return translateAddArgs(args);
 
     case "install":
     case "i":
-      return "kask install --frozen";
+      return hasPositionalSourceArg(args) ? translateAddArgs(args) : "kask install --frozen";
 
     case "list":
     case "ls":
@@ -119,42 +175,135 @@ function mapSubcommandToKask(sub: string, args: string[]) {
 
     case "find":
     case "search":
-      return formatShellCommand(["kask", "search", ...args]);
+      return formatShellCommand([
+        "kask",
+        "search",
+        ...stripFlags(args, new Set(["-y", "--yes"]), false),
+      ]);
 
     case "check":
-      return formatShellCommand(["kask", "outdated", ...args]);
+      return formatShellCommand([
+        "kask",
+        "outdated",
+        ...stripFlags(args, new Set(["-y", "--yes", "-g", "--global"]), false),
+      ]);
 
     case "update":
-      return formatShellCommand(["kask", "update", "--diff", ...args]);
+      return formatShellCommand([
+        "kask",
+        "update",
+        "--diff",
+        ...stripFlags(args, new Set(["-y", "--yes", "-g", "--global"]), false),
+      ]);
 
     case "remove":
     case "rm": {
-      const cleaned = args.filter((a) => a !== "-y" && a !== "--yes");
+      const cleaned = stripFlags(args, new Set(["-y", "--yes"]), true);
 
       return formatShellCommand(["kask", "unuse", ...cleaned]);
     }
 
     default:
-      return formatShellCommand(["kask", ...[sub, ...args].filter(Boolean)]);
+      return null;
   }
 }
 
-const DIRECT_SKILLS_SUBCOMMANDS = new Set([
-  "add",
-  "install",
-  "i",
-  "update",
-  "remove",
-  "rm",
-  "find",
-  "list",
-  "ls",
-  "check",
-  "init",
-]);
+function extractSkillsInvocation(tokens: ReadonlyArray<string>) {
+  let idx = 0;
+
+  while (tokens[idx] === "sudo" || tokens[idx] === "env") {
+    idx++;
+
+    while (tokens[idx]?.startsWith("-") || tokens[idx]?.includes("=")) {
+      idx++;
+    }
+  }
+
+  const head = tokens[idx];
+
+  if (!head) return null;
+
+  const rest = tokens.slice(idx + 1);
+  let scan = -1;
+
+  if (head === "npx" || head === "pnpx" || head === "bunx") {
+    scan = 0;
+  } else if (
+    (head === "pnpm" && rest[0] === "dlx") ||
+    (head === "bun" && rest[0] === "x") ||
+    (head === "yarn" && rest[0] === "dlx") ||
+    (head === "npm" && rest[0] === "exec")
+  ) {
+    scan = 1;
+  } else if (head === "skills") {
+    const sub = rest[0] ?? "";
+
+    return MAPPED_SKILLS_SUBCOMMANDS.has(sub) ? { sub, restArgs: rest.slice(1) } : null;
+  } else {
+    return null;
+  }
+
+  let packageFromFlag: string | null = null;
+
+  while (scan < rest.length) {
+    const tok = rest[scan];
+
+    if (!tok) break;
+
+    if (tok === "--") {
+      scan++;
+
+      break;
+    }
+
+    if (RUNNER_FLAG_WITH_VALUE.has(tok)) {
+      const val = rest[scan + 1];
+
+      if ((tok === "-p" || tok === "--package") && val) {
+        packageFromFlag = val;
+      }
+
+      scan += 2;
+
+      continue;
+    }
+
+    if (tok.startsWith("--package=")) {
+      packageFromFlag = tok.slice("--package=".length);
+
+      scan++;
+
+      continue;
+    }
+
+    if (tok.startsWith("-")) {
+      scan++;
+
+      continue;
+    }
+
+    break;
+  }
+
+  const pkg = rest[scan];
+
+  const isSkillsPkg =
+    Boolean(pkg && (pkg === "skills" || pkg.startsWith("skills@"))) ||
+    Boolean(
+      packageFromFlag &&
+      (packageFromFlag === "skills" || packageFromFlag.startsWith("skills@")) &&
+      pkg === "skills",
+    );
+
+  if (isSkillsPkg) {
+    return { sub: rest[scan + 1] ?? "", restArgs: rest.slice(scan + 2) };
+  }
+
+  return null;
+}
 
 function matchLegacyCommandNode(cmd: Command) {
-  if (hasBypassAssignment(cmd)) {
+  if (hasBypassAssignment(cmd) || isExportBypassCommand(cmd)) {
     return { kind: "bypassed" as const };
   }
 
@@ -162,39 +311,20 @@ function matchLegacyCommandNode(cmd: Command) {
     return { kind: "none" as const };
   }
 
-  const head = cmd.name.value;
-  const args = cmd.args.map(extractArgText);
-  let subIdx = -1;
+  const tokens = [cmd.name.value, ...cmd.args.map(extractArgText)];
+  const invocation = extractSkillsInvocation(tokens);
 
-  if (head === "npx" || head === "pnpx" || head === "bunx") {
-    let scan = 0;
-
-    while (args[scan]?.startsWith("-")) {
-      scan++;
-    }
-
-    const pkg = args[scan];
-
-    if (pkg && (pkg === "skills" || pkg.startsWith("skills@"))) {
-      subIdx = scan + 1;
-    }
-  } else if (head === "skills") {
-    const next = args[0];
-
-    if (next && DIRECT_SKILLS_SUBCOMMANDS.has(next)) {
-      subIdx = 0;
-    }
-  }
-
-  if (subIdx === -1) {
+  if (!invocation) {
     return { kind: "none" as const };
   }
 
-  const rest = args.slice(subIdx);
-  const sub = rest[0] ?? "";
-  const restArgs = rest.slice(1);
+  const translated = mapSubcommandToKask(invocation.sub, invocation.restArgs);
 
-  return { kind: "matched" as const, translated: mapSubcommandToKask(sub, restArgs) };
+  if (!translated) {
+    return { kind: "none" as const };
+  }
+
+  return { kind: "matched" as const, translated };
 }
 
 export function translateLegacySkillsCommand(command: string, env: RuntimeEnv = process.env) {
@@ -210,15 +340,23 @@ export function translateLegacySkillsCommand(command: string, env: RuntimeEnv = 
 
   const ast = parseBash(trimmed);
 
-  const state: { sawBypass: boolean; translatedMatch: string | null } = {
+  const state: { sawBypass: boolean; exportedBypass: boolean; translatedMatch: string | null } = {
     sawBypass: false,
+    exportedBypass: false,
     translatedMatch: null,
   };
 
   const visit = (node: SyntaxNode) => {
-    if (state.translatedMatch !== null) return;
+    if (state.translatedMatch !== null || state.exportedBypass) return;
 
     if (node.type === "Command") {
+      if (isExportBypassCommand(node)) {
+        state.sawBypass = true;
+        state.exportedBypass = true;
+
+        return;
+      }
+
       const res = matchLegacyCommandNode(node);
 
       if (res.kind === "bypassed") {
@@ -267,26 +405,18 @@ export function extractCommandFromHookPayload(payload: Record<string, unknown>, 
     return { command: payload.command, detectedAgent: resolvedAgent };
   }
 
-  const toolInput =
-    payload.tool_input && typeof payload.tool_input === "object"
-      ? (payload.tool_input as Record<string, unknown>)
-      : payload.input && typeof payload.input === "object"
-        ? (payload.input as Record<string, unknown>)
-        : payload.args && typeof payload.args === "object"
-          ? (payload.args as Record<string, unknown>)
-          : null;
+  const toolInput = [payload.tool_input, payload.input, payload.args].find(
+    (v): v is Record<string, unknown> => Boolean(v && typeof v === "object"),
+  );
 
-  if (toolInput) {
-    if (typeof toolInput.command === "string") {
-      return { command: toolInput.command, detectedAgent: resolvedAgent };
-    }
+  const nestedCommand =
+    typeof toolInput?.command === "string"
+      ? toolInput.command
+      : typeof toolInput?.cmd === "string"
+        ? toolInput.cmd
+        : null;
 
-    if (typeof toolInput.cmd === "string") {
-      return { command: toolInput.cmd, detectedAgent: resolvedAgent };
-    }
-  }
-
-  return { command: null, detectedAgent: resolvedAgent };
+  return { command: nestedCommand, detectedAgent: resolvedAgent };
 }
 
 export function formatHookResponse(match: RerouteMatch, agent: HookAgent) {
@@ -306,14 +436,10 @@ export function formatHookResponse(match: RerouteMatch, agent: HookAgent) {
           permissionDecision: "deny",
           permissionDecisionReason: reason,
         },
-      } as Record<string, unknown>;
+      };
 
     case "cursor":
-      return {
-        permission: "deny",
-        user_message: reason,
-        agent_message: reason,
-      } as Record<string, unknown>;
+      return { permission: "deny", user_message: reason, agent_message: reason };
 
     case "codex":
       return {
@@ -324,20 +450,13 @@ export function formatHookResponse(match: RerouteMatch, agent: HookAgent) {
           permissionDecision: "deny",
           permissionDecisionReason: reason,
         },
-      } as Record<string, unknown>;
+      };
 
     case "gemini-cli":
-      return {
-        decision: "deny",
-        reason,
-      } as Record<string, unknown>;
+      return { decision: "deny", reason };
 
     case "opencode":
-      return {
-        blocked: true,
-        suggestedCommand: match.suggestedCommand,
-        reason,
-      } as Record<string, unknown>;
+      return { blocked: true, suggestedCommand: match.suggestedCommand, reason };
   }
 }
 

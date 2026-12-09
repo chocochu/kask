@@ -387,7 +387,7 @@ export function createMcpCommand(version: string) {
                   description: "Include --allow-root flag(s) in generated MCP launch args",
                 },
               })
-              .output(declareOutput<string>({ type: "string" }))
+              .output(declareOutput<Record<string, unknown>>())
               .action(async ({ flags, stdout, stderr }) => {
                 const baseLaunch = await resolveMcpLaunch(process.env);
 
@@ -410,7 +410,11 @@ export function createMcpCommand(version: string) {
                   stderr(`Or run: ${renderClaudeAddCommand("kask", launch)}`);
                 }
 
-                return rendered;
+                try {
+                  return JSON.parse(rendered) as Record<string, unknown>;
+                } catch {
+                  return { agent: flags.agent, config: rendered, launch };
+                }
               }),
         )
         .action(async ({ flags }) => {

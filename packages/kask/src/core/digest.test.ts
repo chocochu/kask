@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeSkillMd } from "../../test/sandbox.test-utils";
-import { computeTreeDigest } from "./digest";
+import { computeTreeDigest, hasGitMetadata } from "./digest";
 import { KaskError } from "./errors";
 
 const tempDirs: string[] = [];
@@ -87,5 +87,28 @@ describe("Deterministic raw-byte tree digest", () => {
     }
 
     expect(escapeError).toBeInstanceOf(KaskError);
+
+    expect(await hasGitMetadata(skillA)).toBe(true);
+
+    expect(await hasGitMetadata(skillB)).toBe(false);
+
+    const backslashDir = join(root, "backslash-skill");
+
+    await mkdir(backslashDir, { recursive: true });
+
+    await writeFile(join(backslashDir, "SKILL.md"), makeSkillMd("demo", "Demo"));
+
+    await writeFile(join(backslashDir, "a\\b.txt"), "alias");
+
+    let backslashErr: unknown;
+
+    try {
+      await computeTreeDigest(backslashDir);
+    } catch (err) {
+      backslashErr = err;
+    }
+
+    expect(backslashErr).toBeInstanceOf(KaskError);
+    expect((backslashErr as KaskError).code).toBe("SECURITY_VIOLATION");
   });
 });

@@ -1,7 +1,7 @@
-import { realpath } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { KaskError } from "../core/errors";
-import { expandTilde } from "../core/paths";
+import { expandTilde, getHomeDir, isFilesystemRoot } from "../core/paths";
 import type { RuntimeEnv } from "../types";
 
 export async function canonicalizePathWithAncestors(inputPath: string, baseDir?: string) {
@@ -41,7 +41,10 @@ export async function resolveAllowedRoots(options?: {
   const env = options?.env ?? process.env;
   const cwd = options?.cwd ?? process.cwd();
 
+  const canonicalHome = await canonicalizePathWithAncestors(getHomeDir(env), cwd);
+
   let rawRoots: string[] = [];
+  let fromDefaultCwd = false;
 
   if (options?.cliRoots && options.cliRoots.length > 0) {
     rawRoots = [...options.cliRoots];
@@ -51,6 +54,8 @@ export async function resolveAllowedRoots(options?: {
       .filter(Boolean);
   } else {
     rawRoots = [cwd];
+
+    fromDefaultCwd = true;
   }
 
   const canonical: string[] = [];
@@ -58,7 +63,13 @@ export async function resolveAllowedRoots(options?: {
   for (const r of rawRoots) {
     const expanded = expandTilde(r, env);
 
-    canonical.push(await canonicalizePathWithAncestors(expanded, cwd));
+    const resolved = await canonicalizePathWithAncestors(expanded, cwd);
+
+    if (fromDefaultCwd && (resolved === canonicalHome || isFilesystemRoot(resolved))) {
+      continue;
+    }
+
+    canonical.push(resolved);
   }
 
   return [...new Set(canonical)];
@@ -80,13 +91,46 @@ export async function assertAllowedProjectDir(
   if (!defaultRoot) {
     throw new KaskError(
       "BOUNDARY_VIOLATION",
-      "No --allow-root directories configured for MCP server.",
+      "No valid --allow-root directories configured for MCP server (home directory and filesystem root are not allowed as implicit defaults). Pass --allow-root <workspace-dir>.",
     );
   }
 
   const targetRaw = projectDir ? expandTilde(projectDir, env) : defaultRoot;
+  const absTarget = isAbsolute(targetRaw) ? resolve(targetRaw) : resolve(defaultRoot, targetRaw);
 
-  const canonicalTarget = await canonicalizePathWithAncestors(targetRaw, defaultRoot);
+  let canonicalTarget: string;
+
+  try {
+    canonicalTarget = await realpath(absTarget);
+
+    const st = await stat(canonicalTarget);
+
+    if (!st.isDirectory()) {
+      throw new KaskError(
+        "BOUNDARY_VIOLATION",
+        `Project directory "${projectDir ?? absTarget}" is not a directory.`,
+        { details: { requested: projectDir, resolved: canonicalTarget } },
+      );
+    }
+  } catch (err) {
+    if (err instanceof KaskError) throw err;
+
+    throw new KaskError(
+      "BOUNDARY_VIOLATION",
+      `Project directory "${projectDir ?? absTarget}" does not exist or cannot be accessed.`,
+      { details: { requested: projectDir, resolved: absTarget } },
+    );
+  }
+
+  const canonicalHome = await canonicalizePathWithAncestors(getHomeDir(env), defaultRoot);
+
+  if (canonicalTarget === canonicalHome || isFilesystemRoot(canonicalTarget)) {
+    throw new KaskError(
+      "BOUNDARY_VIOLATION",
+      `Refusing to mutate "${canonicalTarget}" through project MCP tools (home directory and filesystem root are forbidden).`,
+      { details: { requested: projectDir, resolved: canonicalTarget } },
+    );
+  }
 
   const permitted = allowedRoots.some((root) => isWithinCanonicalRoot(root, canonicalTarget));
 

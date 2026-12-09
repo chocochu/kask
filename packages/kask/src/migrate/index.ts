@@ -2,6 +2,7 @@ import { lstat, readdir, realpath, rm } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { computeTreeDigest } from "../core/digest";
 import {
+  getBundledSkillsDir,
   getGlobalAgentsDir,
   getGlobalSkillsDir,
   getHomeDir,
@@ -71,11 +72,15 @@ export interface MigrateOptions {
 export async function runMigrate(options: MigrateOptions = {}) {
   const env = options.env ?? process.env;
   const apply = Boolean(options.apply) && !options.dryRun;
-  const cleanLinks = Boolean(options.cleanLinks);
+  const cleanLinks = Boolean(options.cleanLinks) && !options.dryRun;
   const includeExternal = Boolean(options.includeExternal);
   const projectDir = options.projectDir ? resolve(options.projectDir) : undefined;
 
   const kaskHome = await realpath(getKaskHome(env)).catch(() => resolve(getKaskHome(env)));
+
+  const bundledSkillsDir = await realpath(getBundledSkillsDir(env)).catch(() =>
+    resolve(getBundledSkillsDir(env)),
+  );
 
   const globalAgentsDir = await realpath(getGlobalAgentsDir(env)).catch(() =>
     resolve(getGlobalAgentsDir(env)),
@@ -114,6 +119,7 @@ export async function runMigrate(options: MigrateOptions = {}) {
   }
 
   const items: MigrateItemPlan[] = [];
+  const plannedLocalDigests = new Map<string, string>();
 
   for (const scopeInfo of scopesToScan) {
     const state = await readProjectState(scopeInfo.root);
@@ -153,6 +159,14 @@ export async function runMigrate(options: MigrateOptions = {}) {
             continue;
           }
 
+          if (
+            resolvedDir === bundledSkillsDir ||
+            resolvedDir.startsWith(`${bundledSkillsDir}/`) ||
+            resolvedDir.startsWith(`${bundledSkillsDir}\\`)
+          ) {
+            continue;
+          }
+
           if (!includeExternal) {
             const canonicalScopeRoot = await realpath(scopeInfo.root).catch(() =>
               resolve(scopeInfo.root),
@@ -178,14 +192,19 @@ export async function runMigrate(options: MigrateOptions = {}) {
               continue;
             }
           }
-        } catch {
+        } catch (err) {
+          const code = (err as NodeJS.ErrnoException)?.code;
+
           items.push({
             name: entry,
             observedPath,
             scope: scopeInfo.scope,
             treeDigest: null,
             action: "skip-invalid",
-            reason: `Dangling symlink at "${observedPath}".`,
+            reason:
+              code === "ENOENT"
+                ? `Dangling symlink at "${observedPath}".`
+                : `Unreadable symlink target at "${observedPath}" (${code ?? "error"}).`,
           });
 
           continue;
@@ -274,6 +293,39 @@ export async function runMigrate(options: MigrateOptions = {}) {
 
         continue;
       }
+
+      const priorPlannedDigest = plannedLocalDigests.get(localRepoKey);
+
+      if (priorPlannedDigest && priorPlannedDigest !== digest) {
+        items.push({
+          name: skillName,
+          observedPath,
+          scope: scopeInfo.scope,
+          treeDigest: digest,
+          action: "conflict",
+          destinationRepoKey: localRepoKey,
+          reason: `Another skill in this migration batch already targets "${localRepoKey}#${skillName}" with different bytes (${priorPlannedDigest.slice(0, 19)} vs ${digest.slice(0, 19)}).`,
+        });
+
+        continue;
+      }
+
+      if (priorPlannedDigest && priorPlannedDigest === digest) {
+        items.push({
+          name: skillName,
+          observedPath,
+          scope: scopeInfo.scope,
+          treeDigest: digest,
+          action: "already-in-vault",
+          destinationRepoKey: localRepoKey,
+          matchedVaultSkillId: `${localRepoKey}#${skillName}`,
+          reason: `Duplicate bytes already scheduled for import as "${localRepoKey}#${skillName}" in this batch.`,
+        });
+
+        continue;
+      }
+
+      plannedLocalDigests.set(localRepoKey, digest);
 
       items.push({
         name: skillName,

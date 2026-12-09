@@ -1,9 +1,16 @@
-# docs
+# kask Documentation
 
-This is a Fumapress app powered by Fumadocs.
+Fumapress documentation site for [kask](https://kask.chocology.dev).
 
-## Development
+## Local Development
 
 ```sh
-npm run dev
+bun run --cwd apps/docs dev
+```
+
+## Typecheck & Build
+
+```sh
+bun run --cwd apps/docs typecheck
+bun run --cwd apps/docs build
 ```

@@ -1,10 +1,11 @@
-import { lstat, mkdir, readdir, readlink, rename, rm, symlink } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { lstat, mkdir, readdir, readlink, rename, rm } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadPackagedSkills } from "@crustjs/skills";
 import { needsAdapterLink, resolveAgentGlobalSkillsDir } from "../agents/capabilities";
 import { computeTreeDigest, copySkillTree } from "../core/digest";
 import { KaskError } from "../core/errors";
+import { createDirSymlink } from "../core/fs";
 import { digestToDirName, getBundledSkillsDir, getGlobalSkillsDir } from "../core/paths";
 import type { SetupActionRecord } from "./fs";
 import type { DetectedAgent, RuntimeEnv } from "../types";
@@ -94,10 +95,16 @@ async function pruneStaleBundledVersions(skillRoot: string, activeDirName: strin
   }
 }
 
+function isInsideDir(base: string, candidate: string) {
+  const rel = relative(resolve(base), resolve(candidate));
+
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
 async function linkGlobalSkillSafely(
   linkPath: string,
   target: string,
-  options: { dryRun: boolean; force: boolean },
+  options: { dryRun: boolean; force: boolean; ownedRoots: ReadonlyArray<string> },
 ) {
   const existing = await lstat(linkPath).catch(() => null);
 
@@ -105,15 +112,18 @@ async function linkGlobalSkillSafely(
     if (existing.isSymbolicLink()) {
       const currentTarget = await readlink(linkPath);
 
-      const pointsToSame =
-        currentTarget === target ||
-        resolve(dirname(linkPath), currentTarget) === resolve(dirname(linkPath), target);
+      const resolvedCurrent = resolve(dirname(linkPath), currentTarget);
+      const resolvedDesired = resolve(dirname(linkPath), target);
 
-      if (pointsToSame && (await pathExists(resolve(dirname(linkPath), target)))) {
+      const pointsToSame = currentTarget === target || resolvedCurrent === resolvedDesired;
+
+      if (pointsToSame && (await pathExists(resolvedDesired))) {
         return "up-to-date" as const;
       }
 
-      if (!options.force && !currentTarget.includes("kask")) {
+      const ownedByKask = options.ownedRoots.some((root) => isInsideDir(root, resolvedCurrent));
+
+      if (!options.force && !ownedByKask) {
         throw new KaskError(
           "OWNERSHIP_CONFLICT",
           `Refusing to overwrite non-kask symlink at "${linkPath}" -> "${currentTarget}". Pass --force to replace.`,
@@ -139,7 +149,7 @@ async function linkGlobalSkillSafely(
 
   const tmpLink = `${linkPath}.kask-tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
 
-  await symlink(target, tmpLink);
+  await createDirSymlink(target, tmpLink);
 
   await rename(tmpLink, linkPath);
 
@@ -165,8 +175,13 @@ export async function setupBundledSkills(
     );
 
     const sharedLink = join(sharedDir, skill.name);
+    const ownedRoots = [getBundledSkillsDir(options.env), sharedLink];
 
-    const status = await linkGlobalSkillSafely(sharedLink, materialized.targetDir, options);
+    const status = await linkGlobalSkillSafely(sharedLink, materialized.targetDir, {
+      dryRun: options.dryRun,
+      force: options.force,
+      ownedRoots,
+    });
 
     if (!options.dryRun) {
       await pruneStaleBundledVersions(materialized.skillRoot, materialized.activeDirName);
@@ -187,7 +202,11 @@ export async function setupBundledSkills(
       const agentLink = join(agentSkillsDir, skill.name);
       const relTarget = relative(dirname(agentLink), sharedLink);
 
-      const agentStatus = await linkGlobalSkillSafely(agentLink, relTarget, options);
+      const agentStatus = await linkGlobalSkillSafely(agentLink, relTarget, {
+        dryRun: options.dryRun,
+        force: options.force,
+        ownedRoots,
+      });
 
       actions.push({
         component: "skills",

@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { x } from "tinyexec";
 import { KaskError } from "../core/errors";
 import { putTree } from "../core/store";
-import type { RuntimeEnv, VaultRepoRecord } from "../types";
+import { assertSafeSourcePath, assertValidPinnedLocator, resolveContainedSkillDir } from "./pinned";
+import type { KaskConfig, RuntimeEnv, VaultRepoRecord } from "../types";
 
 export async function execQuiet(
   cmd: string[],
@@ -132,6 +133,7 @@ export async function cloneGitRepoToTemp(
         "--depth",
         "1",
         ...(ref ? ["--branch", ref] : []),
+        "--",
         locator,
         repoDir,
       ];
@@ -170,10 +172,11 @@ export async function cloneGitRepoToTemp(
           "--depth",
           "1",
           ...(ref ? ["--branch", ref] : []),
+          "--",
           locator,
           repoDir,
         ],
-        ["git", ...prefixArgs, "clone", ...(ref ? ["--branch", ref] : []), locator, repoDir],
+        ["git", ...prefixArgs, "clone", ...(ref ? ["--branch", ref] : []), "--", locator, repoDir],
       ];
 
       let lastErr = "";
@@ -208,7 +211,10 @@ export async function cloneGitRepoToTemp(
         throw new KaskError("FETCH_FAILED", `git init failed: ${initRes.stderr}`);
       }
 
-      await execQuiet(["git", "remote", "add", "origin", locator], { cwd: repoDir, env: gitEnv });
+      await execQuiet(["git", "remote", "add", "--", "origin", locator], {
+        cwd: repoDir,
+        env: gitEnv,
+      });
 
       if (useSparse) {
         await execQuiet(["git", "sparse-checkout", "init", "--cone"], {
@@ -287,28 +293,28 @@ export async function fetchPinnedSkillToStore(
   source: {
     type: "git" | "local";
     locator: string;
+    host?: string;
+    owner?: string;
+    repo?: string;
     ref: string;
     commitSha: string;
     sourcePath: string;
   },
   expectedDigest?: string,
   env: RuntimeEnv = process.env,
+  options?: { config?: KaskConfig; repair?: boolean },
 ) {
+  await assertValidPinnedLocator(source, options?.config);
+
+  assertSafeSourcePath(source.sourcePath);
+
   if (source.type === "local" && !(await isGitRepositoryPath(source.locator))) {
-    const skillDir =
-      source.sourcePath === "." ? source.locator : join(source.locator, source.sourcePath);
+    const skillDir = await resolveContainedSkillDir(source.locator, source.sourcePath);
 
-    const stored = await putTree(skillDir, env);
-
-    if (expectedDigest && stored.digest !== expectedDigest) {
-      throw new KaskError(
-        "DIGEST_MISMATCH",
-        `Tree digest mismatch for local source "${skillDir}": lockfile expects ${expectedDigest}, got ${stored.digest}.`,
-        { details: { expected: expectedDigest, actual: stored.digest } },
-      );
-    }
-
-    return stored;
+    return putTree(skillDir, env, {
+      ...(expectedDigest ? { expectedDigest } : {}),
+      ...(options?.repair ? { repair: true } : {}),
+    });
   }
 
   const targetRef =
@@ -320,26 +326,12 @@ export async function fetchPinnedSkillToStore(
   const cloned = await cloneGitRepoToTemp(source.locator, targetRef, sparsePaths, env);
 
   try {
-    const skillDir = source.sourcePath === "." ? cloned.dir : join(cloned.dir, source.sourcePath);
+    const skillDir = await resolveContainedSkillDir(cloned.dir, source.sourcePath);
 
-    const stored = await putTree(skillDir, env);
-
-    if (expectedDigest && stored.digest !== expectedDigest) {
-      throw new KaskError(
-        "DIGEST_MISMATCH",
-        `Tree digest mismatch for "${source.locator}"@${targetRef} (${source.sourcePath}): lockfile expects ${expectedDigest}, got ${stored.digest}.`,
-        {
-          details: {
-            expected: expectedDigest,
-            actual: stored.digest,
-            locator: source.locator,
-            ref: targetRef,
-          },
-        },
-      );
-    }
-
-    return stored;
+    return await putTree(skillDir, env, {
+      ...(expectedDigest ? { expectedDigest } : {}),
+      ...(options?.repair ? { repair: true } : {}),
+    });
   } finally {
     await cloned.cleanup();
   }
@@ -353,21 +345,38 @@ export async function checkUpstreamHead(repoRec: VaultRepoRecord, env: RuntimeEn
     return { latestSha: null as string | null, status: "local" as const };
   }
 
+  const currentShas = new Set(Object.values(repoRec.skills).map((s) => s.commitSha));
+
+  if (repoRec.ref && looksLikeCommitSha(repoRec.ref)) {
+    const pinnedLower = repoRec.ref.toLowerCase();
+
+    const matchesPin =
+      currentShas.size > 0 &&
+      [...currentShas].every((sha) => sha.toLowerCase().startsWith(pinnedLower));
+
+    return {
+      latestSha: repoRec.ref,
+      status: matchesPin ? ("up-to-date" as const) : ("update-available" as const),
+    };
+  }
+
   const { prefixArgs, gitEnv } = await buildGitArgsWithAuth(repoRec.source, env);
 
-  const refQuery =
-    repoRec.ref && !looksLikeCommitSha(repoRec.ref) ? `refs/heads/${repoRec.ref}` : "HEAD";
+  const queries = repoRec.ref
+    ? [`refs/heads/${repoRec.ref}`, `refs/tags/${repoRec.ref}^{}`, `refs/tags/${repoRec.ref}`]
+    : ["HEAD"];
 
-  let res = await execQuiet(["git", ...prefixArgs, "ls-remote", repoRec.source, refQuery], {
-    env: gitEnv,
-    timeoutMs: 15_000,
-  });
+  let res = { exitCode: 1, stdout: "", stderr: "" };
 
-  if (res.exitCode !== 0 || !res.stdout.trim()) {
-    res = await execQuiet(
-      ["git", ...prefixArgs, "ls-remote", repoRec.source, repoRec.ref || "HEAD"],
-      { env: gitEnv, timeoutMs: 15_000 },
-    );
+  for (const query of queries) {
+    res = await execQuiet(["git", ...prefixArgs, "ls-remote", "--", repoRec.source, query], {
+      env: gitEnv,
+      timeoutMs: 15_000,
+    });
+
+    if (res.exitCode === 0 && res.stdout.trim()) {
+      break;
+    }
   }
 
   if (res.exitCode !== 0) {
@@ -378,8 +387,10 @@ export async function checkUpstreamHead(repoRec: VaultRepoRecord, env: RuntimeEn
     };
   }
 
-  const firstLine = res.stdout.trim().split(/\r?\n/)[0];
-  const latestSha = firstLine ? (firstLine.split(/\s+/)[0] ?? null) : null;
+  const lines = res.stdout.trim().split(/\r?\n/).filter(Boolean);
+  const peeledLine = lines.find((line) => line.endsWith("^{}"));
+  const chosenLine = peeledLine ?? lines[0];
+  const latestSha = chosenLine ? (chosenLine.split(/\s+/)[0] ?? null) : null;
 
   if (!latestSha) {
     return {
@@ -389,7 +400,6 @@ export async function checkUpstreamHead(repoRec: VaultRepoRecord, env: RuntimeEn
     };
   }
 
-  const currentShas = new Set(Object.values(repoRec.skills).map((s) => s.commitSha));
   const upToDate = currentShas.size > 0 && currentShas.size === 1 && currentShas.has(latestSha);
 
   return {

@@ -290,8 +290,9 @@ export async function useTargets(
           );
         }
 
-        const usePack =
-          options.pack !== undefined
+        const usePack = options.manual
+          ? false
+          : options.pack !== undefined
             ? Boolean(options.pack)
             : options.flat
               ? false

@@ -200,9 +200,11 @@ export async function updateVault(
       const fetched = await fetchSource(parsedSource, { env });
 
       try {
+        const excludedSet = new Set(repoRec.excludedSkills ?? []);
+
         const selectedNames =
           repoRec.selection === "all"
-            ? fetched.skills.map((s) => s.name)
+            ? fetched.skills.map((s) => s.name).filter((n) => !excludedSet.has(n))
             : repoRec.selection.filter((n) => fetched.skills.some((s) => s.name === n));
 
         const selectedDiscovered = fetched.skills.filter((s) => selectedNames.includes(s.name));
@@ -370,6 +372,12 @@ export async function removeFromVault(
 
       if (Array.isArray(repoRec.selection)) {
         repoRec.selection = repoRec.selection.filter((n) => n !== resolved.skillName);
+      } else if (repoRec.selection === "all") {
+        const nextExcluded = new Set(repoRec.excludedSkills ?? []);
+
+        nextExcluded.add(resolved.skillName);
+
+        repoRec.excludedSkills = [...nextExcluded].sort();
       }
 
       if (Object.keys(repoRec.skills).length === 0) {
@@ -386,6 +394,8 @@ export async function removeFromVault(
 }
 
 export async function restoreVault(env: RuntimeEnv = process.env) {
+  const config = await readConfig(env);
+
   return withVaultLock(async () => {
     const vault = await readVaultLock(env);
 
@@ -410,13 +420,26 @@ export async function restoreVault(env: RuntimeEnv = process.env) {
           {
             type: repoRec.sourceType ?? (repoRec.host === "local" ? "local" : "git"),
             locator: repoRec.source,
+            host: repoRec.host,
+            owner: repoRec.owner,
+            repo: repoRec.repo,
             ref: repoRec.ref,
             commitSha: skill.commitSha,
             sourcePath: skill.sourcePath,
           },
           skill.treeDigest,
           env,
+          { config, repair: true },
         );
+
+        const verified = await verifyTree(skill.treeDigest, env);
+
+        if (!verified.ok) {
+          throw new KaskError(
+            "DIGEST_MISMATCH",
+            verified.reason ?? `Restored tree ${skill.treeDigest} for "${id}" failed verification.`,
+          );
+        }
 
         restored.push(id);
       }

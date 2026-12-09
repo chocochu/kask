@@ -1,4 +1,5 @@
 import { basename, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { KaskError } from "./errors";
 import { expandTilde } from "./paths";
 import { sanitizeSkillName } from "./spec";
@@ -56,19 +57,27 @@ function splitSkillFragment(input: string) {
 }
 
 function splitRefSuffix(base: string) {
-  const lastAt = base.lastIndexOf("@");
+  const schemeEnd = base.indexOf("://");
+  let searchFrom = 0;
 
-  if (lastAt <= 0) return { target: base };
+  if (schemeEnd !== -1) {
+    const pathStart = base.indexOf("/", schemeEnd + 3);
 
-  const colonAfterAt = base.indexOf(":", lastAt);
-  const slashAfterAt = base.indexOf("/", lastAt);
+    if (pathStart === -1) return { target: base };
 
-  if (colonAfterAt !== -1 || slashAfterAt !== -1) {
-    return { target: base };
+    searchFrom = pathStart;
   }
 
-  const target = base.slice(0, lastAt);
-  const ref = base.slice(lastAt + 1).trim();
+  const atIdx = base.indexOf("@", searchFrom);
+
+  if (atIdx <= 0) return { target: base };
+
+  const target = base.slice(0, atIdx);
+  const ref = base.slice(atIdx + 1).trim();
+
+  if (schemeEnd === -1 && !target.includes("/")) {
+    return { target: base };
+  }
 
   if (!ref) {
     throw new KaskError("INVALID_REF", `Empty ref after "@" in "${base}".`);
@@ -85,7 +94,9 @@ export function isLocalPathSpec(base: string) {
     base === ".." ||
     base.startsWith("/") ||
     base.startsWith("~/") ||
-    base.startsWith("file://")
+    base.startsWith("~\\") ||
+    base.startsWith("file://") ||
+    /^[a-zA-Z]:[\\/]/.test(base)
   );
 }
 
@@ -118,9 +129,17 @@ export function parseAddress(rawInput: string, options?: { cwd?: string; env?: R
       ? splitRefSuffix(base)
       : { target: base, ref: undefined };
 
-    const withoutScheme = target.startsWith("file://")
-      ? new URL(target).pathname
-      : expandTilde(target, env);
+    let withoutScheme: string;
+
+    if (target.startsWith("file://")) {
+      try {
+        withoutScheme = fileURLToPath(target);
+      } catch {
+        throw new KaskError("INVALID_REF", `Invalid file URL reference "${raw}".`);
+      }
+    } else {
+      withoutScheme = expandTilde(target, env);
+    }
 
     const absPath = resolve(cwd, withoutScheme);
     const slug = sanitizeSkillName(basename(absPath).replace(/\.git$/, ""));
@@ -186,7 +205,12 @@ export function parseAddress(rawInput: string, options?: { cwd?: string; env?: R
 
     const repo = stripGitSuffix(lastSegment);
     const owner = segments.slice(0, -1).join("/");
-    const cleanUrl = `${url.protocol}//${url.host}/${owner}/${repo}.git`;
+
+    const userInfo = url.username
+      ? `${url.username}${url.password ? `:${url.password}` : ""}@`
+      : "";
+
+    const cleanUrl = `${url.protocol}//${userInfo}${url.host}/${owner}/${repo}.git`;
 
     return {
       kind: "git",

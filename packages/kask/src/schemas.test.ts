@@ -115,5 +115,51 @@ describe("Persistence boundary schema validation", () => {
     expect(stateErr).toBeInstanceOf(KaskError);
     expect((stateErr as KaskError).code).toBe("INVALID_SCHEMA");
     expect((stateErr as KaskError).message).toContain(".kask-state.json");
+
+    await writeFile(
+      join(projectDir, ".agents", ".kask-state.json"),
+      JSON.stringify({
+        version: 1,
+        managed: {
+          ".agents/skills/demo": { entryId: "_local/demo#demo", kind: "copy" },
+        },
+      }),
+    );
+
+    let copyDigestErr: unknown;
+
+    try {
+      await readProjectState(projectDir);
+    } catch (caught) {
+      copyDigestErr = caught;
+    }
+
+    expect(copyDigestErr).toBeInstanceOf(KaskError);
+    expect((copyDigestErr as KaskError).code).toBe("INVALID_SCHEMA");
+
+    await writeFile(
+      join(projectDir, ".agents", ".kask-state.json"),
+      JSON.stringify({
+        version: 1,
+        managed: {
+          "../../outside": {
+            entryId: "_local/demo#demo",
+            kind: "copy",
+            treeDigest: `sha256:${"a".repeat(64)}`,
+          },
+        },
+      }),
+    );
+
+    let traversalErr: unknown;
+
+    try {
+      await readProjectState(projectDir);
+    } catch (caught) {
+      traversalErr = caught;
+    }
+
+    expect(traversalErr).toBeInstanceOf(KaskError);
+    expect((traversalErr as KaskError).code).toBe("INVALID_SCHEMA");
   });
 });

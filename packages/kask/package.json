@@ -5,7 +5,7 @@
   "description": "Local-first, CrustJS-powered skill package manager and MCP server for AI coding agents",
   "license": "MIT",
   "author": "Choco Chu",
-  "homepage": "https://github.com/chocochu/kask#readme",
+  "homepage": "https://kask.chocology.dev",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/chocochu/kask.git",

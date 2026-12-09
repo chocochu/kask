@@ -15,6 +15,7 @@
     "build": "bun run --cwd packages/kask build",
     "publint": "bun run build && bunx publint packages/kask/.crust/root --strict",
     "release": "./tegami.config.mts",
+    "tegami": "./tegami.config.mts",
     "check": "bun fmt --check && bun run lint && bun run typecheck && bun run test && bun run publint"
   },
   "devDependencies": {

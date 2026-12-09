@@ -45,7 +45,9 @@ export async function runSetup(options: RunSetupOptions) {
 
   const detected = await inspectAgents(config, env);
 
-  const detectedAgents = detected.filter((a) => a.detected || a.active).map((a) => a.capability.id);
+  const detectedAgents = detected
+    .filter((a) => (a.detected || a.active) && !a.disabled)
+    .map((a) => a.capability.id);
 
   const actions: SetupActionRecord[] = [];
   let shellSnippet: string | undefined;

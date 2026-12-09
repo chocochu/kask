@@ -5,7 +5,7 @@ import { getProjectLockPath, getScopeRoot } from "../core/paths";
 import { readVaultLock } from "../vault/catalog";
 import { readProjectLock, withProjectLock } from "./io";
 import { reconcileProject } from "./reconcile";
-import type { RuntimeEnv } from "../types";
+import type { ProjectLock, RuntimeEnv } from "../types";
 
 export interface UnuseOptions {
   projectDir?: string | undefined;
@@ -21,6 +21,82 @@ export interface UnuseResult {
   global: boolean;
   deactivated: string[];
   removedPaths: string[];
+}
+
+type UnuseMatch =
+  | { kind: "pack-whole"; entryIndex: number; label: string }
+  | { kind: "pack-member"; entryIndex: number; memberIndex: number; label: string }
+  | { kind: "skill"; entryIndex: number; label: string };
+
+function findLockMatches(
+  lock: ProjectLock,
+  target: string,
+  resolvedRepoKey: string | undefined,
+  resolvedSkillName: string | undefined,
+  ownerHint: string | undefined,
+  options: UnuseOptions,
+) {
+  const matches: UnuseMatch[] = [];
+
+  for (let i = 0; i < lock.entries.length; i++) {
+    const entry = lock.entries[i];
+
+    if (!entry) continue;
+
+    if (ownerHint && entry.source.owner !== ownerHint && entry.id !== ownerHint) {
+      continue;
+    }
+
+    if (entry.kind === "pack") {
+      const matchesPackWhole =
+        (!resolvedSkillName && (entry.id === resolvedRepoKey || entry.publicName === target)) ||
+        (!resolvedRepoKey && !ownerHint && entry.publicName === target);
+
+      if (matchesPackWhole && !options.unpromote && !options.fromPack) {
+        matches.push({ kind: "pack-whole", entryIndex: i, label: entry.id });
+
+        continue;
+      }
+
+      if (resolvedSkillName && (!resolvedRepoKey || entry.id === resolvedRepoKey)) {
+        const memberIdx = entry.members.findIndex((m) => m.name === resolvedSkillName);
+
+        if (memberIdx !== -1) {
+          const member = entry.members[memberIdx];
+
+          if (member) {
+            matches.push({
+              kind: "pack-member",
+              entryIndex: i,
+              memberIndex: memberIdx,
+              label: formatCanonicalSkillId(entry.id, member.name),
+            });
+          }
+        }
+      }
+    } else if (entry.kind === "skill") {
+      const skillId =
+        resolvedRepoKey && resolvedSkillName
+          ? formatCanonicalSkillId(resolvedRepoKey, resolvedSkillName)
+          : undefined;
+
+      const matchesSkill =
+        (!ownerHint && (entry.publicName === target || entry.id === target)) ||
+        (skillId !== undefined && entry.id === skillId) ||
+        (resolvedRepoKey !== undefined &&
+          !resolvedSkillName &&
+          entry.id.startsWith(`${resolvedRepoKey}#`)) ||
+        (!resolvedRepoKey &&
+          resolvedSkillName !== undefined &&
+          (entry.publicName === resolvedSkillName || entry.id.endsWith(`#${resolvedSkillName}`)));
+
+      if (matchesSkill) {
+        matches.push({ kind: "skill", entryIndex: i, label: entry.id });
+      }
+    }
+  }
+
+  return matches;
 }
 
 export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: UnuseOptions = {}) {
@@ -51,6 +127,7 @@ export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: U
     for (const target of rawTargets) {
       let resolvedRepoKey: string | undefined;
       let resolvedSkillName: string | undefined;
+      let ownerHint: string | undefined;
 
       try {
         const parsed = parseAddress(target, { cwd: scopeRoot, env });
@@ -62,127 +139,100 @@ export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: U
         } else if (parsed.kind === "shorthand") {
           resolvedSkillName = parsed.skillName;
 
-          if (parsed.ownerHint) {
-            const matchingEntry = lock.entries.find(
-              (e) =>
-                e.source.owner === parsed.ownerHint &&
-                (e.kind === "skill"
-                  ? e.publicName === parsed.skillName || e.id.endsWith(`#${parsed.skillName}`)
-                  : e.members.some((m) => m.name === parsed.skillName)),
-            );
-
-            if (matchingEntry) {
-              resolvedRepoKey =
-                matchingEntry.kind === "pack" ? matchingEntry.id : matchingEntry.id.split("#")[0];
-            }
-          }
+          ownerHint = parsed.ownerHint;
         }
       } catch {
         // WARNING: non-canonical target falls back to direct publicName matching below
       }
 
-      if (!resolvedRepoKey && resolvedSkillName) {
+      let matches = findLockMatches(
+        lock,
+        target,
+        resolvedRepoKey,
+        resolvedSkillName,
+        ownerHint,
+        options,
+      );
+
+      if (matches.length === 0 && !resolvedRepoKey && resolvedSkillName) {
         try {
           const fromVault = resolveVaultRef(target, vault, { cwd: scopeRoot, env });
 
-          resolvedRepoKey = fromVault.repoKey;
-
-          resolvedSkillName = fromVault.skillName;
-        } catch {
-          // WARNING: skill may be removed from vault while still pinned in project lock
-        }
-      }
-
-      let matched = false;
-
-      for (let i = lock.entries.length - 1; i >= 0; i--) {
-        const entry = lock.entries[i];
-
-        if (!entry) continue;
-
-        if (entry.kind === "pack") {
-          const matchesPackWhole =
-            (!resolvedSkillName && (entry.id === resolvedRepoKey || entry.publicName === target)) ||
-            (!resolvedRepoKey && entry.publicName === target);
-
-          if (matchesPackWhole && !options.unpromote && !options.fromPack) {
-            lock.entries.splice(i, 1);
-
-            deactivated.push(entry.id);
-
-            matched = true;
-
-            continue;
-          }
-
-          if (resolvedSkillName && (!resolvedRepoKey || entry.id === resolvedRepoKey)) {
-            const memberIdx = entry.members.findIndex((m) => m.name === resolvedSkillName);
-
-            if (memberIdx !== -1) {
-              const member = entry.members[memberIdx];
-
-              if (!member) continue;
-
-              if (options.unpromote) {
-                member.promoted = false;
-
-                deactivated.push(`${entry.id}#${member.name} (unpromoted)`);
-
-                matched = true;
-              } else if (options.fromPack) {
-                entry.members.splice(memberIdx, 1);
-
-                if (entry.members.length === 0) {
-                  lock.entries.splice(i, 1);
-                }
-
-                deactivated.push(`${entry.id}#${member.name} (removed from pack)`);
-
-                matched = true;
-              } else {
-                entry.members.splice(memberIdx, 1);
-
-                if (entry.members.length === 0) {
-                  lock.entries.splice(i, 1);
-                }
-
-                deactivated.push(`${entry.id}#${member.name}`);
-
-                matched = true;
-              }
-            }
-          }
-        } else if (entry.kind === "skill") {
-          const skillId =
-            resolvedRepoKey && resolvedSkillName
-              ? formatCanonicalSkillId(resolvedRepoKey, resolvedSkillName)
-              : undefined;
-
-          const matchesSkill =
-            entry.publicName === target ||
-            entry.id === target ||
-            (skillId !== undefined && entry.id === skillId) ||
-            (resolvedRepoKey !== undefined &&
-              !resolvedSkillName &&
-              entry.id.startsWith(`${resolvedRepoKey}#`)) ||
-            (!resolvedRepoKey &&
-              resolvedSkillName !== undefined &&
-              entry.id.endsWith(`#${resolvedSkillName}`));
-
-          if (matchesSkill) {
-            lock.entries.splice(i, 1);
-
-            deactivated.push(entry.id);
-
-            matched = true;
+          matches = findLockMatches(
+            lock,
+            target,
+            fromVault.repoKey,
+            fromVault.skillName,
+            undefined,
+            options,
+          );
+        } catch (err) {
+          if (err instanceof KaskError && err.code === "AMBIGUOUS_REF") {
+            throw err;
           }
         }
       }
 
-      if (!matched) {
+      if (matches.length === 0) {
         throw new KaskError("NOT_FOUND", `Target "${target}" is not active in "${scopeRoot}".`, {
           details: { target, scopeRoot },
         });
+      }
+
+      const isWholeRepoRemoval = Boolean(resolvedRepoKey && !resolvedSkillName);
+
+      if (matches.length > 1 && !isWholeRepoRemoval) {
+        const candidates = matches.map((m) => m.label).sort();
+
+        throw new KaskError(
+          "AMBIGUOUS_REF",
+          `Ambiguous target "${target}" matches multiple active entries:\n${candidates.map((c) => `  - ${c}`).join("\n")}\nSpecify the full <owner>/<repo>#<skill> reference.`,
+          { details: { target, candidates } },
+        );
+      }
+
+      const sortedMatches = [...matches].sort((a, b) => b.entryIndex - a.entryIndex);
+
+      for (const match of sortedMatches) {
+        const entry = lock.entries[match.entryIndex];
+
+        if (!entry) continue;
+
+        if (match.kind === "pack-whole") {
+          lock.entries.splice(match.entryIndex, 1);
+
+          deactivated.push(entry.id);
+        } else if (match.kind === "skill") {
+          lock.entries.splice(match.entryIndex, 1);
+
+          deactivated.push(entry.id);
+        } else if (entry.kind === "pack") {
+          const member = entry.members[match.memberIndex];
+
+          if (!member) continue;
+
+          if (options.unpromote) {
+            member.promoted = false;
+
+            deactivated.push(`${entry.id}#${member.name} (unpromoted)`);
+          } else if (options.fromPack) {
+            entry.members.splice(match.memberIndex, 1);
+
+            if (entry.members.length === 0) {
+              lock.entries.splice(match.entryIndex, 1);
+            }
+
+            deactivated.push(`${entry.id}#${member.name} (removed from pack)`);
+          } else {
+            entry.members.splice(match.memberIndex, 1);
+
+            if (entry.members.length === 0) {
+              lock.entries.splice(match.entryIndex, 1);
+            }
+
+            deactivated.push(`${entry.id}#${member.name}`);
+          }
+        }
       }
     }
 

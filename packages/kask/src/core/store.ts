@@ -65,6 +65,27 @@ async function makeFilesReadOnlyRecursive(dir: string) {
   }
 }
 
+async function replaceExistingStoreDir(stageDir: string, finalDir: string, env: RuntimeEnv) {
+  const backupDir = join(
+    getStoreTmpDir(env),
+    `corrupt-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  );
+
+  await makeWritableRecursive(finalDir);
+
+  await rename(finalDir, backupDir);
+
+  try {
+    await rename(stageDir, finalDir);
+  } catch (err) {
+    await rename(backupDir, finalDir).catch(() => {});
+
+    throw err;
+  }
+
+  await safeRemoveDir(backupDir).catch(() => {});
+}
+
 async function safeRemoveDir(dir: string) {
   await makeWritableRecursive(dir);
 
@@ -79,7 +100,11 @@ export async function ensureStoreDirs(env: RuntimeEnv = process.env) {
   await mkdir(getStoreTmpDir(env), { recursive: true });
 }
 
-export async function putTree(sourceDir: string, env: RuntimeEnv = process.env) {
+export async function putTree(
+  sourceDir: string,
+  env: RuntimeEnv = process.env,
+  options?: { expectedDigest?: string; repair?: boolean },
+) {
   await ensureStoreDirs(env);
 
   const stageDir = join(
@@ -90,12 +115,39 @@ export async function putTree(sourceDir: string, env: RuntimeEnv = process.env) 
   try {
     const { digest } = await copySkillTree(sourceDir, stageDir);
 
+    if (options?.expectedDigest && digest !== options.expectedDigest) {
+      throw new KaskError(
+        "DIGEST_MISMATCH",
+        `Tree digest mismatch for "${sourceDir}": expected ${options.expectedDigest}, got ${digest}.`,
+        { details: { expected: options.expectedDigest, actual: digest, sourceDir } },
+      );
+    }
+
     const finalDir = getTreeDir(digest, env);
 
     if (await pathExists(finalDir)) {
-      await safeRemoveDir(stageDir);
+      const existingCheck = await verifyTree(digest, env);
 
-      return { digest, dir: finalDir, existed: true };
+      if (existingCheck.ok) {
+        await safeRemoveDir(stageDir);
+
+        return { digest, dir: finalDir, existed: true };
+      }
+
+      await makeFilesReadOnlyRecursive(stageDir);
+
+      await replaceExistingStoreDir(stageDir, finalDir, env);
+
+      const postCheck = await verifyTree(digest, env);
+
+      if (!postCheck.ok) {
+        throw new KaskError(
+          "DIGEST_MISMATCH",
+          postCheck.reason ?? `Failed to verify restored tree ${digest}.`,
+        );
+      }
+
+      return { digest, dir: finalDir, existed: false };
     }
 
     await makeFilesReadOnlyRecursive(stageDir);
@@ -108,9 +160,19 @@ export async function putTree(sourceDir: string, env: RuntimeEnv = process.env) 
       const code = (err as NodeJS.ErrnoException)?.code;
 
       if ((code === "EEXIST" || code === "ENOTEMPTY") && (await pathExists(finalDir))) {
-        await safeRemoveDir(stageDir);
+        const existingCheck = await verifyTree(digest, env);
 
-        return { digest, dir: finalDir, existed: true };
+        if (existingCheck.ok) {
+          await safeRemoveDir(stageDir);
+
+          return { digest, dir: finalDir, existed: true };
+        }
+
+        if (options?.repair) {
+          await replaceExistingStoreDir(stageDir, finalDir, env);
+
+          return { digest, dir: finalDir, existed: false };
+        }
       }
 
       throw err;
@@ -119,6 +181,33 @@ export async function putTree(sourceDir: string, env: RuntimeEnv = process.env) 
     await safeRemoveDir(stageDir).catch(() => {});
 
     throw err;
+  }
+}
+
+export async function verifyProjection(digest: string, env: RuntimeEnv = process.env) {
+  const dir = getProjectionDir(digest, env);
+
+  if (!(await pathExists(dir))) {
+    return { ok: false, reason: `Missing projection in store: ${digest}` };
+  }
+
+  try {
+    const actualDigest = await computeTreeDigest(dir, { allowExternalSymlinks: true });
+
+    if (actualDigest !== digest) {
+      return {
+        ok: false,
+        actualDigest,
+        reason: `Store projection integrity mismatch: expected ${digest}, got ${actualDigest}`,
+      };
+    }
+
+    return { ok: true, actualDigest };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err instanceof Error ? err.message : String(err),
+    };
   }
 }
 
@@ -143,9 +232,19 @@ export async function putProjection(
     const finalDir = getProjectionDir(digest, env);
 
     if (await pathExists(finalDir)) {
-      await safeRemoveDir(stageDir);
+      const existingCheck = await verifyProjection(digest, env);
 
-      return { digest, dir: finalDir, existed: true };
+      if (existingCheck.ok) {
+        await safeRemoveDir(stageDir);
+
+        return { digest, dir: finalDir, existed: true };
+      }
+
+      await makeFilesReadOnlyRecursive(stageDir);
+
+      await replaceExistingStoreDir(stageDir, finalDir, env);
+
+      return { digest, dir: finalDir, existed: false };
     }
 
     await makeFilesReadOnlyRecursive(stageDir);
@@ -158,9 +257,13 @@ export async function putProjection(
       const code = (err as NodeJS.ErrnoException)?.code;
 
       if ((code === "EEXIST" || code === "ENOTEMPTY") && (await pathExists(finalDir))) {
-        await safeRemoveDir(stageDir);
+        const existingCheck = await verifyProjection(digest, env);
 
-        return { digest, dir: finalDir, existed: true };
+        if (existingCheck.ok) {
+          await safeRemoveDir(stageDir);
+
+          return { digest, dir: finalDir, existed: true };
+        }
       }
 
       throw err;

@@ -2,15 +2,29 @@ import { lstat, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/pro
 import { join } from "node:path";
 import YAML from "yaml";
 import { KaskError } from "../core/errors";
+import { createDirSymlink } from "../core/fs";
 import { digestToDirName } from "../core/paths";
 import {
   extractFrontmatterParts,
   isValidSpecSkillName,
   parseSkillMarkdown,
+  recoverUnquotedColonScalars,
   sanitizeSkillName,
 } from "../core/spec";
 import { assertTreePresent, putProjection } from "../core/store";
 import type { PackMemberRecord, RouterStrategy, RuntimeEnv } from "../types";
+
+async function linkTreeEntry(srcAbs: string, relTarget: string, destAbs: string) {
+  const st = await lstat(srcAbs);
+
+  if (st.isDirectory()) {
+    await createDirSymlink(relTarget, destAbs);
+
+    return;
+  }
+
+  await symlink(relTarget, destAbs);
+}
 
 export interface RouterProjectionResult {
   digest: string;
@@ -38,10 +52,20 @@ export function updateSkillFrontmatter(rawSkillMd: string, updates: Record<strin
     return `${hasBom ? "\uFEFF" : ""}---\n${fm}\n---\n${normalized}`;
   }
 
-  const doc = YAML.parseDocument(parts.rawFrontmatter);
+  let doc = YAML.parseDocument(parts.rawFrontmatter);
 
-  if (!doc.contents || !YAML.isMap(doc.contents)) {
-    const fallback = new YAML.Document(updates);
+  if (doc.errors.length > 0) {
+    const recovered = recoverUnquotedColonScalars(parts.rawFrontmatter);
+
+    if (recovered.fixedKeys.length > 0) {
+      doc = YAML.parseDocument(recovered.text);
+    }
+  }
+
+  if (doc.errors.length > 0 || !doc.contents || !YAML.isMap(doc.contents)) {
+    const parsed = parseSkillMarkdown(normalized).parsed;
+    const baseData = parsed ? { ...parsed.frontmatter, ...updates } : updates;
+    const fallback = new YAML.Document(baseData);
 
     return `${hasBom ? "\uFEFF" : ""}---\n${fallback.toString().trimEnd()}\n---\n${parts.body}`;
   }
@@ -62,7 +86,7 @@ export function mergeOpenAiYamlDisableImplicit(existingYaml?: string) {
 
   const doc = YAML.parseDocument(existingYaml);
 
-  if (!doc.contents || !YAML.isMap(doc.contents)) {
+  if (doc.errors.length > 0 || !doc.contents || !YAML.isMap(doc.contents)) {
     const fresh = new YAML.Document({
       policy: { allow_implicit_invocation: false },
     });
@@ -70,10 +94,17 @@ export function mergeOpenAiYamlDisableImplicit(existingYaml?: string) {
     return fresh.toString();
   }
 
-  const existingPolicy = doc.get("policy", true);
+  const existingPolicyNode = doc.get("policy", true);
 
-  if (YAML.isMap(existingPolicy)) {
-    existingPolicy.set("allow_implicit_invocation", false);
+  if (YAML.isMap(existingPolicyNode)) {
+    existingPolicyNode.set("allow_implicit_invocation", false);
+  } else if (YAML.isAlias(existingPolicyNode)) {
+    const resolved = existingPolicyNode.resolve(doc);
+
+    const resolvedJs =
+      resolved && YAML.isMap(resolved) ? (resolved.toJSON() as Record<string, unknown>) : {};
+
+    doc.set("policy", { ...resolvedJs, allow_implicit_invocation: false });
   } else {
     doc.set("policy", { allow_implicit_invocation: false });
   }
@@ -187,7 +218,7 @@ export async function buildGeneratedRouterProjection(options: {
     for (const m of memberSummaries) {
       const relTarget = `../../../trees/${digestToDirName(m.treeDigest)}`;
 
-      await symlink(relTarget, join(subDir, m.name));
+      await createDirSymlink(relTarget, join(subDir, m.name));
     }
   }, env);
 
@@ -277,7 +308,11 @@ export async function buildUpstreamRouterProjection(options: {
     for (const entry of topEntries) {
       if (entry === "SKILL.md") continue;
 
-      await symlink(`../../trees/${routerDirName}/${entry}`, join(stageDir, entry));
+      await linkTreeEntry(
+        join(routerTreeDir, entry),
+        `../../trees/${routerDirName}/${entry}`,
+        join(stageDir, entry),
+      );
     }
 
     await writeFile(join(stageDir, "SKILL.md"), combinedSkillMd, "utf8");
@@ -287,7 +322,10 @@ export async function buildUpstreamRouterProjection(options: {
     await mkdir(subDir, { recursive: true });
 
     for (const m of memberSummaries) {
-      await symlink(`../../../trees/${digestToDirName(m.treeDigest)}`, join(subDir, m.name));
+      await createDirSymlink(
+        `../../../trees/${digestToDirName(m.treeDigest)}`,
+        join(subDir, m.name),
+      );
     }
   }, env);
 
@@ -335,6 +373,38 @@ export async function buildRouterProjection(options: {
     members: options.members,
     env: options.env,
   });
+}
+
+export async function buildAliasProjection(options: {
+  treeDigest: string;
+  publicName: string;
+  env?: RuntimeEnv;
+}) {
+  const env = options.env ?? process.env;
+
+  const treeDir = await assertTreePresent(options.treeDigest, env);
+
+  const treeDirName = digestToDirName(options.treeDigest);
+
+  const rawSkillMd = await readFile(join(treeDir, "SKILL.md"), "utf8");
+
+  const patchedSkillMd = updateSkillFrontmatter(rawSkillMd, { name: options.publicName });
+
+  const topEntries = (await readdir(treeDir)).sort();
+
+  return putProjection(async (stageDir) => {
+    for (const entry of topEntries) {
+      if (entry === "SKILL.md") continue;
+
+      await linkTreeEntry(
+        join(treeDir, entry),
+        `../../trees/${treeDirName}/${entry}`,
+        join(stageDir, entry),
+      );
+    }
+
+    await writeFile(join(stageDir, "SKILL.md"), patchedSkillMd, "utf8");
+  }, env);
 }
 
 export async function buildManualProjection(options: {
@@ -391,7 +461,11 @@ export async function buildManualProjection(options: {
     for (const entry of topEntries) {
       if (entry === "SKILL.md" || entry === "agents") continue;
 
-      await symlink(`../../trees/${treeDirName}/${entry}`, join(stageDir, entry));
+      await linkTreeEntry(
+        join(treeDir, entry),
+        `../../trees/${treeDirName}/${entry}`,
+        join(stageDir, entry),
+      );
     }
 
     await writeFile(join(stageDir, "SKILL.md"), patchedSkillMd, "utf8");
@@ -401,7 +475,8 @@ export async function buildManualProjection(options: {
     await mkdir(stageAgentsDir, { recursive: true });
 
     for (const sibling of agentsSiblings) {
-      await symlink(
+      await linkTreeEntry(
+        join(treeDir, "agents", sibling),
         `../../../trees/${treeDirName}/agents/${sibling}`,
         join(stageAgentsDir, sibling),
       );

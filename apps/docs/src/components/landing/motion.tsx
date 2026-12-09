@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 
 const easeOutQuint = [0.22, 1, 0.36, 1] as const;
 
-const viewport = { once: true, amount: 0.2 } as const;
+const viewport = { once: true, amount: "some" } as const;
 
 const sequence: Variants = {
   hidden: {},
@@ -46,7 +46,7 @@ export function LandingMotion({ children }: { children: ReactNode }) {
 
 export function Sequence({ children, className }: WrapperProps) {
   return (
-    <motion.div className={className} initial="hidden" animate="visible" variants={sequence}>
+    <motion.div className={className} initial={false} animate="visible" variants={sequence}>
       {children}
     </motion.div>
   );

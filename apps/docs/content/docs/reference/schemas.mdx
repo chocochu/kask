@@ -195,4 +195,5 @@ All CLI (`--json`) and MCP errors return structured codes from the following set
 | `FETCH_FAILED` | Git fetch, checkout, or remote metadata query failed |
 | `BOUNDARY_VIOLATION` | MCP `projectDir` falls outside `--allow-root` / `KASK_MCP_ALLOWED_ROOTS` |
 | `INVALID_ARGS` | Incompatible or invalid CLI flags or MCP tool arguments |
+| `CONFIRMATION_REQUIRED` | Interactive confirmation was declined or unavailable without `-y` / `--yes` |
 | `INVALID_SCHEMA` | Persisted JSON state or lockfile failed strict Zod validation |

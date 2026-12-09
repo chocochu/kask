@@ -96,7 +96,7 @@ export const discoveryProjects: DiscoveryProject[] = [
         summary: "package.json",
         input: `{ "projectDir": "~/code/storefront" }`,
         output: `{
-  "projectDir": "~/code/storefront",
+  "projectDir": "/Users/dev/code/storefront",
   "signals": [
     { "signal": "next", "source": "package.json:next", "weight": 18 },
     { "signal": "frontend", "source": "package.json:react", "weight": 18 },
@@ -104,10 +104,10 @@ export const discoveryProjects: DiscoveryProject[] = [
     … 11 more
   ],
   "suggestions": [
-    { "id": "vercel-labs/agent-skills#deploy-to-vercel", "score": 88, "matchedSignals": ["vercel"] },
-    { "id": "anthropics/skills#frontend-design", "score": 54, "matchedSignals": ["frontend"] },
-    { "id": "anthropics/skills#webapp-testing", "score": 27, "matchedSignals": ["frontend"] },
-    { "id": "vercel-labs/agent-skills#web-design-guidelines", "score": 16, "matchedSignals": ["vercel"] }
+    { "id": "github.com/vercel-labs/agent-skills#deploy-to-vercel", "score": 88, "matchedSignals": ["vercel"] },
+    { "id": "github.com/anthropics/skills#frontend-design", "score": 54, "matchedSignals": ["frontend"] },
+    { "id": "github.com/anthropics/skills#webapp-testing", "score": 27, "matchedSignals": ["frontend"] },
+    { "id": "github.com/vercel-labs/agent-skills#web-design-guidelines", "score": 16, "matchedSignals": ["vercel"] }
   ]
 }`,
       },
@@ -121,7 +121,7 @@ export const discoveryProjects: DiscoveryProject[] = [
         summary: "deploy-to-vercel",
         input: `{ "ref": "deploy-to-vercel" }`,
         output: `{
-  "id": "vercel-labs/agent-skills#deploy-to-vercel",
+  "id": "github.com/vercel-labs/agent-skills#deploy-to-vercel",
   "description": "Deploy applications and websites to Vercel. …",
   "hasScripts": false,
   "directories": { "scripts": [], "references": [], "assets": [] }
@@ -133,7 +133,7 @@ export const discoveryProjects: DiscoveryProject[] = [
         summary: "frontend-design",
         input: `{ "ref": "frontend-design" }`,
         output: `{
-  "id": "anthropics/skills#frontend-design",
+  "id": "github.com/anthropics/skills#frontend-design",
   "description": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. …",
   "hasScripts": false,
   "directories": { "scripts": [], "references": [], "assets": [] }
@@ -149,11 +149,11 @@ export const discoveryProjects: DiscoveryProject[] = [
   "includeContent": true
 }`,
         output: `{
-  "projectDir": "~/code/storefront",
+  "projectDir": "/Users/dev/code/storefront",
   "filesystem": {
     "installed": [
-      { "publicName": "deploy-to-vercel", "delivery": "symlink", "path": "~/code/storefront/.agents/skills/deploy-to-vercel" },
-      { "publicName": "frontend-design", "delivery": "symlink", "path": "~/code/storefront/.agents/skills/frontend-design" }
+      { "publicName": "deploy-to-vercel", "delivery": "symlink", "path": "/Users/dev/code/storefront/.agents/skills/deploy-to-vercel" },
+      { "publicName": "frontend-design", "delivery": "symlink", "path": "/Users/dev/code/storefront/.agents/skills/frontend-design" }
     ]
   },
   "contents": {
@@ -187,7 +187,7 @@ export const discoveryProjects: DiscoveryProject[] = [
         summary: "pyproject.toml",
         input: `{ "projectDir": "~/code/invoices" }`,
         output: `{
-  "projectDir": "~/code/invoices",
+  "projectDir": "/Users/dev/code/invoices",
   "signals": [
     { "signal": "python", "source": "pyproject.toml", "weight": 20 },
     { "signal": "fastapi", "source": "python:fastapi", "weight": 18 },
@@ -195,7 +195,7 @@ export const discoveryProjects: DiscoveryProject[] = [
     { "signal": "sqlalchemy", "source": "python:sqlalchemy", "weight": 18 }
   ],
   "suggestions": [
-    { "id": "anthropics/skills#xlsx", "score": 30, "matchedSignals": ["python"] }
+    { "id": "github.com/anthropics/skills#xlsx", "score": 30, "matchedSignals": ["python"] }
   ]
 }`,
       },
@@ -213,7 +213,7 @@ export const discoveryProjects: DiscoveryProject[] = [
   "count": 1,
   "matches": [
     {
-      "id": "anthropics/skills#pdf",
+      "id": "github.com/anthropics/skills#pdf",
       "score": 7.5,
       "matchedFields": ["name", "description"],
       "hasScripts": true
@@ -227,7 +227,7 @@ export const discoveryProjects: DiscoveryProject[] = [
         summary: "pdf",
         input: `{ "ref": "pdf" }`,
         output: `{
-  "id": "anthropics/skills#pdf",
+  "id": "github.com/anthropics/skills#pdf",
   "description": "Use this skill whenever the user wants to do anything with PDF files. This includes reading or extracting text/tables, creating new PDFs, merging/splitting, and filling forms. …",
   "hasScripts": true,
   "directories": {
@@ -245,10 +245,10 @@ export const discoveryProjects: DiscoveryProject[] = [
   "includeContent": true
 }`,
         output: `{
-  "projectDir": "~/code/invoices",
+  "projectDir": "/Users/dev/code/invoices",
   "filesystem": {
     "installed": [
-      { "publicName": "pdf", "delivery": "symlink", "path": "~/code/invoices/.agents/skills/pdf" }
+      { "publicName": "pdf", "delivery": "symlink", "path": "/Users/dev/code/invoices/.agents/skills/pdf" }
     ]
   },
   "contents": { "pdf": "---\\nname: pdf\\n…" }
@@ -297,7 +297,7 @@ export const discoveryProjects: DiscoveryProject[] = [
         summary: "package.json",
         input: `{ "projectDir": "~/code/api" }`,
         output: `{
-  "projectDir": "~/code/api",
+  "projectDir": "/Users/dev/code/api",
   "signals": [
     { "signal": "hono", "source": "package.json:hono", "weight": 18 },
     { "signal": "sentry", "source": "package.json:@sentry/node", "weight": 18 },
@@ -305,9 +305,9 @@ export const discoveryProjects: DiscoveryProject[] = [
     … 9 more
   ],
   "suggestions": [
-    { "id": "anthropics/skills#webapp-testing", "score": 81, "matchedSignals": ["testing"] },
-    { "id": "getsentry/skills#code-review", "score": 54, "matchedSignals": ["sentry", "testing"] },
-    { "id": "anthropics/skills#xlsx", "score": 27, "matchedSignals": ["api"] }
+    { "id": "github.com/anthropics/skills#webapp-testing", "score": 81, "matchedSignals": ["testing"] },
+    { "id": "github.com/getsentry/skills#code-review", "score": 54, "matchedSignals": ["sentry", "testing"] },
+    { "id": "github.com/anthropics/skills#xlsx", "score": 27, "matchedSignals": ["api"] }
   ]
 }`,
       },
@@ -321,7 +321,7 @@ export const discoveryProjects: DiscoveryProject[] = [
         summary: "code-review",
         input: `{ "ref": "code-review" }`,
         output: `{
-  "id": "getsentry/skills#code-review",
+  "id": "github.com/getsentry/skills#code-review",
   "description": "Perform code reviews following Sentry engineering practices. Covers security, performance, testing, and design review. …",
   "hasScripts": false,
   "directories": { "scripts": [], "references": [], "assets": [] }
@@ -337,10 +337,10 @@ export const discoveryProjects: DiscoveryProject[] = [
   "includeContent": true
 }`,
         output: `{
-  "projectDir": "~/code/api",
+  "projectDir": "/Users/dev/code/api",
   "filesystem": {
     "installed": [
-      { "publicName": "code-review", "delivery": "symlink", "path": "~/code/api/.agents/skills/code-review" }
+      { "publicName": "code-review", "delivery": "symlink", "path": "/Users/dev/code/api/.agents/skills/code-review" }
     ]
   },
   "contents": { "code-review": "---\\nname: code-review\\n…" }

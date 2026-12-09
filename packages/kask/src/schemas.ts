@@ -13,6 +13,34 @@ export const ActivationModeSchema = z.enum(["flat", "manual", "router"]);
 
 export const DeliveryModeSchema = z.enum(["symlink", "copy"]);
 
+const SPEC_SKILL_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SHA256_DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
+
+export const SpecSkillNameSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(SPEC_SKILL_NAME_RE, "must be a valid Agent Skills name (lowercase [a-z0-9-])");
+
+export const Sha256DigestSchema = z
+  .string()
+  .regex(SHA256_DIGEST_RE, "must be a canonical sha256:<64-hex> digest");
+
+function isSafeStateKey(key: string) {
+  if (!key || key.includes("\0") || key.endsWith("/")) {
+    return false;
+  }
+
+  const segments = key.split("/");
+
+  return !segments.some((segment) => segment === "..");
+}
+
+const ManagedStateKeySchema = z
+  .string()
+  .min(1)
+  .refine(isSafeStateKey, "must be a valid managed path key without traversal segments");
+
 const KaskAgentsConfigSchema = z.object({
   mode: AgentModeSchema,
   pinned: z.array(z.string()),
@@ -52,10 +80,10 @@ export const PartialKaskConfigSchema = z.object({
 });
 
 export const VaultSkillRecordSchema = z.object({
-  name: z.string().min(1),
+  name: SpecSkillNameSchema,
   sourcePath: z.string(),
   commitSha: z.string(),
-  treeDigest: z.string().min(1),
+  treeDigest: Sha256DigestSchema,
   description: z.string(),
   hasScripts: z.boolean(),
   hasNativeInvocationFeatures: z.boolean(),
@@ -72,6 +100,7 @@ export const VaultRepoRecordSchema = z.object({
   repo: z.string(),
   ref: z.string(),
   selection: z.union([z.literal("all"), z.array(z.string())]),
+  excludedSkills: z.array(SpecSkillNameSchema).exactOptional(),
   detectedRouter: z.string().nullable().exactOptional(),
   availableSkills: z.array(z.string()),
   skills: z.record(z.string(), VaultSkillRecordSchema),
@@ -95,7 +124,7 @@ export const SkillSourceMetaSchema = z.object({
 
 export const ProjectSkillEntrySchema = z.object({
   id: z.string().min(1),
-  publicName: z.string().min(1),
+  publicName: SpecSkillNameSchema,
   kind: z.literal("skill"),
   mode: z.enum(["flat", "manual"]),
   delivery: DeliveryModeSchema,
@@ -103,29 +132,29 @@ export const ProjectSkillEntrySchema = z.object({
     commitSha: z.string(),
     sourcePath: z.string(),
   }),
-  treeDigest: z.string().min(1),
+  treeDigest: Sha256DigestSchema,
 });
 
 export const PackMemberRecordSchema = z.object({
-  name: z.string().min(1),
+  name: SpecSkillNameSchema,
   sourcePath: z.string(),
   commitSha: z.string(),
-  treeDigest: z.string().min(1),
+  treeDigest: Sha256DigestSchema,
   promoted: z.boolean(),
   description: z.string().exactOptional(),
 });
 
 export const ProjectPackEntrySchema = z.object({
   id: z.string().min(1),
-  publicName: z.string().min(1),
+  publicName: SpecSkillNameSchema,
   kind: z.literal("pack"),
   mode: z.literal("router"),
   routerStrategy: RouterStrategySchema,
-  upstreamRouterSkill: z.string().nullable(),
+  upstreamRouterSkill: SpecSkillNameSchema.nullable(),
   delivery: DeliveryModeSchema,
   members: z.array(PackMemberRecordSchema),
   source: SkillSourceMetaSchema,
-  projectionDigest: z.string().exactOptional(),
+  projectionDigest: Sha256DigestSchema.exactOptional(),
 });
 
 export const ProjectLockEntrySchema = z.discriminatedUnion("kind", [
@@ -139,18 +168,41 @@ export const ProjectLockSchema = z.object({
   entries: z.array(ProjectLockEntrySchema),
 });
 
-export const ManagedPathRecordSchema = z.object({
+const ManagedSymlinkRecordSchema = z.object({
   entryId: z.string().min(1),
-  kind: z.enum(["symlink", "copy", "projection"]),
-  target: z.string().exactOptional(),
-  treeDigest: z.string().exactOptional(),
+  kind: z.literal("symlink"),
+  target: z.string().min(1),
+  treeDigest: Sha256DigestSchema.exactOptional(),
   adapter: z.string().exactOptional(),
-  createdDirs: z.array(z.string()).exactOptional(),
+  createdDirs: z.array(ManagedStateKeySchema).exactOptional(),
 });
+
+const ManagedProjectionRecordSchema = z.object({
+  entryId: z.string().min(1),
+  kind: z.literal("projection"),
+  target: z.string().min(1),
+  treeDigest: Sha256DigestSchema,
+  adapter: z.string().exactOptional(),
+  createdDirs: z.array(ManagedStateKeySchema).exactOptional(),
+});
+
+const ManagedCopyRecordSchema = z.object({
+  entryId: z.string().min(1),
+  kind: z.literal("copy"),
+  treeDigest: Sha256DigestSchema,
+  adapter: z.string().exactOptional(),
+  createdDirs: z.array(ManagedStateKeySchema).exactOptional(),
+});
+
+export const ManagedPathRecordSchema = z.discriminatedUnion("kind", [
+  ManagedSymlinkRecordSchema,
+  ManagedProjectionRecordSchema,
+  ManagedCopyRecordSchema,
+]);
 
 export const ProjectStateSchema = z.object({
   version: z.literal(1),
-  managed: z.record(z.string(), ManagedPathRecordSchema),
+  managed: z.record(ManagedStateKeySchema, ManagedPathRecordSchema),
 });
 
 export const KnownProjectsRegistrySchema = z.object({

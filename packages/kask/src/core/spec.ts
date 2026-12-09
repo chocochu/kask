@@ -67,7 +67,7 @@ export function detectNativeInvocationFeatures(frontmatter: Record<string, unkno
   return { hasNative: reasons.length > 0, reasons };
 }
 
-function recoverUnquotedColonScalars(rawFrontmatter: string) {
+export function recoverUnquotedColonScalars(rawFrontmatter: string) {
   const repaired: string[] = [];
   const fixedKeys: string[] = [];
 

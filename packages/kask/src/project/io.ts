@@ -1,7 +1,8 @@
-import { lstat, mkdir, readdir, readFile, readlink, rename, rm, symlink } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { computeTreeDigest, copySkillTree } from "../core/digest";
-import { writeJsonAtomic } from "../core/fs";
+import { lstat, mkdir, readdir, readFile, readlink, realpath, rename, rm } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { computeTreeDigest, copySkillTree, hasGitMetadata } from "../core/digest";
+import { KaskError } from "../core/errors";
+import { createDirSymlink, writeJsonAtomic } from "../core/fs";
 import { withFileLock } from "../core/lock";
 import {
   getProjectAdvisoryLockPath,
@@ -10,6 +11,7 @@ import {
   getProjectStatePath,
   toPosixPath,
 } from "../core/paths";
+import { isValidSpecSkillName } from "../core/spec";
 import { ProjectLockSchema, ProjectStateSchema, parsePersistedJson } from "../schemas";
 import type { ProjectLock, ProjectState } from "../types";
 
@@ -79,6 +81,103 @@ export function resolveStateKeyPath(scopeRoot: string, stateKey: string) {
   return isAbsolute(stateKey) ? stateKey : resolve(scopeRoot, stateKey);
 }
 
+function isPathInsideBase(baseDir: string, candidate: string) {
+  const rel = relative(baseDir, candidate);
+
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+async function assertNoEscapingSymlinkAncestors(rootBase: string, targetDir: string) {
+  const resolvedRoot = resolve(rootBase);
+  const resolvedTarget = resolve(targetDir);
+
+  if (!isPathInsideBase(resolvedRoot, resolvedTarget)) {
+    return;
+  }
+
+  let canonicalRoot = resolvedRoot;
+
+  try {
+    canonicalRoot = await realpath(resolvedRoot);
+  } catch {
+    return;
+  }
+
+  const rel = relative(resolvedRoot, resolvedTarget);
+  const parts = rel ? rel.split(/[\\/]/).filter(Boolean) : [];
+  let cursor = resolvedRoot;
+
+  for (const part of parts) {
+    cursor = join(cursor, part);
+
+    let st;
+
+    try {
+      st = await lstat(cursor);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+
+      if (code === "ENOENT") return;
+
+      throw err;
+    }
+
+    if (st.isSymbolicLink()) {
+      const resolvedLink = await realpath(cursor).catch(() => null);
+
+      if (!resolvedLink || !isPathInsideBase(canonicalRoot, resolvedLink)) {
+        throw new KaskError(
+          "SECURITY_VIOLATION",
+          `Ancestor directory "${cursor}" is a symlink escaping "${resolvedRoot}".`,
+          { details: { ancestor: cursor, root: resolvedRoot } },
+        );
+      }
+    }
+  }
+}
+
+export async function assertDestinationWithinAllowedRoots(
+  absPath: string,
+  scopeRoot: string,
+  allowedSkillRoots: ReadonlyArray<string>,
+) {
+  const resolvedPath = resolve(absPath);
+  const parentDir = dirname(resolvedPath);
+  const leafName = basename(resolvedPath);
+
+  if (!isValidSpecSkillName(leafName)) {
+    throw new KaskError(
+      "SECURITY_VIOLATION",
+      `Destination "${absPath}" has invalid skill directory name "${leafName}".`,
+      { details: { absPath, leafName } },
+    );
+  }
+
+  const matchingRoot = allowedSkillRoots.find((root) => resolve(root) === parentDir);
+
+  if (!matchingRoot) {
+    throw new KaskError(
+      "SECURITY_VIOLATION",
+      `Destination "${absPath}" is outside allowed skill roots for scope "${scopeRoot}".`,
+      { details: { absPath, scopeRoot, allowedSkillRoots } },
+    );
+  }
+
+  if (isPathInsideBase(resolve(scopeRoot), parentDir)) {
+    await assertNoEscapingSymlinkAncestors(scopeRoot, parentDir);
+  } else {
+    const parentStat = await lstat(parentDir).catch(() => null);
+
+    if (parentStat?.isSymbolicLink()) {
+      throw new KaskError(
+        "SECURITY_VIOLATION",
+        `Adapter skills parent "${parentDir}" is a symlink and cannot be mutated safely.`,
+        { details: { parentDir } },
+      );
+    }
+  }
+}
+
 export interface OwnershipConflict {
   path: string;
   stateKey: string;
@@ -89,6 +188,7 @@ export async function checkDestinationOwnership(
   absPath: string,
   stateKey: string,
   currentState: ProjectState,
+  options?: { adoptableCopyDigest?: string },
 ) {
   let st;
 
@@ -105,6 +205,22 @@ export async function checkDestinationOwnership(
   const prev = currentState.managed[stateKey];
 
   if (!prev) {
+    if (options?.adoptableCopyDigest && st.isDirectory() && !st.isSymbolicLink()) {
+      if (await hasGitMetadata(absPath)) {
+        return {
+          path: absPath,
+          stateKey,
+          reason: `Destination "${stateKey}" contains .git metadata and cannot be adopted automatically.`,
+        } satisfies OwnershipConflict;
+      }
+
+      const actualDigest = await computeTreeDigest(absPath).catch(() => null);
+
+      if (actualDigest === options.adoptableCopyDigest) {
+        return null;
+      }
+    }
+
     return {
       path: absPath,
       stateKey,
@@ -123,7 +239,7 @@ export async function checkDestinationOwnership(
 
     const currentTarget = await readlink(absPath);
 
-    if (prev.target && currentTarget !== prev.target) {
+    if (currentTarget !== prev.target) {
       const resolvedPrev = resolve(dirname(absPath), prev.target);
       const resolvedCurr = resolve(dirname(absPath), currentTarget);
 
@@ -148,16 +264,22 @@ export async function checkDestinationOwnership(
       } satisfies OwnershipConflict;
     }
 
-    if (prev.treeDigest) {
-      const actualDigest = await computeTreeDigest(absPath);
+    if (await hasGitMetadata(absPath)) {
+      return {
+        path: absPath,
+        stateKey,
+        reason: `Managed copied skill "${stateKey}" contains local .git metadata; refusing to overwrite or remove without --force.`,
+      } satisfies OwnershipConflict;
+    }
 
-      if (actualDigest !== prev.treeDigest) {
-        return {
-          path: absPath,
-          stateKey,
-          reason: `Managed copied skill "${stateKey}" has local modifications (digest ${actualDigest} != ${prev.treeDigest}).`,
-        } satisfies OwnershipConflict;
-      }
+    const actualDigest = await computeTreeDigest(absPath);
+
+    if (actualDigest !== prev.treeDigest) {
+      return {
+        path: absPath,
+        stateKey,
+        reason: `Managed copied skill "${stateKey}" has local modifications (digest ${actualDigest} != ${prev.treeDigest}).`,
+      } satisfies OwnershipConflict;
     }
 
     return null;
@@ -206,7 +328,7 @@ export async function atomicReplaceWithSymlink(absPath: string, target: string) 
     `.kask-link-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
   );
 
-  await symlink(target, tmpLink);
+  await createDirSymlink(target, tmpLink);
 
   if (existing && existing.isDirectory() && !existing.isSymbolicLink()) {
     const backup = join(
@@ -295,13 +417,30 @@ export async function atomicReplaceWithCopy(
 export async function cleanupEmptyCreatedDirs(
   createdDirs: ReadonlyArray<string>,
   scopeRoot: string,
+  allowedRoots?: ReadonlyArray<string>,
 ) {
   const sorted = [...createdDirs].sort((a, b) => b.length - a.length);
+  const resolvedScope = resolve(scopeRoot);
 
   for (const key of sorted) {
-    const abs = resolveStateKeyPath(scopeRoot, key);
+    const abs = resolve(resolveStateKeyPath(scopeRoot, key));
+
+    if (abs === resolvedScope) continue;
+
+    const insideScope = isPathInsideBase(resolvedScope, abs);
+
+    const insideAllowed =
+      allowedRoots?.some(
+        (root) => isPathInsideBase(resolve(root), abs) || isPathInsideBase(abs, resolve(root)),
+      ) ?? false;
+
+    if (!insideScope && !insideAllowed) continue;
 
     try {
+      const st = await lstat(abs);
+
+      if (!st.isDirectory() || st.isSymbolicLink()) continue;
+
       const entries = await readdir(abs);
 
       if (entries.length === 0) {

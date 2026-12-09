@@ -1,5 +1,5 @@
-import { readdir, readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { readdir, readFile, realpath, stat } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve } from "node:path";
 
 export interface DetectedSignal {
   signal: string;
@@ -170,11 +170,29 @@ function collectPackageJsonSignals(
   }
 }
 
+function isInsideRoot(root: string, candidate: string) {
+  const rel = relative(root, candidate);
+
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+async function isCanonicalPathInsideRoot(canonicalRoot: string, candidate: string) {
+  if (!isInsideRoot(canonicalRoot, resolve(candidate))) return false;
+
+  const canonicalCandidate = await realpath(candidate).catch(() => null);
+
+  if (!canonicalCandidate) return false;
+
+  return isInsideRoot(canonicalRoot, canonicalCandidate);
+}
+
 async function scanWorkspacePackageJsons(
   absDir: string,
   workspaces: string[] | { packages?: string[] } | undefined,
   signals: Map<string, DetectedSignal>,
 ) {
+  const canonicalRoot = await realpath(absDir).catch(() => resolve(absDir));
+
   const patterns = Array.isArray(workspaces)
     ? workspaces
     : Array.isArray(workspaces?.packages)
@@ -187,7 +205,9 @@ async function scanWorkspacePackageJsons(
     const cleaned = rawPattern.replace(/\/+$/, "");
 
     if (cleaned.endsWith("/*")) {
-      const parent = join(absDir, cleaned.slice(0, -2));
+      const parent = resolve(absDir, cleaned.slice(0, -2));
+
+      if (!(await isCanonicalPathInsideRoot(canonicalRoot, parent))) continue;
 
       const children = await readdir(parent, { withFileTypes: true }).catch(() => []);
 
@@ -195,6 +215,8 @@ async function scanWorkspacePackageJsons(
         if (!child.isDirectory() || child.name.startsWith(".")) continue;
 
         const childPkgPath = join(parent, child.name, "package.json");
+
+        if (!(await isCanonicalPathInsideRoot(canonicalRoot, childPkgPath))) continue;
 
         if (!(await isRegularFile(childPkgPath))) continue;
 
@@ -207,7 +229,9 @@ async function scanWorkspacePackageJsons(
         }
       }
     } else if (!cleaned.includes("*")) {
-      const childPkgPath = join(absDir, cleaned, "package.json");
+      const childPkgPath = resolve(absDir, cleaned, "package.json");
+
+      if (!(await isCanonicalPathInsideRoot(canonicalRoot, childPkgPath))) continue;
 
       if (!(await isRegularFile(childPkgPath))) continue;
 

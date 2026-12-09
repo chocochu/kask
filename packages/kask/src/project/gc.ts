@@ -1,3 +1,4 @@
+import { lstat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { getHomeDir } from "../core/paths";
 import {
@@ -7,7 +8,7 @@ import {
   removeStoredTree,
 } from "../core/store";
 import { readKnownProjects, readVaultLock, withVaultLock } from "../vault/catalog";
-import { emptyProjectState, readProjectLock, readProjectState } from "./io";
+import { readProjectLock, readProjectState } from "./io";
 import type { RuntimeEnv } from "../types";
 
 export interface GcResult {
@@ -45,7 +46,25 @@ export async function runGarbageCollect(options?: {
     ]);
 
     for (const scopeRoot of scopesToInspect) {
-      const lock = await readProjectLock(scopeRoot).catch(() => null);
+      let exists = true;
+
+      try {
+        const st = await lstat(scopeRoot);
+
+        exists = st.isDirectory();
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code;
+
+        if (code === "ENOENT") {
+          exists = false;
+        } else {
+          throw err;
+        }
+      }
+
+      if (!exists) continue;
+
+      const lock = await readProjectLock(scopeRoot);
 
       if (lock) {
         for (const entry of lock.entries) {
@@ -63,10 +82,10 @@ export async function runGarbageCollect(options?: {
         }
       }
 
-      const state = await readProjectState(scopeRoot).catch(() => emptyProjectState());
+      const state = await readProjectState(scopeRoot);
 
       for (const rec of Object.values(state.managed)) {
-        if (rec.kind === "projection" && rec.treeDigest) {
+        if (rec.kind === "projection") {
           referencedProjections.add(rec.treeDigest);
         } else if (rec.treeDigest) {
           referencedTrees.add(rec.treeDigest);

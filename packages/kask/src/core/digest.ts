@@ -3,18 +3,30 @@ import {
   chmod,
   lstat,
   mkdir,
+  mkdtemp,
   readdir,
   readFile,
   readlink,
   realpath,
+  rm,
   symlink,
   writeFile,
 } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { KaskError } from "./errors";
-import { toPosixPath } from "./paths";
 
 const IGNORED_NAMES = new Set([".git", ".DS_Store"]);
+
+function assertPortableEntryName(name: string, parentDir: string) {
+  if (name.includes("\\") || name.includes("/") || name.includes("\0")) {
+    throw new KaskError(
+      "SECURITY_VIOLATION",
+      `Entry name "${name}" in "${parentDir}" contains a path separator or null byte and cannot be hashed portably.`,
+      { details: { name, parentDir } },
+    );
+  }
+}
 
 export interface TreeEntry {
   kind: "F" | "L";
@@ -82,6 +94,8 @@ export async function walkSkillTree(
     for (const name of names) {
       if (IGNORED_NAMES.has(name)) continue;
 
+      assertPortableEntryName(name, currentDir);
+
       const absPath = join(currentDir, name);
       const relPath = relPrefix === "" ? name : `${relPrefix}/${name}`;
 
@@ -96,7 +110,7 @@ export async function walkSkillTree(
 
         entries.push({
           kind: "L",
-          relPath: toPosixPath(relPath),
+          relPath,
           absPath,
           executable: false,
           symlinkTarget: target,
@@ -108,7 +122,7 @@ export async function walkSkillTree(
 
         entries.push({
           kind: "F",
-          relPath: toPosixPath(relPath),
+          relPath,
           absPath,
           executable,
         });
@@ -170,6 +184,8 @@ export async function copySkillTree(
 
     for (const name of names) {
       if (IGNORED_NAMES.has(name)) continue;
+
+      assertPortableEntryName(name, currentDir);
 
       const srcPath = join(currentDir, name);
       const relPath = relPrefix === "" ? name : `${relPrefix}/${name}`;
@@ -234,6 +250,51 @@ export async function copySkillTree(
   const digest = await computeTreeDigest(destDir);
 
   return { digest, fileCount: entries.length };
+}
+
+export async function computeMaterializedCopyDigest(
+  sourceDir: string,
+  dereferenceExternal: boolean,
+) {
+  if (!dereferenceExternal) {
+    return computeTreeDigest(sourceDir);
+  }
+
+  const stage = await mkdtemp(join(tmpdir(), "kask-copy-digest-"));
+
+  try {
+    const { digest } = await copySkillTree(sourceDir, stage, { dereferenceExternal: true });
+
+    return digest;
+  } finally {
+    await rm(stage, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+export async function hasGitMetadata(rootDir: string) {
+  async function scan(currentDir: string): Promise<boolean> {
+    const names = await readdir(currentDir);
+
+    for (const name of names) {
+      if (name === ".git") {
+        return true;
+      }
+
+      const absPath = join(currentDir, name);
+
+      const st = await lstat(absPath);
+
+      if (st.isDirectory() && !st.isSymbolicLink()) {
+        if (await scan(absPath)) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  return scan(rootDir);
 }
 
 export async function listSkillTreeFiles(

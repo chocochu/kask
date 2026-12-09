@@ -193,16 +193,35 @@ export async function runDoctor(options?: {
   }
 
   if (lock) {
+    const expectedCanonicalKeys = new Set<string>();
+
     for (const entry of lock.entries) {
       const key = makeStateKey(scopeRoot, join(projectSkillsDir, entry.publicName));
+      const managedRec = state.managed[key];
 
-      if (!state.managed[key]) {
+      expectedCanonicalKeys.add(key);
+
+      if (!managedRec) {
         issues.push({
           severity: "warning",
           category: "drift",
           path: key,
           message: `Lockfile entry "${entry.publicName}" is not materialized on disk. Run \`kask install\`.`,
         });
+      } else {
+        const expectedDeliveryKind = entry.delivery === "copy" ? "copy" : null;
+
+        if (
+          (expectedDeliveryKind === "copy" && managedRec.kind !== "copy") ||
+          (expectedDeliveryKind === null && managedRec.kind === "copy")
+        ) {
+          issues.push({
+            severity: "warning",
+            category: "drift",
+            path: key,
+            message: `Materialized "${entry.publicName}" uses ${managedRec.kind} delivery, but lockfile specifies ${entry.delivery}. Run \`kask install\`.`,
+          });
+        }
       }
 
       if (entry.kind === "skill") {
@@ -212,6 +231,21 @@ export async function runDoctor(options?: {
             category: "store",
             path: key,
             message: `Pinned tree ${entry.treeDigest} for "${entry.publicName}" is missing from ~/.kask/store/trees/. Run \`kask install\`.`,
+          });
+        }
+
+        if (
+          managedRec &&
+          entry.mode === "flat" &&
+          managedRec.kind === "symlink" &&
+          managedRec.treeDigest &&
+          managedRec.treeDigest !== entry.treeDigest
+        ) {
+          issues.push({
+            severity: "warning",
+            category: "drift",
+            path: key,
+            message: `Materialized "${entry.publicName}" points to ${managedRec.treeDigest.slice(0, 19)}, but lockfile pins ${entry.treeDigest.slice(0, 19)}. Run \`kask install\`.`,
           });
         }
 
@@ -229,6 +263,20 @@ export async function runDoctor(options?: {
           });
         }
       } else {
+        if (
+          managedRec &&
+          entry.projectionDigest &&
+          managedRec.kind === "projection" &&
+          managedRec.treeDigest !== entry.projectionDigest
+        ) {
+          issues.push({
+            severity: "warning",
+            category: "drift",
+            path: key,
+            message: `Materialized pack "${entry.publicName}" uses projection ${managedRec.treeDigest.slice(0, 19)}, but lockfile pins ${entry.projectionDigest.slice(0, 19)}. Run \`kask install\`.`,
+          });
+        }
+
         for (const m of entry.members) {
           if (!(await hasTree(m.treeDigest, env))) {
             issues.push({
@@ -238,7 +286,45 @@ export async function runDoctor(options?: {
               message: `Pinned member tree ${m.treeDigest} for "${entry.publicName}/${m.name}" is missing from store.`,
             });
           }
+
+          if (m.promoted) {
+            const memberKey = makeStateKey(scopeRoot, join(projectSkillsDir, m.name));
+            const memberRec = state.managed[memberKey];
+
+            expectedCanonicalKeys.add(memberKey);
+
+            if (!memberRec) {
+              issues.push({
+                severity: "warning",
+                category: "drift",
+                path: memberKey,
+                message: `Promoted member "${m.name}" from pack "${entry.publicName}" is not materialized on disk. Run \`kask install\`.`,
+              });
+            } else if (
+              memberRec.kind === "symlink" &&
+              memberRec.treeDigest &&
+              memberRec.treeDigest !== m.treeDigest
+            ) {
+              issues.push({
+                severity: "warning",
+                category: "drift",
+                path: memberKey,
+                message: `Promoted member "${m.name}" points to ${memberRec.treeDigest.slice(0, 19)}, but lockfile pins ${m.treeDigest.slice(0, 19)}. Run \`kask install\`.`,
+              });
+            }
+          }
         }
+      }
+    }
+
+    for (const [stateKey, rec] of Object.entries(state.managed)) {
+      if (!rec.adapter && !expectedCanonicalKeys.has(stateKey)) {
+        issues.push({
+          severity: "warning",
+          category: "drift",
+          path: stateKey,
+          message: `Managed skill "${stateKey}" is present in .kask-state.json but absent from skills-lock.json. Run \`kask install\`.`,
+        });
       }
     }
   }

@@ -61,7 +61,7 @@ export const addCommand = defineCommand(
         global: {
           type: "boolean",
           short: "g",
-          description: "Activate globally in ~/.agents/skills/ when combined with --use",
+          description: "Also activate globally in ~/.agents/skills/ (implies --use)",
         },
         copy: {
           type: "boolean",
@@ -105,6 +105,26 @@ export const addCommand = defineCommand(
       })
       .output(declareOutput<Record<string, unknown>>())
       .action(async ({ args, flags, ctx, stdout, stderr }) => {
+        if (!flags.use && !flags.global) {
+          const activationOnlyFlags = [
+            flags.copy ? "--copy" : null,
+            flags.flat ? "--flat" : null,
+            flags.pack ? "--pack" : null,
+            flags["pack-strategy"] ? "--pack-strategy" : null,
+            flags.manual ? "--manual" : null,
+            flags.name ? "--name" : null,
+            flags.project ? "--project" : null,
+            flags.force ? "--force" : null,
+          ].filter((f): f is string => f !== null);
+
+          if (activationOnlyFlags.length > 0) {
+            throw new KaskError(
+              "INVALID_ARGS",
+              `Flag(s) ${activationOnlyFlags.join(", ")} only apply when activating skills. Combine them with --use (or -g).`,
+            );
+          }
+        }
+
         if (flags.pick) {
           if (isJsonOutput(flags)) {
             throw new KaskError(

@@ -189,7 +189,7 @@ export function createProjectMcpTools(allowedRoots: ReadonlyArray<string>, env: 
       mcp: {
         title: "Deactivate Project Skills",
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: true,
         idempotentHint: true,
         openWorldHint: false,
       },

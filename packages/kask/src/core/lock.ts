@@ -1,4 +1,4 @@
-import { mkdir, open, readFile, unlink } from "node:fs/promises";
+import { link, mkdir, open, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { KaskError } from "./errors";
 
@@ -7,6 +7,8 @@ interface LockRecord {
   createdAt: string;
   token: string;
 }
+
+const CORRUPT_LOCK_GRACE_MS = 5_000;
 
 function isPidAlive(pid: number) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -22,25 +24,110 @@ function isPidAlive(pid: number) {
   }
 }
 
-async function tryBreakStaleLock(lockPath: string) {
+async function inspectLockStaleness(lockPath: string) {
   try {
     const raw = await readFile(lockPath, "utf8");
 
-    const parsed = JSON.parse(raw) as Partial<LockRecord>;
+    try {
+      const parsed = JSON.parse(raw) as Partial<LockRecord>;
 
-    if (typeof parsed.pid === "number" && !isPidAlive(parsed.pid)) {
-      await unlink(lockPath).catch(() => {});
+      if (typeof parsed.pid === "number") {
+        return {
+          stale: !isPidAlive(parsed.pid),
+          token: typeof parsed.token === "string" ? parsed.token : undefined,
+        };
+      }
+    } catch {
+      const st = await stat(lockPath).catch(() => null);
 
-      return true;
+      if (!st) return { stale: true, missing: true };
+
+      return { stale: Date.now() - st.mtimeMs >= CORRUPT_LOCK_GRACE_MS };
     }
 
-    return false;
+    const st = await stat(lockPath).catch(() => null);
+
+    if (!st) return { stale: true, missing: true };
+
+    return { stale: Date.now() - st.mtimeMs >= CORRUPT_LOCK_GRACE_MS };
   } catch (err) {
     const code = (err as NodeJS.ErrnoException)?.code;
 
-    if (code === "ENOENT") return true;
+    if (code === "ENOENT") return { stale: true, missing: true };
+
+    return { stale: false };
+  }
+}
+
+async function tryBreakStaleLock(lockPath: string) {
+  const initial = await inspectLockStaleness(lockPath);
+
+  if (initial.missing) return true;
+
+  if (!initial.stale) return false;
+
+  const reclaimPath = `${lockPath}.reclaim`;
+  let reclaimHandle;
+
+  try {
+    reclaimHandle = await open(reclaimPath, "wx");
+
+    await reclaimHandle.close();
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+
+    if (code === "EEXIST") {
+      const st = await stat(reclaimPath).catch(() => null);
+
+      if (st && Date.now() - st.mtimeMs >= CORRUPT_LOCK_GRACE_MS) {
+        await unlink(reclaimPath).catch(() => {});
+      }
+    }
 
     return false;
+  }
+
+  try {
+    const confirmed = await inspectLockStaleness(lockPath);
+
+    if (confirmed.missing) return true;
+
+    if (!confirmed.stale) return false;
+
+    if (initial.token && confirmed.token && initial.token !== confirmed.token) {
+      return false;
+    }
+
+    await unlink(lockPath).catch(() => {});
+
+    return true;
+  } finally {
+    await unlink(reclaimPath).catch(() => {});
+  }
+}
+
+async function tryAtomicPublishLock(lockPath: string, payload: LockRecord) {
+  const tmpPath = `${lockPath}.tmp-${process.pid}-${payload.token}`;
+
+  await writeFile(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, {
+    encoding: "utf8",
+    flag: "wx",
+  });
+
+  try {
+    await link(tmpPath, lockPath);
+
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+
+    if (code === "EEXIST") {
+      return false;
+    }
+
+    throw err;
+  } finally {
+    await unlink(tmpPath).catch(() => {});
   }
 }
 
@@ -59,43 +146,29 @@ export async function withFileLock<T>(
   let acquired = false;
 
   while (!acquired) {
-    try {
-      const handle = await open(lockPath, "wx");
+    const payload: LockRecord = {
+      pid: process.pid,
+      createdAt: new Date().toISOString(),
+      token,
+    };
 
-      try {
-        const payload: LockRecord = {
-          pid: process.pid,
-          createdAt: new Date().toISOString(),
-          token,
-        };
+    acquired = await tryAtomicPublishLock(lockPath, payload);
 
-        await handle.writeFile(JSON.stringify(payload, null, 2) + "\n", "utf8");
-      } finally {
-        await handle.close();
-      }
+    if (acquired) break;
 
-      acquired = true;
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException)?.code;
+    const cleared = await tryBreakStaleLock(lockPath);
 
-      if (code !== "EEXIST") {
-        throw err;
-      }
+    if (cleared) continue;
 
-      const cleared = await tryBreakStaleLock(lockPath);
-
-      if (cleared) continue;
-
-      if (Date.now() >= deadline) {
-        throw new KaskError(
-          "LOCK_TIMEOUT",
-          `Timed out waiting for advisory lock "${lockPath}" after ${timeoutMs}ms.`,
-          { details: { lockPath, timeoutMs } },
-        );
-      }
-
-      await new Promise((r) => setTimeout(r, pollMs));
+    if (Date.now() >= deadline) {
+      throw new KaskError(
+        "LOCK_TIMEOUT",
+        `Timed out waiting for advisory lock "${lockPath}" after ${timeoutMs}ms.`,
+        { details: { lockPath, timeoutMs } },
+      );
     }
+
+    await new Promise((r) => setTimeout(r, pollMs));
   }
 
   try {

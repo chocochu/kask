@@ -1,7 +1,7 @@
 import { stat } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import which from "which";
-import { getHomeDir } from "../core/paths";
+import { getHomeDir, getProjectSkillsDir } from "../core/paths";
 import { AGENT_CAPABILITIES, needsAdapterLink, resolveAgentGlobalSkillsDir } from "./capabilities";
 import type { AgentCapability, DetectedAgent, KaskConfig, RuntimeEnv } from "../types";
 
@@ -226,4 +226,26 @@ export function buildAgentNotes(
   }
 
   return { triggers, manualHonoredBy, manualIgnoredBy, notes };
+}
+
+export function collectAllowedSkillRoots(
+  scopeRoot: string,
+  globalScope: boolean,
+  env: RuntimeEnv = process.env,
+) {
+  const roots = new Set<string>([resolve(getProjectSkillsDir(scopeRoot))]);
+
+  for (const cap of AGENT_CAPABILITIES) {
+    if (cap.universal) continue;
+
+    const dir = globalScope
+      ? resolveAgentGlobalSkillsDir(cap, env)
+      : join(scopeRoot, cap.projectDir);
+
+    if (dir) {
+      roots.add(resolve(dir));
+    }
+  }
+
+  return [...roots];
 }

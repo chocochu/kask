@@ -1,5 +1,6 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { getHomeDir } from "../core/paths";
+import { expandTilde, getHomeDir } from "../core/paths";
 import { resolveXdgConfigHome } from "./fs";
 import type { RuntimeEnv } from "../types";
 
@@ -21,47 +22,145 @@ export function detectUserShell(env: RuntimeEnv = process.env) {
 export function generateShellShim(shell: ShellKind) {
   if (shell === "fish") {
     return `# kask shell shim for fish — intercepts \`npx|pnpx|bunx skills ...\` (bypass with KASK_BYPASS=1)
+function __kask_dispatch_add
+  set -l out add
+  set -l global_flag 0
+  set -l copy_flag 0
+  set -l use_flag 0
+  set -l i 1
+  while test $i -le (count $argv)
+    set -l a $argv[$i]
+    switch $a
+      case -y --yes
+      case -g --global
+        set global_flag 1
+      case -u --use
+        set use_flag 1
+      case --copy
+        set copy_flag 1
+      case -a --agent
+        while test (math $i + 1) -le (count $argv)
+          set -l nxt $argv[(math $i + 1)]
+          if string match -rq '^[A-Za-z0-9][A-Za-z0-9-]*$' -- $nxt
+            set i (math $i + 1)
+          else
+            break
+          end
+        end
+      case --skill -s
+        set out $out -s
+        if test (math $i + 1) -le (count $argv)
+          set i (math $i + 1)
+          set out $out $argv[$i]
+        end
+      case '*'
+        set out $out $a
+    end
+    set i (math $i + 1)
+  end
+  if test $global_flag -eq 1
+    set out $out --use -g
+  else if test $use_flag -eq 1; or test $copy_flag -eq 1
+    set out $out --use
+  end
+  if test $copy_flag -eq 1
+    set out $out --copy
+  end
+  kask $out
+end
+
 function __kask_dispatch_skills
+  if test (count $argv) -eq 0
+    return 125
+  end
   set -l sub $argv[1]
   set -l rest $argv[2..-1]
   switch $sub
     case add
-      set -l out add
-      set -l global_flag 0
+      __kask_dispatch_add $rest
+    case install i
+      set -l has_pos 0
+      set -l i 1
+      while test $i -le (count $rest)
+        set -l a $rest[$i]
+        switch $a
+          case -a --agent
+            while test (math $i + 1) -le (count $rest)
+              set -l nxt $rest[(math $i + 1)]
+              if string match -rq '^[A-Za-z0-9][A-Za-z0-9-]*$' -- $nxt
+                set i (math $i + 1)
+              else
+                break
+              end
+            end
+          case -s --skill
+            set i (math $i + 1)
+          case '-*'
+          case '*'
+            set has_pos 1
+            break
+        end
+        set i (math $i + 1)
+      end
+      if test $has_pos -eq 1
+        __kask_dispatch_add $rest
+      else
+        kask install --frozen
+      end
+    case find search
+      set -l out
+      for a in $rest
+        if test "$a" != "-y"; and test "$a" != "--yes"
+          set out $out $a
+        end
+      end
+      kask search $out
+    case list ls
+      if contains -- -g $rest; or contains -- --global $rest
+        kask status -g
+      else
+        kask list
+      end
+    case check
+      set -l out
+      for a in $rest
+        if test "$a" != "-y"; and test "$a" != "--yes"; and test "$a" != "-g"; and test "$a" != "--global"
+          set out $out $a
+        end
+      end
+      kask outdated $out
+    case update
+      set -l out
+      for a in $rest
+        if test "$a" != "-y"; and test "$a" != "--yes"; and test "$a" != "-g"; and test "$a" != "--global"
+          set out $out $a
+        end
+      end
+      kask update --diff $out
+    case remove rm
+      set -l out
       set -l i 1
       while test $i -le (count $rest)
         set -l a $rest[$i]
         switch $a
           case -y --yes
-          case -g --global
-            set global_flag 1
           case -a --agent
-            set i (math $i + 1)
-          case --skill -s
-            set out $out -s
+            while test (math $i + 1) -le (count $rest)
+              set -l nxt $rest[(math $i + 1)]
+              if string match -rq '^[A-Za-z0-9][A-Za-z0-9-]*$' -- $nxt
+                set i (math $i + 1)
+              else
+                break
+              end
+            end
           case '*'
             set out $out $a
         end
         set i (math $i + 1)
       end
-      if test $global_flag -eq 1
-        set out $out --use -g
-      end
-      kask $out
-    case install i
-      kask install --frozen
-    case find search
-      kask search $rest
-    case list ls
-      kask list $rest
-    case check
-      kask outdated $rest
-    case update
-      kask update --diff $rest
-    case remove rm
-      kask unuse $rest
+      kask unuse $out
     case '*'
-      kask $sub $rest
+      return 125
   end
 end
 
@@ -73,13 +172,24 @@ function __kask_runner_shim
     return $status
   end
   set -l i 1
-  while test $i -le (count $args); and string match -q -- '-*' $args[$i]
-    set i (math $i + 1)
+  while test $i -le (count $args)
+    set -l a $args[$i]
+    switch $a
+      case -p --package -c --call --prefix --cwd
+        set i (math $i + 2)
+      case '--*' '-*'
+        set i (math $i + 1)
+      case '*'
+        break
+    end
   end
   if test $i -le (count $args); and string match -rq '^skills(@.*)?$' -- $args[$i]
     set -l next (math $i + 1)
     __kask_dispatch_skills $args[$next..-1]
-    return $status
+    set -l rc $status
+    if test $rc -ne 125
+      return $rc
+    end
   end
   command $runner $args
 end
@@ -97,34 +207,130 @@ end
   }
 
   return `# kask shell shim for ${shell} — intercepts \`npx|pnpx|bunx skills ...\` (bypass with KASK_BYPASS=1)
+__kask_dispatch_add() {
+  local args=()
+  local global_flag=0
+  local copy_flag=0
+  local use_flag=0
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      -y|--yes) shift ;;
+      -g|--global) global_flag=1; shift ;;
+      -u|--use) use_flag=1; shift ;;
+      --copy) copy_flag=1; shift ;;
+      -a|--agent)
+        shift
+        while [ "$#" -gt 0 ]; do
+          case "$1" in
+            -*|*/*|*.*) break ;;
+            *) shift ;;
+          esac
+        done
+        ;;
+      --skill|-s) args+=(-s); shift; [ "$#" -gt 0 ] && { args+=("$1"); shift; } ;;
+      *) args+=("$1"); shift ;;
+    esac
+  done
+  if [ "$global_flag" -eq 1 ]; then
+    args+=(--use -g)
+  elif [ "$use_flag" -eq 1 ] || [ "$copy_flag" -eq 1 ]; then
+    args+=(--use)
+  fi
+  if [ "$copy_flag" -eq 1 ]; then
+    args+=(--copy)
+  fi
+  kask add "${"${args[@]}"}"
+}
+
 __kask_dispatch_skills() {
+  if [ "$#" -eq 0 ]; then
+    return 125
+  fi
   local sub="$1"
-  shift || true
+  shift
   case "$sub" in
     add)
-      local args=()
-      local global_flag=0
+      __kask_dispatch_add "$@"
+      ;;
+    install|i)
+      local has_pos=0
+      local scan=("$@")
+      local idx=0
+      while [ "$idx" -lt "${"${#scan[@]}"}" ]; do
+        local a="${"${scan[$idx]}"}"
+        case "$a" in
+          -a|--agent)
+            idx=$((idx + 1))
+            while [ "$idx" -lt "${"${#scan[@]}"}" ]; do
+              case "${"${scan[$idx]}"}" in
+                -*|*/*|*.*) break ;;
+                *) idx=$((idx + 1)) ;;
+              esac
+            done
+            ;;
+          -s|--skill) idx=$((idx + 2)) ;;
+          -*) idx=$((idx + 1)) ;;
+          *) has_pos=1; break ;;
+        esac
+      done
+      if [ "$has_pos" -eq 1 ]; then
+        __kask_dispatch_add "$@"
+      else
+        kask install --frozen
+      fi
+      ;;
+    find|search)
+      local out=()
+      for a in "$@"; do
+        case "$a" in -y|--yes) ;; *) out+=("$a") ;; esac
+      done
+      kask search "${"${out[@]}"}"
+      ;;
+    list|ls)
+      local is_global=0
+      for a in "$@"; do
+        case "$a" in -g|--global) is_global=1 ;; esac
+      done
+      if [ "$is_global" -eq 1 ]; then
+        kask status -g
+      else
+        kask list
+      fi
+      ;;
+    check)
+      local out=()
+      for a in "$@"; do
+        case "$a" in -y|--yes|-g|--global) ;; *) out+=("$a") ;; esac
+      done
+      kask outdated "${"${out[@]}"}"
+      ;;
+    update)
+      local out=()
+      for a in "$@"; do
+        case "$a" in -y|--yes|-g|--global) ;; *) out+=("$a") ;; esac
+      done
+      kask update --diff "${"${out[@]}"}"
+      ;;
+    remove|rm)
+      local out=()
       while [ "$#" -gt 0 ]; do
         case "$1" in
           -y|--yes) shift ;;
-          -g|--global) global_flag=1; shift ;;
-          -a|--agent) shift; [ "$#" -gt 0 ] && shift ;;
-          --skill|-s) args+=(-s); shift; [ "$#" -gt 0 ] && { args+=("$1"); shift; } ;;
-          *) args+=("$1"); shift ;;
+          -a|--agent)
+            shift
+            while [ "$#" -gt 0 ]; do
+              case "$1" in
+                -*|*/*|*.*) break ;;
+                *) shift ;;
+              esac
+            done
+            ;;
+          *) out+=("$1"); shift ;;
         esac
       done
-      if [ "$global_flag" -eq 1 ]; then
-        args+=(--use -g)
-      fi
-      kask add "${"${args[@]}"}"
+      kask unuse "${"${out[@]}"}"
       ;;
-    install|i) kask install --frozen ;;
-    find|search) kask search "$@" ;;
-    list|ls) kask list "$@" ;;
-    check) kask outdated "$@" ;;
-    update) kask update --diff "$@" ;;
-    remove|rm) kask unuse "$@" ;;
-    *) kask "$sub" "$@" ;;
+    *) return 125 ;;
   esac
 }
 
@@ -138,6 +344,10 @@ __kask_runner_shim() {
   local orig=("$@")
   while [ "$#" -gt 0 ]; do
     case "$1" in
+      -p|--package|-c|--call|--prefix|--cwd)
+        shift
+        [ "$#" -gt 0 ] && shift
+        ;;
       -*) shift ;;
       *) break ;;
     esac
@@ -146,7 +356,10 @@ __kask_runner_shim() {
     skills|skills@*)
       shift
       __kask_dispatch_skills "$@"
-      return $?
+      local rc=$?
+      if [ "$rc" -ne 125 ]; then
+        return "$rc"
+      fi
       ;;
   esac
   command "$runner" "${"${orig[@]}"}"
@@ -166,7 +379,20 @@ export function getShellRcPath(shell: ShellKind, env: RuntimeEnv = process.env) 
   }
 
   if (shell === "bash") {
+    if (process.platform === "darwin") {
+      const bashProfile = join(home, ".bash_profile");
+      const bashrc = join(home, ".bashrc");
+
+      if (existsSync(bashProfile) || !existsSync(bashrc)) {
+        return bashProfile;
+      }
+    }
+
     return join(home, ".bashrc");
+  }
+
+  if (env.ZDOTDIR && env.ZDOTDIR.trim() !== "") {
+    return join(expandTilde(env.ZDOTDIR.trim(), env), ".zshrc");
   }
 
   return join(home, ".zshrc");

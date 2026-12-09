@@ -2,7 +2,13 @@ import { lstat, readdir, readFile, readlink, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { AGENT_CAPABILITIES, resolveAgentGlobalSkillsDir } from "../agents/capabilities";
-import { getGlobalAgentsDir, getGlobalSkillsDir, getHomeDir, getKaskHome } from "../core/paths";
+import {
+  getBundledSkillsDir,
+  getGlobalAgentsDir,
+  getGlobalSkillsDir,
+  getHomeDir,
+  getKaskHome,
+} from "../core/paths";
 import type { RuntimeEnv } from "../types";
 
 export interface DiscoveredLockfileSource {
@@ -304,6 +310,8 @@ export async function scanLegacyAgentSymlinks(env: RuntimeEnv) {
 
   const kaskHome = await canonicalOrResolve(getKaskHome(env));
 
+  const bundledSkillsDir = await canonicalOrResolve(getBundledSkillsDir(env));
+
   const globalAgentsDir = await canonicalOrResolve(getGlobalAgentsDir(env));
 
   const homeDir = await canonicalOrResolve(getHomeDir(env));
@@ -336,13 +344,28 @@ export async function scanLegacyAgentSymlinks(env: RuntimeEnv) {
 
       const resolvedTarget = resolve(dirname(linkPath), target);
 
-      const canonicalTarget = await realpath(resolvedTarget).catch(() => null);
+      let canonicalTarget: string | null = null;
+      let isDangling = false;
 
-      const exists = canonicalTarget !== null;
+      try {
+        canonicalTarget = await realpath(resolvedTarget);
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code;
 
-      const pointsToGlobalAgents = resolvedTarget.startsWith(globalAgentsSkills);
+        if (code === "ENOENT") {
+          isDangling = true;
+        } else {
+          continue;
+        }
+      }
 
-      if (exists && pointsToGlobalAgents) {
+      const pointsToGlobalAgents = isPathInsideDir(globalAgentsSkills, resolvedTarget);
+
+      if (canonicalTarget && isPathInsideDir(bundledSkillsDir, canonicalTarget)) {
+        continue;
+      }
+
+      if (canonicalTarget && pointsToGlobalAgents) {
         const targetIsExternal = await isExternalManagedSymlink(resolvedTarget, canonicalTarget, {
           kaskHome,
           globalAgentsDir,
@@ -352,12 +375,12 @@ export async function scanLegacyAgentSymlinks(env: RuntimeEnv) {
         if (targetIsExternal) continue;
       }
 
-      if (!exists || pointsToGlobalAgents) {
+      if (isDangling || pointsToGlobalAgents) {
         candidates.push({
           agent: cap.id,
           linkPath,
           target,
-          dangling: !exists,
+          dangling: isDangling,
           pointsToGlobalAgents,
         });
       }

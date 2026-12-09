@@ -17,6 +17,6 @@ export default defineConfig({
     "typescript/no-unnecessary-type-assertion": "warn",
 
     "landmines/max-exports-per-module": "off",
-    "landmines/package-scripts": ["error", { names: ["check", "publint"] }],
+    "landmines/package-scripts": ["error", { names: ["check", "publint", "tegami"] }],
   },
 });

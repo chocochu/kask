@@ -1,6 +1,6 @@
-import { lstat, mkdir, readdir, readFile, rename, rm, symlink } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
-import { writeJsonAtomic } from "../core/fs";
+import { createDirSymlink, writeJsonAtomic } from "../core/fs";
 import { withFileLock } from "../core/lock";
 import {
   getKaskHome,
@@ -138,7 +138,7 @@ export async function rebuildVaultCatalog(vault: VaultLock, env: RuntimeEnv = pr
 
     const tmpLink = `${linkPath}.kask-tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
 
-    await symlink(relTarget, tmpLink);
+    await createDirSymlink(relTarget, tmpLink);
 
     try {
       await rename(tmpLink, linkPath);
@@ -151,18 +151,32 @@ export async function rebuildVaultCatalog(vault: VaultLock, env: RuntimeEnv = pr
 }
 
 export async function readKnownProjects(env: RuntimeEnv = process.env) {
+  const registryPath = getProjectsRegistryPath(env);
+
   try {
-    const raw = await readFile(getProjectsRegistryPath(env), "utf8");
+    const raw = await readFile(registryPath, "utf8");
 
-    const parsed = KnownProjectsRegistrySchema.safeParse(JSON.parse(raw));
+    const parsed = parsePersistedJson(
+      KnownProjectsRegistrySchema,
+      raw,
+      "projects.json",
+      registryPath,
+    );
 
-    return parsed.success ? parsed.data.projects : [];
-  } catch {
-    return [];
+    return parsed.projects;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+
+    if (code === "ENOENT") return [];
+
+    throw err;
   }
 }
 
-export async function registerKnownProject(projectDir: string, env: RuntimeEnv = process.env) {
+export async function registerKnownProjectUnlocked(
+  projectDir: string,
+  env: RuntimeEnv = process.env,
+) {
   const abs = resolve(projectDir);
 
   const existing = await readKnownProjects(env);
@@ -175,4 +189,8 @@ export async function registerKnownProject(projectDir: string, env: RuntimeEnv =
   };
 
   await writeJsonAtomic(getProjectsRegistryPath(env), next);
+}
+
+export async function registerKnownProject(projectDir: string, env: RuntimeEnv = process.env) {
+  return withVaultLock(() => registerKnownProjectUnlocked(projectDir, env), env);
 }

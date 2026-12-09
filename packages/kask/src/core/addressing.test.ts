@@ -89,5 +89,34 @@ describe("Canonical addressing", () => {
     expect(() => resolveVaultRef("alice/animate", fakeVault)).toThrow(
       /github\.com\/alice\/animate/,
     );
+
+    const slashRef = parseAddress("acme/skills@release/next#deploy");
+
+    expect(slashRef).toMatchObject({
+      kind: "git",
+      repoKey: "github.com/acme/skills",
+      ref: "release/next",
+      skillName: "deploy",
+    });
+
+    const sshUrl = parseAddress("ssh://git@github.com/acme/skills@release/next");
+
+    expect(sshUrl).toMatchObject({
+      kind: "git",
+      locator: "ssh://git@github.com/acme/skills.git",
+      ref: "release/next",
+    });
+
+    const fileUrl = parseAddress("file:///tmp/my%20skills#demo");
+
+    expect(fileUrl).toMatchObject({
+      kind: "local",
+      localPath: "/tmp/my skills",
+      skillName: "demo",
+    });
+
+    const winLocal = parseAddress("C:\\skills\\demo");
+
+    expect(winLocal.kind).toBe("local");
   });
 });

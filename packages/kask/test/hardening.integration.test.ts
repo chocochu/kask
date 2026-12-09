@@ -1,0 +1,313 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { chmod, lstat, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { parse as parseToml } from "smol-toml";
+import {
+  createBareGitSkillRepo,
+  createTestSandbox,
+  makeSkillMd,
+  type TestSandbox,
+} from "./sandbox.test-utils";
+
+const sandboxes: TestSandbox[] = [];
+
+async function makeSandbox() {
+  const sb = await createTestSandbox();
+
+  sandboxes.push(sb);
+
+  return sb;
+}
+
+afterEach(async () => {
+  while (sandboxes.length > 0) {
+    const sb = sandboxes.pop();
+
+    if (sb) await sb.cleanup();
+  }
+});
+
+describe("Pre-launch security, ownership, and setup hardening", () => {
+  test("protects --copy .git metadata, adopts exact committed --copy on frozen install, and repairs corrupt store trees", async () => {
+    const sb = await makeSandbox();
+
+    const fixture = await createBareGitSkillRepo(sb.root, "copy-hardening", [
+      { path: "skills/alpha/SKILL.md", content: makeSkillMd("alpha", "Alpha skill", "# Alpha\n") },
+      { path: "skills/beta/SKILL.md", content: makeSkillMd("beta", "Beta skill", "# Beta\n") },
+    ]);
+
+    const proj = await sb.makeProject("copy-proj", { git: true });
+
+    expect((await sb.runCli(["add", fixture.bareDir])).exitCode).toBe(0);
+
+    expect(
+      (await sb.runCli(["use", "_local/copy-hardening#alpha", "--copy", "--project", proj]))
+        .exitCode,
+    ).toBe(0);
+
+    const copyDir = join(proj, ".agents", "skills", "alpha");
+
+    await mkdir(join(copyDir, ".git"), { recursive: true });
+
+    await writeFile(join(copyDir, ".git", "HEAD"), "ref: refs/heads/main\n");
+
+    const unuseBlocked = await sb.runCli(["unuse", "alpha", "--project", proj, "--json"]);
+
+    expect(unuseBlocked.exitCode).toBe(1);
+    expect(JSON.parse(unuseBlocked.stderr).code).toBe("OWNERSHIP_CONFLICT");
+
+    expect((await lstat(join(copyDir, ".git", "HEAD"))).isFile()).toBe(true);
+
+    await rm(join(copyDir, ".git"), { recursive: true, force: true });
+
+    await rm(join(proj, ".agents", ".kask-state.json"), { force: true });
+
+    const frozenAdopt = await sb.runCli(["install", "--frozen", "--project", proj, "--json"]);
+
+    expect(frozenAdopt.exitCode).toBe(0);
+
+    const lock = JSON.parse(await readFile(join(proj, ".agents", "skills-lock.json"), "utf8")) as {
+      entries: Array<{ treeDigest: string }>;
+    };
+
+    const alphaDigest = lock.entries[0]!.treeDigest;
+
+    const treeSkillMd = join(
+      sb.kaskHome,
+      "store",
+      "trees",
+      `sha256-${alphaDigest.slice("sha256:".length)}`,
+      "SKILL.md",
+    );
+
+    await chmod(treeSkillMd, 0o644);
+
+    await writeFile(treeSkillMd, "corrupted bytes");
+
+    const restoreRes = await sb.runCli(["vault", "restore", "--json"]);
+
+    expect(restoreRes.exitCode).toBe(0);
+    expect(JSON.parse(restoreRes.stdout).restored).toEqual(["_local/copy-hardening#alpha"]);
+
+    expect(await readFile(treeSkillMd, "utf8")).toContain("# Alpha");
+  });
+
+  test("rejects out-of-root cold install before publishing, enforces $HOME guard, and handles flat --name alias + ambiguous unuse", async () => {
+    const sb = await makeSandbox();
+
+    const outsideSkill = join(sb.root, "secret-outside");
+
+    await mkdir(outsideSkill, { recursive: true });
+
+    await writeFile(
+      join(outsideSkill, "SKILL.md"),
+      makeSkillMd("secret", "Outside secret skill", "# Secret\n"),
+    );
+
+    const proj = await sb.makeProject("cold-proj", { git: true });
+
+    const fakeDigest = `sha256:${"a".repeat(64)}`;
+
+    await mkdir(join(proj, ".agents"), { recursive: true });
+
+    await writeFile(
+      join(proj, ".agents", "skills-lock.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          projectionVersion: 1,
+          entries: [
+            {
+              id: "_local/outside#secret",
+              publicName: "secret",
+              kind: "skill",
+              mode: "flat",
+              delivery: "symlink",
+              source: {
+                type: "local",
+                locator: join(sb.root, "empty-source"),
+                host: "local",
+                owner: "_local",
+                repo: "outside",
+                ref: "local",
+                commitSha: "local",
+                sourcePath: "../secret-outside",
+              },
+              treeDigest: fakeDigest,
+            },
+          ],
+        },
+        null,
+        2,
+      ),
+    );
+
+    await mkdir(join(sb.root, "empty-source"), { recursive: true });
+
+    const coldRes = await sb.runCli(["install", "--frozen", "--project", proj, "--json"]);
+
+    expect(coldRes.exitCode).toBe(1);
+    expect(JSON.parse(coldRes.stderr).code).toBe("SECURITY_VIOLATION");
+
+    const storedTrees = await readdir(join(sb.kaskHome, "store", "trees")).catch(
+      () => [] as string[],
+    );
+
+    expect(storedTrees).toEqual([]);
+
+    const repoA = join(sb.root, "org-a", "skills");
+    const repoB = join(sb.root, "org-b", "skills");
+
+    await mkdir(join(repoA, "shared"), { recursive: true });
+
+    await mkdir(join(repoB, "shared"), { recursive: true });
+
+    await writeFile(
+      join(repoA, "shared", "SKILL.md"),
+      makeSkillMd("shared", "Shared from A: colon value", "# A\n"),
+    );
+
+    await writeFile(
+      join(repoB, "shared", "SKILL.md"),
+      makeSkillMd("shared", "Shared from B", "# B\n"),
+    );
+
+    const addA = await sb.runCli(["add", repoA, "--json"]);
+
+    const addB = await sb.runCli(["add", repoB, "--json"]);
+
+    expect(addA.exitCode).toBe(0);
+    expect(addB.exitCode).toBe(0);
+
+    const keyA = JSON.parse(addA.stdout).repoKey as string;
+    const keyB = JSON.parse(addB.stdout).repoKey as string;
+
+    expect(keyA).not.toBe(keyB);
+
+    const homeReject = await sb.runCli(["use", `${keyA}#shared`, "--project", sb.home, "--json"]);
+
+    expect(homeReject.exitCode).toBe(1);
+    expect(JSON.parse(homeReject.stderr).code).toBe("INVALID_ARGS");
+
+    const appProj = await sb.makeProject("alias-proj", { git: true });
+
+    expect(
+      (await sb.runCli(["use", `${keyA}#shared`, "--name", "custom-shared", "--project", appProj]))
+        .exitCode,
+    ).toBe(0);
+
+    const doctorRes = await sb.runCli(["doctor", "--project", appProj, "--json"]);
+
+    expect(doctorRes.exitCode).toBe(0);
+    expect(JSON.parse(doctorRes.stdout).ok).toBe(true);
+
+    expect(
+      (await sb.runCli(["use", `${keyA}#shared`, "--manual", "--project", appProj])).exitCode,
+    ).toBe(0);
+
+    const ambigProj = await sb.makeProject("ambig-proj", { git: true });
+
+    expect((await sb.runCli(["use", keyA, "--pack", "--project", ambigProj])).exitCode).toBe(0);
+
+    expect((await sb.runCli(["use", keyB, "--pack", "--project", ambigProj])).exitCode).toBe(0);
+
+    const ambigUnuse = await sb.runCli(["unuse", "shared", "--project", ambigProj, "--json"]);
+
+    expect(ambigUnuse.exitCode).toBe(1);
+    expect(JSON.parse(ambigUnuse.stderr).code).toBe("AMBIGUOUS_REF");
+  });
+
+  test("preserves dry-run on migrate --clean-links, guards Codex TOML & shared hook groups, and aligns reroute parity", async () => {
+    const sb = await makeSandbox();
+
+    await mkdir(join(sb.home, ".claude", "skills"), { recursive: true });
+
+    const dangling = join(sb.home, ".claude", "skills", "broken-link");
+
+    await symlink(join(sb.home, ".agents", "skills", "nonexistent"), dangling);
+
+    const dryClean = await sb.runCli(["migrate", "--dry-run", "--clean-links", "--json"]);
+
+    expect(dryClean.exitCode).toBe(0);
+    expect(JSON.parse(dryClean.stdout).cleanLinks).toBe(false);
+
+    expect((await lstat(dangling)).isSymbolicLink()).toBe(true);
+
+    await writeFile(
+      join(sb.home, ".claude", "settings.json"),
+      JSON.stringify(
+        {
+          hooks: {
+            PreToolUse: [
+              {
+                matcher: "Bash",
+                hooks: [
+                  { type: "command", command: "my-custom-guard" },
+                  { type: "command", command: "kask hook-reroute --agent claude-code" },
+                ],
+              },
+            ],
+          },
+        },
+        null,
+        2,
+      ),
+    );
+
+    await mkdir(join(sb.home, ".codex"), { recursive: true });
+
+    await writeFile(
+      join(sb.home, ".codex", "config.toml"),
+      ["[mcp_servers.kask]", 'command = "custom-kask"', 'args = ["mcp"]', ""].join("\n"),
+    );
+
+    const setupRes = await sb.runCli(["setup", "--mcp", "--hooks", "--json"]);
+
+    expect(setupRes.exitCode).toBe(0);
+
+    const claudeSettings = JSON.parse(
+      await readFile(join(sb.home, ".claude", "settings.json"), "utf8"),
+    ) as { hooks: { PreToolUse: Array<{ hooks: Array<{ command: string }> }> } };
+
+    const allClaudeCommands = claudeSettings.hooks.PreToolUse.flatMap((g) =>
+      g.hooks.map((h) => h.command),
+    );
+
+    expect(allClaudeCommands).toContain("my-custom-guard");
+    expect(allClaudeCommands.some((c) => c.includes("hook-reroute"))).toBe(true);
+
+    const codexToml = await readFile(join(sb.home, ".codex", "config.toml"), "utf8");
+
+    expect(() => parseToml(codexToml)).not.toThrow();
+    expect(codexToml).toContain('command = "custom-kask"');
+
+    const installSrcHook = await sb.runCli(["hook-reroute", "--agent", "claude-code"], {
+      stdin: JSON.stringify({
+        tool_input: { command: "npx skills install vercel-labs/agent-skills" },
+      }),
+    });
+
+    expect(JSON.parse(installSrcHook.stdout).hookSpecificOutput.permissionDecisionReason).toContain(
+      "kask add vercel-labs/agent-skills",
+    );
+
+    const copyHook = await sb.runCli(["hook-reroute", "--agent", "claude-code"], {
+      stdin: JSON.stringify({ tool_input: { command: "npx skills add acme/skills --copy" } }),
+    });
+
+    expect(JSON.parse(copyHook.stdout).hookSpecificOutput.permissionDecisionReason).toContain(
+      "kask add acme/skills --use --copy",
+    );
+
+    const initHook = await sb.runCli(["hook-reroute", "--agent", "claude-code"], {
+      stdin: JSON.stringify({ tool_input: { command: "npx skills init my-skill" } }),
+    });
+
+    expect(JSON.parse(initHook.stdout)).toEqual({});
+
+    const noTargetSetup = await sb.runCli(["setup", "--json"]);
+
+    expect(noTargetSetup.exitCode).toBe(1);
+    expect(JSON.parse(noTargetSetup.stderr).code).toBe("INVALID_ARGS");
+  });
+});

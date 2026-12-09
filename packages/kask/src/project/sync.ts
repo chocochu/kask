@@ -6,7 +6,7 @@ import { listSkillTreeFiles } from "../core/digest";
 import { KaskError } from "../core/errors";
 import { getProjectLockPath, getScopeRoot, getTreeDir } from "../core/paths";
 import { hasTree, verifyTree } from "../core/store";
-import { readVaultLock, withVaultLock } from "../vault/catalog";
+import { readVaultLock, registerKnownProjectUnlocked, withVaultLock } from "../vault/catalog";
 import { fetchPinnedSkillToStore } from "../vault/git";
 import { readProjectLock, withProjectLock } from "./io";
 import { reconcileProject } from "./reconcile";
@@ -209,6 +209,9 @@ export async function installFromLockfile(options?: {
       source: {
         type: "git" | "local";
         locator: string;
+        host?: string;
+        owner?: string;
+        repo?: string;
         ref: string;
         commitSha: string;
         sourcePath: string;
@@ -227,9 +230,17 @@ export async function installFromLockfile(options?: {
       }
 
       await withVaultLock(async () => {
-        if (await hasTree(expectedDigest, env)) return;
+        if (!globalScope) {
+          await registerKnownProjectUnlocked(scopeRoot, env);
+        }
 
-        await fetchPinnedSkillToStore(source, expectedDigest, env);
+        if (await hasTree(expectedDigest, env)) {
+          const verified = await verifyTree(expectedDigest, env);
+
+          if (verified.ok) return;
+        }
+
+        await fetchPinnedSkillToStore(source, expectedDigest, env, { config });
 
         fetchedTrees.push(expectedDigest);
       }, env);
@@ -246,6 +257,9 @@ export async function installFromLockfile(options?: {
             {
               type: entry.source.type,
               locator: entry.source.locator,
+              host: entry.source.host,
+              owner: entry.source.owner,
+              repo: entry.source.repo,
               ref: entry.source.ref,
               commitSha: member.commitSha,
               sourcePath: member.sourcePath,
@@ -262,6 +276,7 @@ export async function installFromLockfile(options?: {
       nextLock: workingLock,
       config,
       force: options?.force,
+      frozen: options?.frozen,
       writeLockfile: !options?.frozen,
       env,
     });

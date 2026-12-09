@@ -29,6 +29,18 @@ export function normalizeCliArgv(argv: ReadonlyArray<string>) {
       continue;
     }
 
+    if (token === "--pack") {
+      const next = argv[i + 1];
+
+      if (next === "generate" || next === "upstream") {
+        out.push("--pack", "--pack-strategy", next);
+
+        i++;
+
+        continue;
+      }
+    }
+
     if (token === "--shell") {
       const next = argv[i + 1];
 

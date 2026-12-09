@@ -97,7 +97,7 @@ export function SkillDiscovery() {
   const [progress, setProgress] = useState(0);
   const [interacted, setInteracted] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const inView = useInView(rootRef, { once: true, amount: 0.3 });
+  const inView = useInView(rootRef, { once: true, amount: "some" });
   const reduceMotion = useReducedMotion();
   const project = discoveryProjects.find((item) => item.id === projectId) ?? discoveryProjects[0];
   const total = project?.parts.length ?? 0;
@@ -180,60 +180,68 @@ export function SkillDiscovery() {
           </button>
         </div>
 
-        <Tabs.Panel
-          value={project.id}
-          className="grid focus-visible:-outline-offset-2 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]"
-        >
-          <div className="flex min-w-0 flex-col gap-6 p-5 sm:p-6">
-            <Message align="end">
-              <MessageContent>
-                <Bubble
-                  align="end"
-                  variant="muted"
-                  className="max-w-[88%] *:data-[slot=bubble-content]:bg-fd-accent"
-                >
-                  <BubbleContent className="rounded-2xl px-3.5 py-2 text-[14.5px] leading-6 text-fd-foreground">
-                    {project.task}
-                  </BubbleContent>
-                </Bubble>
-              </MessageContent>
-            </Message>
+        {discoveryProjects.map((item) => (
+          <Tabs.Panel
+            key={item.id}
+            value={item.id}
+            keepMounted
+            className="grid focus-visible:-outline-offset-2 data-[hidden]:hidden lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]"
+          >
+            {item.id === project.id ? (
+              <>
+                <div className="flex min-w-0 flex-col gap-6 p-5 sm:p-6">
+                  <Message align="end">
+                    <MessageContent>
+                      <Bubble
+                        align="end"
+                        variant="muted"
+                        className="max-w-[88%] *:data-[slot=bubble-content]:bg-fd-accent"
+                      >
+                        <BubbleContent className="rounded-2xl px-3.5 py-2 text-[14.5px] leading-6 text-fd-foreground">
+                          {project.task}
+                        </BubbleContent>
+                      </Bubble>
+                    </MessageContent>
+                  </Message>
 
-            <Message>
-              <MessageContent className="gap-4">
-                {toSegments(project.parts).map((segment) =>
-                  segment.kind === "tools" ? (
-                    <Trace key={`${project.id}:${segment.start}`}>
-                      {segment.calls.map((call, offset) => (
-                        <ToolCall
-                          key={`${project.id}:${segment.start + offset}`}
-                          call={call}
-                          state={stateOf(segment.start + offset)}
-                        />
-                      ))}
-                    </Trace>
-                  ) : (
-                    <p
-                      key={`${project.id}:${segment.start}`}
-                      className={cn(
-                        "text-[14.5px] leading-6 text-pretty",
-                        segment.start === total - 1
-                          ? "text-fd-foreground"
-                          : "text-fd-muted-foreground",
-                        fade,
-                        stateOf(segment.start) !== "done" && hidden,
+                  <Message>
+                    <MessageContent className="gap-4">
+                      {toSegments(project.parts).map((segment) =>
+                        segment.kind === "tools" ? (
+                          <Trace key={`${project.id}:${segment.start}`}>
+                            {segment.calls.map((call, offset) => (
+                              <ToolCall
+                                key={`${project.id}:${segment.start + offset}`}
+                                call={call}
+                                state={stateOf(segment.start + offset)}
+                              />
+                            ))}
+                          </Trace>
+                        ) : (
+                          <p
+                            key={`${project.id}:${segment.start}`}
+                            className={cn(
+                              "text-[14.5px] leading-6 text-pretty",
+                              segment.start === total - 1
+                                ? "text-fd-foreground"
+                                : "text-fd-muted-foreground",
+                              fade,
+                              stateOf(segment.start) !== "done" && hidden,
+                            )}
+                          >
+                            <InlineCode text={segment.text} />
+                          </p>
+                        ),
                       )}
-                    >
-                      <InlineCode text={segment.text} />
-                    </p>
-                  ),
-                )}
-              </MessageContent>
-            </Message>
-          </div>
+                    </MessageContent>
+                  </Message>
+                </div>
 
-          <RepoState project={project} progress={progress} />
-        </Tabs.Panel>
+                <RepoState project={project} progress={progress} />
+              </>
+            ) : null}
+          </Tabs.Panel>
+        ))}
       </Tabs.Root>
 
       <p className="mt-4 text-xs leading-5 text-pretty text-fd-muted-foreground">
@@ -295,8 +303,11 @@ function Payload({ title, code }: { title: string; code: string }) {
 }
 
 function RepoState({ project, progress }: { project: DiscoveryProject; progress: number }) {
-  const finished = (tool: ToolPart["tool"]) =>
-    progress > project.parts.findIndex((part) => part.kind === "tool" && part.tool === tool);
+  const finished = (tool: ToolPart["tool"]) => {
+    const idx = project.parts.findIndex((part) => part.kind === "tool" && part.tool === tool);
+
+    return idx !== -1 && progress > idx;
+  };
   const scanned = finished("project_suggest");
   const linked = finished("project_use");
   const matched = new Set(project.candidates.flatMap((candidate) => candidate.signals ?? []));
