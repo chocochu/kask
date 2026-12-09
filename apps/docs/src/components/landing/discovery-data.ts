@@ -130,11 +130,11 @@ export const discoverySteps: DiscoveryStep[] = [
     project: projectRows([
       ["agents", "added"],
       ["skills", "added"],
-      ["skillReact", "added"],
+      ["skillWeb", "added"],
       ["state", "added"],
       ["lock", "added"],
       ["claude", "added"],
-      ["claudeReact", "added"],
+      ["claudeWeb", "added"],
       ["exclude", "updated"],
       "src",
       "manifest",

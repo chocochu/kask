@@ -173,7 +173,7 @@ export function BeforeAfterDiagram() {
           <Connector brand label="kask use" />
           <Node title="Web app">
             <Detail>
-              <Mono>react-best-practices</Mono>, pinned in <Mono>.agents/skills-lock.json</Mono>.
+              <Mono>web-design-guidelines</Mono>, pinned in <Mono>.agents/skills-lock.json</Mono>.
             </Detail>
           </Node>
           <div className="grid pt-2">

@@ -42,7 +42,7 @@ Download a repository (or a single skill) into `~/.kask/` without turning it on 
 
 ```sh
 kask add vercel-labs/agent-skills
-kask add vercel-labs/agent-skills -s react-best-practices   # save just one skill
+kask add vercel-labs/agent-skills -s web-design-guidelines     # save just one skill
 kask add anthropics/skills --pick                           # pick interactively in a terminal
 kask add ./local-skill --use                                # import a local folder and activate it now
 ```
@@ -54,10 +54,10 @@ kask add ./local-skill --use                                # import a local fol
 Activate a single skill, bundle an entire repository behind one router skill, or make a skill manual-only:
 
 ```sh
-kask use vercel-labs/agent-skills#react-best-practices         # flat top-level skill
+kask use vercel-labs/agent-skills#web-design-guidelines        # flat top-level skill
 kask add anthropics/skills --use --pack                        # multi-skill repo as one router pack
 kask use anthropics/skills#pdf --manual                        # explicit / or $ invocation only
-kask use vercel-labs/agent-skills#react-best-practices --copy  # self-contained copy you can commit to git
+kask use vercel-labs/agent-skills#web-design-guidelines --copy # self-contained copy you can commit to git
 ```
 </Step>
 

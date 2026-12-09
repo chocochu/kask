@@ -31,8 +31,8 @@ icon: database
     </Folder>
     <Folder name="vault/" defaultOpen>
       <Folder name="vercel-labs/agent-skills/" defaultOpen>
-        <File name="react-best-practices" target="../../../store/trees/sha256-…" />
         <File name="web-design-guidelines" target="../../../store/trees/sha256-…" />
+        <File name="deploy-to-vercel" target="../../../store/trees/sha256-…" />
       </Folder>
       <Folder name="gitlab.com/acme/skills/">
         <File name="deploy" target="../../../../store/trees/sha256-…" />
@@ -75,8 +75,8 @@ Every fetched, generated, and projected skill is validated against the [Agent Sk
 Fetching individual skills from a repository preserves existing pins:
 
 ```sh
-kask add vercel-labs/agent-skills -s react-best-practices   # selection: ["react-best-practices"]
-kask add vercel-labs/agent-skills -s web-design-guidelines  # merges without mutating existing pins
+kask add vercel-labs/agent-skills -s web-design-guidelines  # selection: ["web-design-guidelines"]
+kask add vercel-labs/agent-skills -s deploy-to-vercel       # merges without mutating existing pins
 kask add vercel-labs/agent-skills --all                     # upgrades selection to "all" (follows new skills on update)
 ```
 

@@ -15,7 +15,7 @@ export const quickstart = [
   },
   {
     comment: "activate one skill in this project",
-    command: "kask use vercel-labs/agent-skills#react-best-practices",
+    command: "kask use vercel-labs/agent-skills#web-design-guidelines",
   },
   {
     comment: "save a repo and bundle it behind one router skill",
