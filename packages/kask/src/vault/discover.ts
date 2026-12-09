@@ -5,7 +5,8 @@ import { KaskError } from "../core/errors";
 import { toPosixPath } from "../core/paths";
 import { extractSkillTags, validateSkillDirectory } from "../core/spec";
 import { putTree } from "../core/store";
-import { cloneGitRepoToTemp, isGitRepositoryPath } from "./git";
+import { cloneGitRepoToTemp } from "./git";
+import { isGitRepositoryPath } from "./pinned";
 import type { KaskConfig, RuntimeEnv, VaultSkillRecord } from "../types";
 
 interface TrustDecision {

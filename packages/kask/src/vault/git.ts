@@ -1,10 +1,15 @@
-import { lstat, mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { x } from "tinyexec";
 import { KaskError } from "../core/errors";
 import { putTree } from "../core/store";
-import { assertSafeSourcePath, assertValidPinnedLocator, resolveContainedSkillDir } from "./pinned";
+import {
+  assertSafeSourcePath,
+  assertValidPinnedLocator,
+  isGitRepositoryPath,
+  resolveContainedSkillDir,
+} from "./pinned";
 import type { KaskConfig, RuntimeEnv, VaultRepoRecord } from "../types";
 
 async function execQuiet(
@@ -75,26 +80,6 @@ async function buildGitArgsWithAuth(locator: string, env: RuntimeEnv) {
   }
 
   return { prefixArgs, gitEnv };
-}
-
-export async function isGitRepositoryPath(absPath: string) {
-  try {
-    const st = await stat(absPath);
-
-    if (!st.isDirectory()) return false;
-
-    const dotGit = await lstat(join(absPath, ".git")).catch(() => null);
-
-    if (dotGit) return true;
-
-    const head = await lstat(join(absPath, "HEAD")).catch(() => null);
-
-    const objects = await lstat(join(absPath, "objects")).catch(() => null);
-
-    return Boolean(head?.isFile() && objects?.isDirectory());
-  } catch {
-    return false;
-  }
 }
 
 function looksLikeCommitSha(ref: string) {

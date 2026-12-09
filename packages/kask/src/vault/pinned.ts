@@ -1,9 +1,28 @@
-import { realpath } from "node:fs/promises";
-import { isAbsolute, relative, resolve } from "node:path";
+import { lstat, realpath, stat } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { parseAddress } from "../core/addressing";
 import { KaskError } from "../core/errors";
-import { isGitRepositoryPath } from "./git";
 import type { KaskConfig } from "../types";
+
+export async function isGitRepositoryPath(absPath: string) {
+  try {
+    const st = await stat(absPath);
+
+    if (!st.isDirectory()) return false;
+
+    const dotGit = await lstat(join(absPath, ".git")).catch(() => null);
+
+    if (dotGit) return true;
+
+    const head = await lstat(join(absPath, "HEAD")).catch(() => null);
+
+    const objects = await lstat(join(absPath, "objects")).catch(() => null);
+
+    return Boolean(head?.isFile() && objects?.isDirectory());
+  } catch {
+    return false;
+  }
+}
 
 const SAFE_GIT_REMOTE_RE = /^(?:https?:\/\/|ssh:\/\/|git:\/\/|[^@\s/]+@[^:\s/]+:)/i;
 
