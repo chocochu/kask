@@ -17,7 +17,7 @@ Local-first skill package manager and MCP server for AI coding agents, built wit
 
 ## Requirements & Install
 
-Requires `git` and [Node.js](https://nodejs.org) >= 24.
+Requires `git` and [Node.js](https://nodejs.org) >= 24 (or [Bun](https://bun.sh) >= 1.4).
 
 ```sh
 # npm
@@ -26,8 +26,8 @@ npm install -g kask
 # bun
 bun add -g kask
 
-# Homebrew
-brew install chocochu/tap/kask
+# or run on demand
+npx kask --help
 ```
 
 ## Quick Start
@@ -92,7 +92,7 @@ Prefix any command with `KASK_BYPASS=1` to bypass hooks or shell shims intention
 
 ## Documentation
 
-Full command reference, supported agents table, architecture, and specification live in the [chocochu/kask](https://github.com/chocochu/kask) repository and [docs/SPEC.md](https://github.com/chocochu/kask/blob/main/docs/SPEC.md).
+Full guides, command reference, and architecture docs live at [kask.chocology.dev](https://kask.chocology.dev), in the [chocochu/kask](https://github.com/chocochu/kask) repository, and in [docs/SPEC.md](https://github.com/chocochu/kask/blob/main/docs/SPEC.md).
 
 ## License
 

@@ -4,6 +4,8 @@
 
 Local-first skill package manager and MCP server for AI coding agents, built with [Bun](https://bun.sh) and [CrustJS](https://crustjs.com).
 
+**Documentation:** [kask.chocology.dev](https://kask.chocology.dev)
+
 `kask` keeps downloaded [Agent Skills](https://agentskills.io/specification) in a **passive, repo-grouped vault** (`~/.kask/`) instead of dumping them into global `~/.agents/skills/`, activates only the skills relevant to each project, symlinks **only** to coding agents actually installed on your machine, and exposes progressive-disclosure vault search and activation over MCP.
 
 ## Why kask
@@ -17,31 +19,25 @@ Local-first skill package manager and MCP server for AI coding agents, built wit
 
 ## Requirements & Install
 
-Requires `git` and [Node.js](https://nodejs.org) >= 24 (or [Bun](https://bun.sh) >= 1.4). Development and builds use [Bun](https://bun.sh).
+Requires `git` and [Node.js](https://nodejs.org) >= 24 (or [Bun](https://bun.sh) >= 1.4).
 
-From this repository:
+```sh
+# npm
+npm install -g kask
+
+# bun
+bun add -g kask
+
+# or run on demand
+npx kask --help
+```
+
+To build or link from source:
 
 ```sh
 bun install
 bun run build
-```
-
-Run directly in development:
-
-```sh
-bun packages/kask/src/cli.ts --help
-```
-
-Or run the built Node bundle:
-
-```sh
 node packages/kask/.crust/root/bin/kask.js --help
-```
-
-Or link the `kask` binary globally from the workspace:
-
-```sh
-cd packages/kask && bun link
 ```
 
 ## Quick Start
