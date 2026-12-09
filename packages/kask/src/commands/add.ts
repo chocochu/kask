@@ -1,6 +1,7 @@
 import { declareOutput, defineCommand } from "@crustjs/core";
-import { multiselect } from "@crustjs/prompts";
+import { canPrompt, multiselect } from "@crustjs/prompts";
 import { bold, cyan, dim, green, yellow } from "@crustjs/style";
+import { KaskError } from "../core/errors";
 import { useTargets } from "../project/use";
 import { addToVault } from "../vault/add";
 import type { RouterStrategy } from "../types";
@@ -96,6 +97,22 @@ export const addCommand = defineCommand(
       })
       .output(declareOutput<Record<string, unknown>>())
       .action(async ({ args, flags, stdout, stderr }) => {
+        if (flags.pick) {
+          if ("json" in flags && flags.json === true) {
+            throw new KaskError(
+              "INVALID_ARGS",
+              "`--pick` is interactive and cannot be combined with `--json`. Pass `-s <skill>` or `--all` instead.",
+            );
+          }
+
+          if (!canPrompt()) {
+            throw new KaskError(
+              "INVALID_ARGS",
+              "`--pick` requires an interactive terminal (TTY). Pass `-s <skill>` or `--all` instead.",
+            );
+          }
+        }
+
         const result = await addToVault(args.source, {
           skills: flags.skill,
           all: flags.all,

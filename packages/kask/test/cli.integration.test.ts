@@ -336,4 +336,23 @@ describe("Phase 1: Core invariants, incremental transitions, adapters, --copy, g
 
     expect(trustedGh.action).toBe("allow");
   });
+
+  test("add --pick fails fast with INVALID_ARGS when non-interactive or combined with --json", async () => {
+    const sb = await makeSandbox();
+
+    const jsonPick = await sb.runCli(["add", "./missing-source", "--pick", "--json"]);
+
+    expect(jsonPick.exitCode).not.toBe(0);
+    expect(jsonPick.stdout).toBe("");
+
+    expect(JSON.parse(jsonPick.stderr)).toMatchObject({
+      code: "INVALID_ARGS",
+    });
+
+    const plainPick = await sb.runCli(["add", "./missing-source", "--pick"]);
+
+    expect(plainPick.exitCode).not.toBe(0);
+    expect(plainPick.stderr).toContain("--pick");
+    expect(plainPick.stderr).toContain("-s <skill>");
+  });
 });
