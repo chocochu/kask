@@ -59,7 +59,7 @@ Or print ready-to-paste JSON for a specific client (`--agent` defaults to `claud
 
 ## Tool Reference
 
-All 7 tools are exposed directly in `tools/list` with MCP annotations (`readOnlyHint`, `idempotentHint`, `destructiveHint`, `openWorldHint: false`). `project_unuse` sets `destructiveHint: true` because it removes managed links/copies from the project; the other 6 tools set `destructiveHint: false`.
+All 7 tools are exposed directly in `tools/list` with MCP annotations (`openWorldHint: false` on all tools): the 5 read-only tools set `readOnlyHint: true`, `project_use` sets `readOnlyHint: false`, `idempotentHint: true`, and `destructiveHint: false`, and `project_unuse` sets `readOnlyHint: false`, `idempotentHint: true`, and `destructiveHint: true` because it removes managed links or copies from the project.
 
 ### Vault Tools (Read-Only)
 

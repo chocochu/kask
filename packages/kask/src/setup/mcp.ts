@@ -21,7 +21,8 @@ import type { DetectedAgent, RuntimeEnv } from "../types";
 const CODEX_MCP_MARKER_START = "# >>> kask mcp";
 const CODEX_MCP_MARKER_END = "# <<< kask mcp";
 
-const EPHEMERAL_CACHE_RE = /(?:^|[\\/])(?:_npx|bunx-[^\\/]*|pnpm-dlx[^\\/]*)(?:[\\/]|$)/i;
+const EPHEMERAL_CACHE_RE =
+  /(?:^|[\\/])(?:_npx|bunx-[^\\/]*|pnpm-dlx[^\\/]*|pnpm[\\/]dlx)(?:[\\/]|$)/i;
 
 const PACKAGED_KASK_ENTRY_RE =
   /(?:^|[\\/])node_modules[\\/]kask[\\/]|(?:^|[\\/])\.pnpm[\\/].*kask/i;

@@ -14,6 +14,7 @@ import { extractSkillTags, sanitizeSkillName, validateSkillDirectory } from "../
 import { putTree } from "../core/store";
 import { readProjectState } from "../project/io";
 import { readVaultLock, withVaultLock, writeVaultLock } from "../vault/catalog";
+import { resolveLocalRepoIdentity } from "../vault/add";
 import {
   isExternalManagedSymlink,
   scanLegacyAgentSymlinks,
@@ -255,7 +256,9 @@ export async function runMigrate(options: MigrateOptions = {}) {
       const exactMatch = vaultByDigest.get(digest);
 
       if (exactMatch) {
-        const isAlreadyLocalSame = exactMatch.repoKey === `_local/${skillName}`;
+        const isAlreadyLocalSame =
+          exactMatch.repoKey === `_local/${skillName}` ||
+          exactMatch.repoKey.startsWith(`_local/${skillName}-`);
 
         items.push({
           name: skillName,
@@ -277,7 +280,13 @@ export async function runMigrate(options: MigrateOptions = {}) {
         continue;
       }
 
-      const localRepoKey = `_local/${skillName}`;
+      const { repoKey: localRepoKey } = resolveLocalRepoIdentity(
+        vault,
+        `_local/${skillName}`,
+        skillName,
+        resolvedDir,
+      );
+
       const existingLocal = vault.repos[localRepoKey]?.skills[skillName];
 
       if (existingLocal && existingLocal.treeDigest !== digest) {
@@ -365,9 +374,23 @@ export async function runMigrate(options: MigrateOptions = {}) {
         for (const item of toImport) {
           const resolvedDir = await realpath(item.observedPath);
 
+          const { repoKey, repoName } = resolveLocalRepoIdentity(
+            currentVault,
+            `_local/${item.name}`,
+            item.name,
+            resolvedDir,
+          );
+
           const stored = await putTree(resolvedDir, env);
 
-          const repoKey = item.destinationRepoKey ?? `_local/${item.name}`;
+          const existingRepo = currentVault.repos[repoKey];
+          const existingSkill = existingRepo?.skills[item.name];
+
+          if (existingSkill && existingSkill.treeDigest !== stored.digest) {
+            applied.skipped.push(item.observedPath);
+
+            continue;
+          }
 
           const skillRec: VaultSkillRecord = {
             name: item.name,
@@ -382,22 +405,30 @@ export async function runMigrate(options: MigrateOptions = {}) {
             ...(item.tags && item.tags.length > 0 ? { tags: item.tags } : {}),
           };
 
-          const repoRec: VaultRepoRecord = {
-            source: resolvedDir,
-            sourceType: "local",
-            host: "local",
-            owner: "_local",
-            repo: item.name,
-            ref: "local",
-            selection: "all",
-            detectedRouter: null,
-            availableSkills: [item.name],
-            skills: {
-              [item.name]: skillRec,
-            },
-          };
+          if (existingRepo) {
+            existingRepo.skills[item.name] = skillRec;
 
-          currentVault.repos[repoKey] = repoRec;
+            if (!existingRepo.availableSkills.includes(item.name)) {
+              existingRepo.availableSkills = [...existingRepo.availableSkills, item.name].sort();
+            }
+          } else {
+            const repoRec: VaultRepoRecord = {
+              source: resolvedDir,
+              sourceType: "local",
+              host: "local",
+              owner: "_local",
+              repo: repoName,
+              ref: "local",
+              selection: "all",
+              detectedRouter: null,
+              availableSkills: [item.name],
+              skills: {
+                [item.name]: skillRec,
+              },
+            };
+
+            currentVault.repos[repoKey] = repoRec;
+          }
 
           applied.imported.push(`${repoKey}#${item.name}`);
         }

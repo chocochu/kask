@@ -354,10 +354,10 @@ export async function atomicReplaceWithSymlink(absPath: string, target: string) 
 
   await createDirSymlink(target, tmpLink);
 
-  const needsBackupSwap =
+  const needsBackupSwap = Boolean(
     existing &&
-    ((existing.isDirectory() && !existing.isSymbolicLink()) ||
-      (process.platform === "win32" && existing.isSymbolicLink()));
+    (process.platform === "win32" || (existing.isDirectory() && !existing.isSymbolicLink())),
+  );
 
   if (needsBackupSwap) {
     const backup = join(

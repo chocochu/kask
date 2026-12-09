@@ -87,13 +87,13 @@ Print a shell function that intercepts `npx skills`, `pnpx skills`, and `bunx sk
   <Tab value="zsh">
     ```sh
     kask setup --shell zsh          # print shim to stdout
-    kask setup --shell zsh --write  # update ~/.zshrc
+    kask setup --shell zsh --write  # update $ZDOTDIR/.zshrc (default ~/.zshrc)
     ```
   </Tab>
   <Tab value="bash">
     ```sh
     kask setup --shell bash
-    kask setup --shell bash --write # update ~/.bashrc
+    kask setup --shell bash --write # update ~/.bash_profile (macOS) or ~/.bashrc
     ```
   </Tab>
   <Tab value="fish">

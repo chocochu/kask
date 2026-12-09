@@ -5,7 +5,7 @@ import { loadPackagedSkills } from "@crustjs/skills";
 import { needsAdapterLink, resolveAgentGlobalSkillsDir } from "../agents/capabilities";
 import { computeTreeDigest, copySkillTree } from "../core/digest";
 import { KaskError } from "../core/errors";
-import { createDirSymlink } from "../core/fs";
+import { createDirSymlink, resolveCanonicalPath } from "../core/fs";
 import { digestToDirName, getBundledSkillsDir, getGlobalSkillsDir } from "../core/paths";
 import type { SetupActionRecord } from "./fs";
 import type { DetectedAgent, RuntimeEnv } from "../types";
@@ -188,6 +188,8 @@ export async function setupBundledSkills(
   const skills = resolveBundledSkillSources();
   const sharedDir = getGlobalSkillsDir(options.env);
 
+  const canonicalSharedDir = await resolveCanonicalPath(sharedDir);
+
   const globalAdapters = detected.filter((a) => a.active && needsAdapterLink(a.capability, true));
 
   for (const skill of skills) {
@@ -221,7 +223,9 @@ export async function setupBundledSkills(
     for (const agent of globalAdapters) {
       const agentSkillsDir = resolveAgentGlobalSkillsDir(agent.capability, options.env);
 
-      if (!agentSkillsDir || resolve(agentSkillsDir) === resolve(sharedDir)) continue;
+      if (!agentSkillsDir || (await resolveCanonicalPath(agentSkillsDir)) === canonicalSharedDir) {
+        continue;
+      }
 
       const agentLink = join(agentSkillsDir, skill.name);
       const relTarget = relative(dirname(agentLink), sharedLink);

@@ -317,4 +317,80 @@ describe("Phase 2: Stack suggest and inventory-first migrate", () => {
       ),
     ).toBe(true);
   });
+
+  test("skips symlinked adapter dirs aliasing .agents/skills and disambiguates migrate --apply collisions without dropping vault repos", async () => {
+    const sb = await makeSandbox();
+
+    await mkdir(join(sb.home, ".claude"), { recursive: true });
+
+    await symlink("../.agents/skills", join(sb.home, ".claude", "skills"));
+
+    expect((await sb.runCli(["setup", "--skills", "--json"])).exitCode).toBe(0);
+
+    expect(
+      await readFile(join(sb.home, ".agents", "skills", "kask", "SKILL.md"), "utf8"),
+    ).toContain("name: kask");
+
+    const localSrc = join(sb.root, "src");
+
+    await mkdir(join(localSrc, "alpha"), { recursive: true });
+
+    await mkdir(join(localSrc, "beta"), { recursive: true });
+
+    await writeFile(join(localSrc, "alpha", "SKILL.md"), makeSkillMd("alpha", "Alpha skill"));
+
+    await writeFile(join(localSrc, "beta", "SKILL.md"), makeSkillMd("beta", "Beta skill"));
+
+    expect((await sb.runCli(["add", localSrc])).exitCode).toBe(0);
+
+    const proj = await sb.makeProject("aliased-adapter-proj", { git: true });
+
+    await mkdir(join(proj, ".claude"), { recursive: true });
+
+    await symlink("../.agents/skills", join(proj, ".claude", "skills"));
+
+    const useRes = await sb.runCli(["use", "_local/src#alpha", "--project", proj, "--json"]);
+
+    expect(useRes.exitCode).toBe(0);
+    expect(JSON.parse(useRes.stdout).adapters).toEqual([]);
+
+    expect(await readFile(join(proj, ".agents", "skills", "alpha", "SKILL.md"), "utf8")).toContain(
+      "name: alpha",
+    );
+
+    const copyUse = await sb.runCli([
+      "use",
+      "_local/src#beta",
+      "--copy",
+      "--project",
+      proj,
+      "--json",
+    ]);
+
+    expect(copyUse.exitCode).toBe(0);
+
+    expect(await readFile(join(proj, ".agents", "skills", "beta", "SKILL.md"), "utf8")).toContain(
+      "name: beta",
+    );
+
+    const unmanagedSrc = join(sb.home, ".agents", "skills", "src");
+
+    await mkdir(unmanagedSrc, { recursive: true });
+
+    await writeFile(join(unmanagedSrc, "SKILL.md"), makeSkillMd("src", "Standalone src skill"));
+
+    const migrateRes = await sb.runCli(["migrate", "--apply", "--json"]);
+
+    expect(migrateRes.exitCode).toBe(0);
+
+    const listRes = await sb.runCli(["list", "--json"]);
+
+    expect(listRes.exitCode).toBe(0);
+
+    const skillIds = (JSON.parse(listRes.stdout).skills as Array<{ id: string }>).map((s) => s.id);
+
+    expect(skillIds).toContain("_local/src#alpha");
+    expect(skillIds).toContain("_local/src#beta");
+    expect(skillIds.some((id) => /^_local\/src-[0-9a-f]{6}#src$/.test(id))).toBe(true);
+  });
 });

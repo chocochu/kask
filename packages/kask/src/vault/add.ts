@@ -7,7 +7,7 @@ import { readVaultLock, withVaultLock, writeVaultLock } from "./catalog";
 import { evaluateTrust, fetchSource, storeDiscoveredSkills } from "./discover";
 import type { RuntimeEnv, VaultLock, VaultRepoRecord, VaultSkillRecord } from "../types";
 
-function resolveLocalRepoIdentity(
+export function resolveLocalRepoIdentity(
   vault: VaultLock,
   defaultRepoKey: string,
   defaultRepoName: string,

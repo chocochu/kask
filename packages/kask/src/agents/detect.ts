@@ -1,6 +1,7 @@
 import { stat } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import which from "which";
+import { resolveCanonicalPath } from "../core/fs";
 import { getHomeDir, getProjectSkillsDir } from "../core/paths";
 import { AGENT_CAPABILITIES, needsAdapterLink, resolveAgentGlobalSkillsDir } from "./capabilities";
 import type { AgentCapability, DetectedAgent, KaskConfig, RuntimeEnv } from "../types";
@@ -248,4 +249,27 @@ export function collectAllowedSkillRoots(
   }
 
   return [...roots];
+}
+
+export async function resolveDistinctAdapterDirs(
+  adapters: ReadonlyArray<AgentCapability>,
+  scopeRoot: string,
+  globalScope: boolean,
+  env: RuntimeEnv = process.env,
+) {
+  const canonicalSkillsDir = await resolveCanonicalPath(getProjectSkillsDir(scopeRoot));
+
+  const distinct: Array<{ id: string; baseDir: string }> = [];
+
+  for (const adapter of adapters) {
+    const baseDir = globalScope
+      ? resolveAgentGlobalSkillsDir(adapter, env)
+      : join(scopeRoot, adapter.projectDir);
+
+    if (!baseDir || (await resolveCanonicalPath(baseDir)) === canonicalSkillsDir) continue;
+
+    distinct.push({ id: adapter.id, baseDir });
+  }
+
+  return distinct;
 }

@@ -1,10 +1,14 @@
 import { lstat, mkdir, rm } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { resolveAgentGlobalSkillsDir } from "../agents/capabilities";
-import { collectAllowedSkillRoots, resolveActiveAdapters } from "../agents/detect";
+import { basename, dirname, isAbsolute, join, relative } from "node:path";
+import {
+  collectAllowedSkillRoots,
+  resolveActiveAdapters,
+  resolveDistinctAdapterDirs,
+} from "../agents/detect";
 import { formatCanonicalSkillId } from "../core/addressing";
 import { computeMaterializedCopyDigest, computeTreeDigest, hasGitMetadata } from "../core/digest";
 import { KaskError } from "../core/errors";
+import { resolveCanonicalPath } from "../core/fs";
 import { syncGitInfoExclude } from "../core/git-exclude";
 import { getProjectLockPath, getProjectSkillsDir, getProjectStatePath } from "../core/paths";
 import { assertTreePresent } from "../core/store";
@@ -76,6 +80,8 @@ export async function reconcileProject(options: {
 
   const adapters = await resolveActiveAdapters(config, globalScope, env);
 
+  const activeAdapterDirs = await resolveDistinctAdapterDirs(adapters, scopeRoot, globalScope, env);
+
   const allowedSkillRoots = collectAllowedSkillRoots(scopeRoot, globalScope, env);
   const warnings: string[] = [];
 
@@ -118,16 +124,8 @@ export async function reconcileProject(options: {
       ...(params.expectedDigest !== undefined ? { expectedDigest: params.expectedDigest } : {}),
     });
 
-    for (const adapter of adapters) {
-      const adapterBaseDir = globalScope
-        ? resolveAgentGlobalSkillsDir(adapter, env)
-        : join(scopeRoot, adapter.projectDir);
-
-      if (!adapterBaseDir) continue;
-
-      if (resolve(adapterBaseDir) === resolve(getProjectSkillsDir(scopeRoot))) continue;
-
-      const adapterAbs = join(adapterBaseDir, params.publicName);
+    for (const adapter of activeAdapterDirs) {
+      const adapterAbs = join(adapter.baseDir, params.publicName);
       const adapterKey = makeStateKey(scopeRoot, adapterAbs);
       const relTarget = relative(dirname(adapterAbs), canonicalAbs);
 
@@ -259,18 +257,30 @@ export async function reconcileProject(options: {
 
     await assertProjectMetadataWritable(scopeRoot, metadataPaths);
 
-    const staleKeys = Object.keys(currentState.managed).filter((key) => !desired.has(key));
+    const desiredCanonicalPaths = new Set<string>();
 
     for (const dest of desired.values()) {
       await assertDestinationWithinAllowedRoots(dest.absPath, scopeRoot, allowedSkillRoots);
+
+      desiredCanonicalPaths.add(
+        join(await resolveCanonicalPath(dirname(dest.absPath)), basename(dest.absPath)),
+      );
     }
 
-    for (const staleKey of staleKeys) {
-      await assertDestinationWithinAllowedRoots(
-        resolveStateKeyPath(scopeRoot, staleKey),
-        scopeRoot,
-        allowedSkillRoots,
-      );
+    const staleKeys: string[] = [];
+
+    for (const key of Object.keys(currentState.managed)) {
+      if (desired.has(key)) continue;
+
+      const absPath = resolveStateKeyPath(scopeRoot, key);
+
+      const staleCanonical = join(await resolveCanonicalPath(dirname(absPath)), basename(absPath));
+
+      if (desiredCanonicalPaths.has(staleCanonical)) continue;
+
+      await assertDestinationWithinAllowedRoots(absPath, scopeRoot, allowedSkillRoots);
+
+      staleKeys.push(key);
     }
 
     const copyDigestCache = new Map<string, string>();
@@ -479,7 +489,7 @@ export async function reconcileProject(options: {
     return {
       lock: nextLock,
       state: nextState,
-      adapters: adapters.map((a) => a.id),
+      adapters: activeAdapterDirs.map((a) => a.id),
       warnings,
       installedPaths: installedPaths.sort(),
       removedPaths: removedPaths.sort(),

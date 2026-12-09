@@ -217,7 +217,7 @@ bun run lint      # Type-aware oxlint (--deny-warnings)
 bun run test      # Run packages/kask test suite
 bun run build     # Build package artifacts via CrustJS
 bun run publint   # Verify built package layout
-bun run check     # Run format check, lint, tests, and publint
+bun run check     # Run format check, lint, typecheck, knip, tests, and publint
 ```
 
 ## Credits
