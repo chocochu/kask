@@ -21,7 +21,7 @@ export function createVaultMcpTools(allowedRoots: ReadonlyArray<string>, env: Ru
         .flags({
           group: {
             type: "string",
-            description: "Optional repository or owner filter (e.g. emilkowalski/skills)",
+            description: "Optional repository or owner filter (e.g. vercel-labs/agent-skills)",
           },
         })
         .output(declareOutput<Record<string, unknown>>())

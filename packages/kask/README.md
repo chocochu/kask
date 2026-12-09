@@ -37,16 +37,16 @@ npx kask --help
 
 ```sh
 # 1. Fetch skills into the passive vault (~/.kask/)
-kask add emilkowalski/skills
-kask add emilkowalski/skills -s animate        # fetch a single skill
-kask add emilkowalski/skills --pick            # interactive selection
-kask add ./local-skill --use                   # add a local directory and activate
+kask add vercel-labs/agent-skills
+kask add vercel-labs/agent-skills -s react-best-practices   # fetch a single skill
+kask add anthropics/skills --pick                           # interactive selection
+kask add ./local-skill --use                                # add a local directory and activate
 
 # 2. Activate skills in the current project
-kask use emilkowalski/skills#animate           # flat top-level skill
-kask use emilkowalski/skills --pack            # multi-skill repo as a router pack
-kask use emilkowalski/skills#animate --manual  # explicit-invocation wrapper (disable-model-invocation)
-kask use emilkowalski/skills#animate --copy    # self-contained git-trackable copy
+kask use vercel-labs/agent-skills#react-best-practices      # flat top-level skill
+kask use anthropics/skills --pack                           # multi-skill repo as a router pack
+kask use anthropics/skills#pdf --manual                     # explicit-invocation wrapper (disable-model-invocation)
+kask use vercel-labs/agent-skills#react-best-practices --copy  # self-contained git-trackable copy
 
 # 3. Inspect status, suggestions, and health
 kask status

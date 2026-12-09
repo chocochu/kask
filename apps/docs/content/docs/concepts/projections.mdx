@@ -15,19 +15,19 @@ When you activate skills with `kask use`, `kask` either links directly to `~/.ka
 Activating individual skills places each skill directly at `.agents/skills/<name>`:
 
 ```sh
-kask use emilkowalski/skills#animate
-kask use emilkowalski/skills --flat   # expose every skill in a repo top-level
+kask use anthropics/skills#frontend-design
+kask use anthropics/skills --flat   # expose every skill in a repo top-level
 ```
 
 ### Generated router pack (`--pack` / `--pack=generate`)
 
-Activating a whole multi-skill repository (`kask use emilkowalski/skills`) defaults to router pack mode (`defaults.wholeRepoMode: "router"` in `config.json`). You can also request it explicitly with `--pack`, `--pack=generate`, or `--pack --pack-strategy generate`.
+Activating a whole multi-skill repository (`kask use anthropics/skills`) defaults to router pack mode (`defaults.wholeRepoMode: "router"` in `config.json`). You can also request it explicitly with `--pack`, `--pack=generate`, or `--pack --pack-strategy generate`.
 
 Router pack mode bundles the repository behind a single generated navigator `SKILL.md` with member skills linked under `kask-skills/<member>/` (avoiding collisions with any upstream `skills/` folder):
 
 ```sh
-kask use emilkowalski/skills --pack
-kask use emilkowalski/skills --pack=generate
+kask use anthropics/skills --pack
+kask use anthropics/skills --pack=generate
 ```
 
 - The public directory name defaults to `<owner>` when the repository name is literally `skills` or `agent-skills` and unambiguous, otherwise `<owner>-<repo>`. Override with `--name <custom>`.
@@ -39,17 +39,17 @@ kask use emilkowalski/skills --pack=generate
 If a repository ships its own router skill (detected in `vault-lock.json` as `detectedRouter`), `--pack=upstream` (or `--pack --pack-strategy upstream`) preserves that router `SKILL.md` verbatim and appends a fenced `<!-- kask:router-index -->` mapping member skills to `./kask-skills/<name>/SKILL.md`:
 
 ```sh
-kask use emilkowalski/skills --pack=upstream
-kask use emilkowalski/skills --pack --pack-strategy upstream
+kask use getsentry/skills --pack=upstream
+kask use getsentry/skills --pack --pack-strategy upstream
 ```
 
 ### Incremental pack edits
 
 ```sh
-kask use emilkowalski/skills#choreograph --into-pack   # add inside pack without top-level promotion
-kask use emilkowalski/skills#choreograph               # promote top-level while pack is active
-kask unuse emilkowalski/skills#animate --unpromote     # remove top-level link, keep inside pack
-kask unuse emilkowalski/skills#animate --from-pack     # remove member from router pack
+kask use anthropics/skills#pdf --into-pack             # add inside pack without top-level promotion
+kask use anthropics/skills#pdf                         # promote top-level while pack is active
+kask unuse anthropics/skills#frontend-design --unpromote  # remove top-level link, keep inside pack
+kask unuse anthropics/skills#frontend-design --from-pack  # remove member from router pack
 ```
 
 ### Manual invocation wrapper (`--manual`)
@@ -60,7 +60,7 @@ kask unuse emilkowalski/skills#animate --from-pack     # remove member from rout
 - `agents/openai.yaml` with `policy.allow_implicit_invocation: false` merged while preserving unrelated keys
 
 ```sh
-kask use emilkowalski/skills#animate --manual
+kask use anthropics/skills#pdf --manual
 ```
 
 `kask` reports which detected agents honor these flags (`claude-code`, `cursor`, `github-copilot`, `codex`) and which may still index skill descriptions.

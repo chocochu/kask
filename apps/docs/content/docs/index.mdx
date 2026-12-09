@@ -41,10 +41,10 @@ Next, run \`kask agents --json\`, \`kask migrate --dry-run --json\`, and \`kask 
 Download a repository (or a single skill) into `~/.kask/` without turning it on globally:
 
 ```sh
-kask add emilkowalski/skills
-kask add emilkowalski/skills -s animate        # save just one skill
-kask add emilkowalski/skills --pick            # pick interactively in a terminal
-kask add ./local-skill --use                   # import a local folder and activate it now
+kask add vercel-labs/agent-skills
+kask add vercel-labs/agent-skills -s react-best-practices   # save just one skill
+kask add anthropics/skills --pick                           # pick interactively in a terminal
+kask add ./local-skill --use                                # import a local folder and activate it now
 ```
 </Step>
 
@@ -54,10 +54,10 @@ kask add ./local-skill --use                   # import a local folder and activ
 Activate a single skill, bundle an entire repository behind one router skill, or make a skill manual-only:
 
 ```sh
-kask use emilkowalski/skills#animate           # flat top-level skill
-kask use emilkowalski/skills --pack            # multi-skill repo as a single router pack
-kask use emilkowalski/skills#animate --manual  # explicit / or $ invocation only
-kask use emilkowalski/skills#animate --copy    # self-contained copy you can commit to git
+kask use vercel-labs/agent-skills#react-best-practices      # flat top-level skill
+kask use anthropics/skills --pack                           # multi-skill repo as a single router pack
+kask use anthropics/skills#pdf --manual                     # explicit / or $ invocation only
+kask use vercel-labs/agent-skills#react-best-practices --copy  # self-contained copy you can commit to git
 ```
 </Step>
 
@@ -96,31 +96,17 @@ kask install --frozen
 </Step>
 </Steps>
 
-## `kask` vs `npx skills`
-
-`kask` is fully compatible with standard [Agent Skills](https://agentskills.io/specification) repositories, so you can install the same skill repos—and migrate existing `npx skills` setups with [`kask migrate`](/docs/guides/migration). Here is how the two workflows differ:
-
-| Capability | `npx skills` | `kask` |
-| --- | --- | --- |
-| **Default install behavior** | Installs straight into `~/.agents/skills/` or active tool folders | Saves into a passive `~/.kask/` library; nothing activates globally unless you pass `-g` |
-| **Tool folders created** | Links across selected agent folders (can leave extra or dangling links behind) | Uses `.agents/skills/` for 15 universal agents; links `.claude/`, `.cline/`, `.trae/`, `.continue/` only when detected or pinned |
-| **Multi-skill repos** | Exposes every selected skill at the top level | Defaults whole-repo activation to a single `--pack` router skill (with `--flat` and `--manual` options) |
-| **Version isolation** | Updating a global skill changes it for every project using it | Snapshots are immutable (`store/trees/sha256-<digest>/`); projects stay pinned until you run `kask upgrade` |
-| **Git & CI reproducibility** | Tracks installs in `.skill-lock.json` | Self-sufficient `.agents/skills-lock.json` for `kask install --frozen` on a clean machine; hides local symlinks in `.git/info/exclude` without touching `.gitignore` |
-| **Agent-driven discovery** | CLI only | Built-in 7-tool `kask mcp` server for searching, inspecting, suggesting, and activating skills mid-turn (`includeContent: true`) |
-| **Switching over** | — | `kask migrate` snapshots existing installs safely; `kask setup` can reroute `npx skills` calls automatically |
-
 ## Next Steps
 
 <Cards>
   <Card title="Installation" href="/docs/installation">
     Install with npm, pnpm, or bun, or run from source.
   </Card>
+  <Card title="kask vs npx skills" href="/docs/comparison">
+    Side-by-side feature comparison and how kask differs from global installs.
+  </Card>
   <Card title="Migration" href="/docs/guides/migration">
     Bring over existing npx skills, dotagents, or ~/.agents/skills setups safely.
-  </Card>
-  <Card title="Supported Agents" href="/docs/guides/supported-agents">
-    Capability matrix for all 19 supported coding agents.
   </Card>
   <Card title="MCP Server" href="/docs/guides/mcp-server">
     Let coding agents search your library and activate skills on demand.

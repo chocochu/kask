@@ -1,0 +1,54 @@
+---
+title: kask vs npx skills
+description: Side-by-side comparison of kask and Vercel's npx skills CLI.
+icon: scale
+---
+
+`kask` works with the same standard [Agent Skills](https://agentskills.io/specification) repositories as `npx skills`, so you can install any existing skill repo and switch back or migrate at any time. The difference is in **how skills are stored, scoped to projects, and discovered by coding agents**.
+
+## Feature Comparison
+
+| Feature | `kask` | `npx skills` |
+| --- | --- | --- |
+| Standard Agent Skills (`SKILL.md`) repos | <Yes /> | <Yes /> |
+| Passive local library (`~/.kask/`) without polluting `~/.agents/skills/` | <Yes /> | <No /> |
+| Only links adapter folders for tools installed on your machine | <Yes /> | <No /> |
+| Immutable per-project version pins (`store/trees/sha256-...`) | <Yes /> | <No /> |
+| Self-sufficient project lockfile (`install --frozen` from empty vault) | <Yes /> | <Partial label=".skill-lock.json" /> |
+| Multi-skill router packs (`--pack` / `--pack=upstream`) | <Yes /> | <No /> |
+| Manual-only invocation wrapper (`--manual`) | <Yes /> | <No /> |
+| Local symlinks hidden via `.git/info/exclude` (never edits `.gitignore`) | <Yes /> | <No /> |
+| Self-contained git-trackable copies (`--copy`) | <Yes /> | <Yes /> |
+| Non-interactive by default with `--json` on every command | <Yes /> | <Partial label="Flags vary" /> |
+| Built-in MCP server (search, inspect, suggest, same-turn activation) | <Yes /> | <No /> |
+| Stack-aware skill suggestions (`kask suggest`) | <Yes /> | <No /> |
+| Reroute hooks & shell shim for existing `npx skills` workflows | <Yes /> | <No /> |
+
+## Where You Feel the Difference
+
+### Quiet global scope, clean agent context
+
+With `npx skills`, adding skills globally drops them straight into `~/.agents/skills/` and links them across selected tool folders, so every repo sees every skill. With `kask`, `kask add` only saves snapshots into `~/.kask/`; nothing enters a project or global `~/.agents/skills/` until you run `kask use` (or pass `-g`).
+
+### Updates that never break other repos
+
+Because `kask` keeps every fetched snapshot immutable under `~/.kask/store/trees/sha256-<digest>/`, running `kask update` refreshes your local library without changing any active project. Each project stays on its pinned revision until you explicitly run `kask upgrade`.
+
+### Compact router packs for large skill repos
+
+When a repository ships 10 or 20 skills, exposing all of them top-level crowds `/` and `$` pickers and burns context on every turn. `kask use <owner>/<repo>` defaults to a single `--pack` router skill that links member skills inside `kask-skills/`, while still letting you promote individual skills top-level when you want them.
+
+### On-demand discovery over MCP
+
+Instead of pre-loading skills you might need once a month, `kask mcp` gives coding agents direct read-only search over `~/.kask/` (`vault_list`, `vault_search`, `vault_inspect`) and root-checked project activation (`project_status`, `project_suggest`, `project_use`, `project_unuse`), including `includeContent: true` so the agent can use a newly activated skill in the same turn.
+
+## Ready to Switch?
+
+<Cards>
+  <Card title="Migration Guide" href="/docs/guides/migration">
+    Audit and snapshot existing npx skills, dotagents, or ~/.agents/skills installs safely.
+  </Card>
+  <Card title="Setup & Reroute" href="/docs/guides/setup-and-reroute">
+    Wire MCP, agent hooks, and a shell shim so legacy npx skills commands route through kask.
+  </Card>
+</Cards>

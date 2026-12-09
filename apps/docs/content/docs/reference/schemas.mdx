@@ -22,13 +22,13 @@ Global user preferences, adapter overrides, trust policy, and named `@presets`:
   "trust": {
     "mode": "warn",            // "open" | "warn" | "strict"
     "hosts": ["github.com"],
-    "orgs": [],                // e.g. ["github.com/emilkowalski"]
+    "orgs": [],                // e.g. ["github.com/vercel-labs"]
     "repos": []                // e.g. ["github.com/getsentry/skills"]
   },
   "presets": {
     "frontend": [
-      "emilkowalski/skills#animate",
-      "vercel-labs/agent-skills#react-best-practices"
+      "vercel-labs/agent-skills#react-best-practices",
+      "anthropics/skills#frontend-design"
     ]
   },
   "defaults": {
@@ -48,24 +48,24 @@ Catalog of repositories and snapshots currently stored in the local vault:
 {
   "version": 1,
   "repos": {
-    "github.com/emilkowalski/skills": {
-      "source": "https://github.com/emilkowalski/skills.git",
+    "github.com/acme/skills": {
+      "source": "https://github.com/acme/skills.git",
       "sourceType": "git",                // optional: "git" | "local"
       "host": "github.com",
-      "owner": "emilkowalski",
+      "owner": "acme",
       "repo": "skills",
       "ref": "main",
       "selection": "all",                 // "all" | string[]
-      "detectedRouter": "ask-emil",       // optional detected upstream router skill
-      "availableSkills": ["animate", "ask-emil", "choreograph"],
+      "detectedRouter": "acme-router",    // optional detected upstream router skill
+      "availableSkills": ["deploy", "acme-router", "review"],
       "skills": {
-        "animate": {
-          "name": "animate",
-          "sourcePath": "skills/animate",
+        "deploy": {
+          "name": "deploy",
+          "sourcePath": "skills/deploy",
           "commitSha": "abc123...",
           "treeDigest": "sha256:...",
           "description": "...",
-          "tags": ["motion", "css"],      // optional metadata tags
+          "tags": ["ci", "release"],      // optional metadata tags
           "hasScripts": false,
           "hasNativeInvocationFeatures": false,
           "installedAt": "2026-12-09T09:00:00Z",
@@ -101,26 +101,26 @@ Committed, self-sufficient project lockfile used by `kask install --frozen`:
   "projectionVersion": 1,
   "entries": [
     {
-      "id": "github.com/emilkowalski/skills#animate",
-      "publicName": "animate",
+      "id": "github.com/acme/skills#deploy",
+      "publicName": "deploy",
       "kind": "skill",                    // "skill" | "pack"
       "mode": "flat",                     // "flat" | "manual" (for kind: "skill")
       "delivery": "symlink",              // "symlink" | "copy"
       "source": {
         "type": "git",                    // "git" | "local"
-        "locator": "https://github.com/emilkowalski/skills.git",
+        "locator": "https://github.com/acme/skills.git",
         "host": "github.com",
-        "owner": "emilkowalski",
+        "owner": "acme",
         "repo": "skills",
         "ref": "main",
         "commitSha": "abc123...",
-        "sourcePath": "skills/animate"
+        "sourcePath": "skills/deploy"
       },
       "treeDigest": "sha256:..."
     },
     {
-      "id": "github.com/emilkowalski/skills",
-      "publicName": "emilkowalski",
+      "id": "github.com/acme/skills",
+      "publicName": "acme",
       "kind": "pack",
       "mode": "router",                   // "router" (for kind: "pack")
       "routerStrategy": "generate",       // "generate" | "upstream"
@@ -129,8 +129,8 @@ Committed, self-sufficient project lockfile used by `kask install --frozen`:
       "delivery": "symlink",
       "members": [
         {
-          "name": "animate",
-          "sourcePath": "skills/animate",
+          "name": "deploy",
+          "sourcePath": "skills/deploy",
           "commitSha": "abc123...",
           "treeDigest": "sha256:...",
           "description": "...",           // optional cached member summary
@@ -139,9 +139,9 @@ Committed, self-sufficient project lockfile used by `kask install --frozen`:
       ],
       "source": {
         "type": "git",
-        "locator": "https://github.com/emilkowalski/skills.git",
+        "locator": "https://github.com/acme/skills.git",
         "host": "github.com",
-        "owner": "emilkowalski",
+        "owner": "acme",
         "repo": "skills",
         "ref": "main"
       }
@@ -158,16 +158,16 @@ Machine-local ownership tracking (automatically added to `.git/info/exclude`):
 {
   "version": 1,
   "managed": {
-    ".agents/skills/animate": {
-      "entryId": "github.com/emilkowalski/skills#animate",
+    ".agents/skills/deploy": {
+      "entryId": "github.com/acme/skills#deploy",
       "kind": "symlink",                  // "symlink" | "copy" | "projection"
       "target": "/home/user/.kask/store/trees/sha256-...",
       "treeDigest": "sha256:..."
     },
-    ".claude/skills/animate": {
-      "entryId": "github.com/emilkowalski/skills#animate",
+    ".claude/skills/deploy": {
+      "entryId": "github.com/acme/skills#deploy",
       "kind": "symlink",
-      "target": "../../.agents/skills/animate",
+      "target": "../../.agents/skills/deploy",
       "adapter": "claude-code",
       "createdDirs": [".claude/skills"]
     }

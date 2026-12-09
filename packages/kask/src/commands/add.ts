@@ -15,8 +15,8 @@ export const addCommand = defineCommand(
   {
     description: "Fetch a skill repository or local skill directory into the passive vault",
     examples: [
-      "kask add emilkowalski/skills",
-      "kask add emilkowalski/skills -s animate --use",
+      "kask add vercel-labs/agent-skills",
+      "kask add anthropics/skills -s frontend-design --use",
       "kask add ./local-skill --use",
     ],
   },

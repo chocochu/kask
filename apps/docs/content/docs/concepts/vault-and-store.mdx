@@ -30,11 +30,11 @@ Unlike tools that install every downloaded skill straight into global `~/.agents
       </Folder>
     </Folder>
     <Folder name="vault" defaultOpen>
-      <Folder name="emilkowalski/skills" defaultOpen>
-        <File name="animate -> ../../../store/trees/sha256-..." />
-        <File name="choreograph -> ../../../store/trees/sha256-..." />
+      <Folder name="vercel-labs/agent-skills" defaultOpen>
+        <File name="react-best-practices -> ../../../store/trees/sha256-..." />
+        <File name="web-design-guidelines -> ../../../store/trees/sha256-..." />
       </Folder>
-      <Folder name="gitlab.com/org/skills">
+      <Folder name="gitlab.com/acme/skills">
         <File name="deploy -> ../../../../store/trees/sha256-..." />
       </Folder>
       <Folder name="_local">
@@ -75,9 +75,9 @@ Every fetched, generated, and projected skill is validated against the [Agent Sk
 Fetching individual skills from a repository preserves existing pins:
 
 ```sh
-kask add emilkowalski/skills -s animate       # selection: ["animate"]
-kask add emilkowalski/skills -s choreograph   # merges to ["animate", "choreograph"] without mutating animate
-kask add emilkowalski/skills --all            # upgrades selection to "all" (follows new skills on update)
+kask add vercel-labs/agent-skills -s react-best-practices   # selection: ["react-best-practices"]
+kask add vercel-labs/agent-skills -s web-design-guidelines  # merges without mutating existing pins
+kask add vercel-labs/agent-skills --all                     # upgrades selection to "all" (follows new skills on update)
 ```
 
 Use `kask outdated` for a fast `git ls-remote` check without downloading trees, then `kask update --diff` to advance the vault catalog. Active projects stay pinned until you run `kask upgrade`.

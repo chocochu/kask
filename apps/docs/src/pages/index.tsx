@@ -28,9 +28,12 @@ export function getConfig() {
 
 const quickstartLines = [
   { command: "npm install -g kask", comment: "or pnpm add -g kask / bun add -g kask" },
-  { command: "kask add emilkowalski/skills", comment: "fetch into passive ~/.kask/ vault" },
-  { command: "kask use emilkowalski/skills#animate", comment: "activate in this project" },
-  { command: "kask use emilkowalski/skills --pack", comment: "or bundle behind a router pack" },
+  { command: "kask add vercel-labs/agent-skills", comment: "fetch into passive ~/.kask/ vault" },
+  {
+    command: "kask use vercel-labs/agent-skills#react-best-practices",
+    comment: "activate in this project",
+  },
+  { command: "kask use anthropics/skills --pack", comment: "or bundle behind a router pack" },
   { command: "kask install --frozen", comment: "reproduce cleanly on CI" },
 ] as const;
 
@@ -81,9 +84,9 @@ Store [Agent Skills](https://agentskills.io/specification) in a passive, repo-gr
 
 ~~~sh
 npm install -g kask
-kask add emilkowalski/skills
-kask use emilkowalski/skills#animate
-kask use emilkowalski/skills --pack
+kask add vercel-labs/agent-skills
+kask use vercel-labs/agent-skills#react-best-practices
+kask use anthropics/skills --pack
 kask install --frozen
 ~~~
 
@@ -97,6 +100,7 @@ kask install --frozen
 
 - [Getting Started](/docs)
 - [Installation](/docs/installation)
+- [kask vs npx skills](/docs/comparison)
 - [Vault & Immutable Store](/docs/concepts/vault-and-store)
 - [Addressing & Presets](/docs/concepts/addressing)
 - [Projections & Router Packs](/docs/concepts/projections)
@@ -220,8 +224,8 @@ kask install --frozen
               <Folder name="bundled">
                 <File name="kask-migrate-and-reroute/sha256-.../" />
               </Folder>
-              <Folder name="vault/emilkowalski/skills" defaultOpen>
-                <File name="animate -> store/trees/..." />
+              <Folder name="vault/vercel-labs/agent-skills" defaultOpen>
+                <File name="react-best-practices -> store/trees/..." />
               </Folder>
             </Folder>
           </Files>
@@ -232,12 +236,12 @@ kask install --frozen
                 <File name="skills-lock.json (committed)" />
                 <File name=".kask-state.json (git-excluded)" />
                 <Folder name="skills" defaultOpen>
-                  <File name="animate -> ~/.kask/store/trees/..." />
-                  <File name="emilkowalski -> store/projections/..." />
+                  <File name="react-best-practices -> ~/.kask/store/trees/..." />
+                  <File name="anthropics -> store/projections/..." />
                 </Folder>
               </Folder>
               <Folder name=".claude/skills (only if detected)">
-                <File name="animate -> ../../.agents/skills/animate" />
+                <File name="react-best-practices -> ../../.agents/skills/react-best-practices" />
               </Folder>
             </Folder>
           </Files>

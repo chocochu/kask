@@ -47,16 +47,16 @@ node packages/kask/.crust/root/bin/kask.js --help
 
 ```sh
 # 1. Fetch skills into the passive vault (~/.kask/)
-kask add emilkowalski/skills
-kask add emilkowalski/skills -s animate        # fetch a single skill
-kask add emilkowalski/skills --pick            # interactive selection
-kask add ./local-skill --use                   # add a local directory and activate
+kask add vercel-labs/agent-skills
+kask add vercel-labs/agent-skills -s react-best-practices   # fetch a single skill
+kask add anthropics/skills --pick                           # interactive selection
+kask add ./local-skill --use                                # add a local directory and activate
 
 # 2. Activate skills in the current project
-kask use emilkowalski/skills#animate           # flat top-level skill
-kask use emilkowalski/skills --pack            # multi-skill repo as a router pack
-kask use emilkowalski/skills#animate --manual  # explicit-invocation wrapper (disable-model-invocation)
-kask use emilkowalski/skills#animate --copy    # self-contained git-trackable copy
+kask use vercel-labs/agent-skills#react-best-practices      # flat top-level skill
+kask use anthropics/skills --pack                           # multi-skill repo as a router pack
+kask use anthropics/skills#pdf --manual                     # explicit-invocation wrapper (disable-model-invocation)
+kask use vercel-labs/agent-skills#react-best-practices --copy  # self-contained git-trackable copy
 
 # 3. Inspect status, suggestions, and health
 kask status
@@ -77,7 +77,7 @@ Every command supports `--json` for machine-readable output.
 ## Addressing & Activation Modes
 
 - **Repository**: `owner/repo` (GitHub shorthand), `host/owner/repo`, full git URL (`https://...`, `git@...`), or local path (`./path`, `/abs/path`).
-- **Skill**: `<repo>#<skill-name>` (e.g., `emilkowalski/skills#animate`). Slashes always mean `owner/repo`, never a skill name.
+- **Skill**: `<repo>#<skill-name>` (e.g., `vercel-labs/agent-skills#react-best-practices`). Slashes always mean `owner/repo`, never a skill name.
 - **Ref pinning**: `<repo>@<ref>` or `<repo>@<ref>#<skill-name>`.
 - **Shorthand**: `<skill>` or `<owner>#<skill>` resolves only when unambiguous in the local vault.
 - **Presets**: `@<preset-name>` (managed via `kask preset set|list|remove`), expanded into concrete entries when written to `.agents/skills-lock.json`.

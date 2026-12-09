@@ -17,8 +17,8 @@ export const useCommand = defineCommand(
     description:
       "Activate vault skills, repositories, or @presets in the current project (or globally with -g)",
     examples: [
-      "kask use emilkowalski/skills#animate",
-      "kask use emilkowalski/skills --pack",
+      "kask use vercel-labs/agent-skills#react-best-practices",
+      "kask use anthropics/skills --pack",
       "kask use @frontend",
     ],
   },
