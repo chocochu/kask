@@ -3,16 +3,26 @@ export interface ShelfRepo {
   skills: string[];
 }
 
-export interface SkillMatch {
-  score: number;
-  signals: string[];
+export interface ToolPart {
+  kind: "tool";
+  tool: "project_suggest" | "vault_search" | "vault_inspect" | "project_use";
+  summary: string;
+  input: string;
+  output: string;
 }
 
-export interface TraceCall {
-  tool: string;
-  args: string;
-  result: string;
+export interface TextPart {
+  kind: "text";
+  text: string;
+}
+
+export type TranscriptPart = ToolPart | TextPart;
+
+export interface Candidate {
+  skill: string;
   signals?: string[];
+  query?: string;
+  skipped?: string;
 }
 
 export interface DiscoveryProject {
@@ -22,11 +32,9 @@ export interface DiscoveryProject {
   dir: string;
   manifest: string;
   task: string;
-  matches: Record<string, SkillMatch>;
-  search?: { query: string; skill: string };
-  linked: string[];
-  calls: TraceCall[];
-  reply: string;
+  signals: string[];
+  candidates: Candidate[];
+  parts: TranscriptPart[];
 }
 
 export const shelf: ShelfRepo[] = [
@@ -37,10 +45,18 @@ export const shelf: ShelfRepo[] = [
 
 export const shelfSize = shelf.reduce((total, group) => total + group.skills.length, 0);
 
-export function skillRef(name: string) {
-  const group = shelf.find((item) => item.skills.includes(name));
+export function skillRepo(name: string) {
+  return shelf.find((item) => item.skills.includes(name))?.repo;
+}
 
-  return group ? `${group.repo}#${name}` : name;
+export function skillRef(name: string) {
+  const repo = skillRepo(name);
+
+  return repo ? `${repo}#${name}` : name;
+}
+
+export function linkedSkills(project: DiscoveryProject) {
+  return project.candidates.filter((item) => !item.skipped).map((item) => item.skill);
 }
 
 export const discoveryProjects: DiscoveryProject[] = [
@@ -51,53 +67,106 @@ export const discoveryProjects: DiscoveryProject[] = [
     dir: "~/code/storefront",
     manifest: "package.json",
     task: "Redesign the product page, then deploy a preview.",
-    matches: {
-      "deploy-to-vercel": { score: 88, signals: ["vercel"] },
-      "frontend-design": { score: 54, signals: ["frontend"] },
-      "webapp-testing": { score: 27, signals: ["frontend"] },
-      "web-design-guidelines": { score: 16, signals: ["vercel"] },
-    },
-    linked: ["frontend-design", "deploy-to-vercel"],
-    calls: [
+    signals: [
+      "next",
+      "nextjs",
+      "react",
+      "react-dom",
+      "frontend",
+      "tailwind",
+      "tailwindcss",
+      "css",
+      "vercel",
+      "analytics",
+      "typescript",
+      "ts",
+      "javascript",
+      "node",
+    ],
+    candidates: [
+      { skill: "deploy-to-vercel", signals: ["vercel"] },
+      { skill: "frontend-design", signals: ["frontend"] },
+      { skill: "webapp-testing", signals: ["frontend"], skipped: "Not needed for this task" },
+      { skill: "web-design-guidelines", signals: ["vercel"], skipped: "Not needed for this task" },
+    ],
+    parts: [
       {
+        kind: "tool",
         tool: "project_suggest",
-        args: '{ "projectDir": "~/code/storefront" }',
-        signals: [
-          "css",
-          "frontend",
-          "next",
-          "nextjs",
-          "react",
-          "tailwind",
-          "tailwindcss",
-          "ts",
-          "typescript",
-          "vercel",
-          "analytics",
-          "react-dom",
-          "javascript",
-          "node",
-        ],
-        result: "Scored 4 of 8 saved skills against `package.json`.",
+        summary: "package.json",
+        input: `{ "projectDir": "~/code/storefront" }`,
+        output: `{
+  "projectDir": "~/code/storefront",
+  "signals": [
+    { "signal": "next", "source": "package.json:next", "weight": 18 },
+    { "signal": "frontend", "source": "package.json:react", "weight": 18 },
+    { "signal": "vercel", "source": "package.json:@vercel/analytics", "weight": 16 },
+    … 11 more
+  ],
+  "suggestions": [
+    { "id": "vercel-labs/agent-skills#deploy-to-vercel", "score": 88, "matchedSignals": ["vercel"] },
+    { "id": "anthropics/skills#frontend-design", "score": 54, "matchedSignals": ["frontend"] },
+    { "id": "anthropics/skills#webapp-testing", "score": 27, "matchedSignals": ["frontend"] },
+    { "id": "vercel-labs/agent-skills#web-design-guidelines", "score": 16, "matchedSignals": ["vercel"] }
+  ]
+}`,
       },
       {
+        kind: "text",
+        text: "`deploy-to-vercel` and `frontend-design` cover this task. I'll check both before linking them.",
+      },
+      {
+        kind: "tool",
         tool: "vault_inspect",
-        args: '{ "ref": "frontend-design" }',
-        result: "Guidance for building or reshaping UI. No scripts.",
+        summary: "deploy-to-vercel",
+        input: `{ "ref": "deploy-to-vercel" }`,
+        output: `{
+  "id": "vercel-labs/agent-skills#deploy-to-vercel",
+  "description": "Deploy applications and websites to Vercel. …",
+  "hasScripts": false,
+  "directories": { "scripts": [], "references": [], "assets": [] }
+}`,
       },
       {
+        kind: "tool",
         tool: "vault_inspect",
-        args: '{ "ref": "deploy-to-vercel" }',
-        result: "Deploys apps to Vercel, including preview deployments. No scripts.",
+        summary: "frontend-design",
+        input: `{ "ref": "frontend-design" }`,
+        output: `{
+  "id": "anthropics/skills#frontend-design",
+  "description": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. …",
+  "hasScripts": false,
+  "directories": { "scripts": [], "references": [], "assets": [] }
+}`,
       },
       {
+        kind: "tool",
         tool: "project_use",
-        args: '{ "targets": ["frontend-design", "deploy-to-vercel"], "includeContent": true }',
-        result: "Linked both and returned their `SKILL.md` files.",
+        summary: "deploy-to-vercel, frontend-design",
+        input: `{
+  "projectDir": "~/code/storefront",
+  "targets": ["deploy-to-vercel", "frontend-design"],
+  "includeContent": true
+}`,
+        output: `{
+  "projectDir": "~/code/storefront",
+  "filesystem": {
+    "installed": [
+      { "publicName": "deploy-to-vercel", "delivery": "symlink", "path": "~/code/storefront/.agents/skills/deploy-to-vercel" },
+      { "publicName": "frontend-design", "delivery": "symlink", "path": "~/code/storefront/.agents/skills/frontend-design" }
+    ]
+  },
+  "contents": {
+    "deploy-to-vercel": "---\\nname: deploy-to-vercel\\n…",
+    "frontend-design": "---\\nname: frontend-design\\n…"
+  }
+}`,
+      },
+      {
+        kind: "text",
+        text: "Following `frontend-design`, I'll settle type, color, and layout in a short plan before editing the page. Then I'll deploy a preview, not production, as `deploy-to-vercel` asks.",
       },
     ],
-    reply:
-      "Following `frontend-design`, I'll settle type, color, and layout in a short plan before editing the page. Then I'll deploy a preview, not production, as `deploy-to-vercel` asks.",
   },
   {
     id: "invoices",
@@ -106,36 +175,90 @@ export const discoveryProjects: DiscoveryProject[] = [
     dir: "~/code/invoices",
     manifest: "pyproject.toml",
     task: "Generate this month's invoices as PDFs.",
-    matches: {
-      xlsx: { score: 30, signals: ["python"] },
-    },
-    search: { query: "invoice pdf", skill: "pdf" },
-    linked: ["pdf"],
-    calls: [
+    signals: ["python", "fastapi", "pydantic", "sqlalchemy"],
+    candidates: [
+      { skill: "xlsx", signals: ["python"], skipped: "Spreadsheets, not PDFs" },
+      { skill: "pdf", query: "invoice pdf" },
+    ],
+    parts: [
       {
+        kind: "tool",
         tool: "project_suggest",
-        args: '{ "projectDir": "~/code/invoices" }',
-        signals: ["python", "fastapi", "pydantic", "sqlalchemy"],
-        result: "Only `xlsx` matches, on `python`. Nothing for PDFs.",
+        summary: "pyproject.toml",
+        input: `{ "projectDir": "~/code/invoices" }`,
+        output: `{
+  "projectDir": "~/code/invoices",
+  "signals": [
+    { "signal": "python", "source": "pyproject.toml", "weight": 20 },
+    { "signal": "fastapi", "source": "python:fastapi", "weight": 18 },
+    { "signal": "pydantic", "source": "python:pydantic", "weight": 18 },
+    { "signal": "sqlalchemy", "source": "python:sqlalchemy", "weight": 18 }
+  ],
+  "suggestions": [
+    { "id": "anthropics/skills#xlsx", "score": 30, "matchedSignals": ["python"] }
+  ]
+}`,
       },
       {
+        kind: "text",
+        text: "Only `xlsx` matches, on `python`, and nothing here handles PDFs. I'll search the vault instead.",
+      },
+      {
+        kind: "tool",
         tool: "vault_search",
-        args: '{ "query": "invoice pdf" }',
-        result: "`pdf` matches by name and description.",
+        summary: '"invoice pdf"',
+        input: `{ "query": "invoice pdf" }`,
+        output: `{
+  "query": "invoice pdf",
+  "count": 1,
+  "matches": [
+    {
+      "id": "anthropics/skills#pdf",
+      "score": 7.5,
+      "matchedFields": ["name", "description"],
+      "hasScripts": true
+    }
+  ]
+}`,
       },
       {
+        kind: "tool",
         tool: "vault_inspect",
-        args: '{ "ref": "pdf" }',
-        result: "Reads, merges, and creates PDFs. Ships 8 Python scripts.",
+        summary: "pdf",
+        input: `{ "ref": "pdf" }`,
+        output: `{
+  "id": "anthropics/skills#pdf",
+  "description": "Use this skill whenever the user wants to do anything with PDF files. This includes reading or extracting text/tables, creating new PDFs, merging/splitting, and filling forms. …",
+  "hasScripts": true,
+  "directories": {
+    "scripts": ["scripts/fill_fillable_fields.py", "scripts/extract_form_field_info.py", … 6 more]
+  }
+}`,
       },
       {
+        kind: "tool",
         tool: "project_use",
-        args: '{ "targets": ["pdf"], "includeContent": true }',
-        result: "Linked `pdf` and returned its `SKILL.md`.",
+        summary: "pdf",
+        input: `{
+  "projectDir": "~/code/invoices",
+  "targets": ["pdf"],
+  "includeContent": true
+}`,
+        output: `{
+  "projectDir": "~/code/invoices",
+  "filesystem": {
+    "installed": [
+      { "publicName": "pdf", "delivery": "symlink", "path": "~/code/invoices/.agents/skills/pdf" }
+    ]
+  },
+  "contents": { "pdf": "---\\nname: pdf\\n…" }
+}`,
+      },
+      {
+        kind: "text",
+        text: "Following `pdf`, I'll build each invoice with reportlab's `SimpleDocTemplate` and write one file per customer.",
       },
     ],
-    reply:
-      "Following `pdf`, I'll build each invoice with reportlab's `SimpleDocTemplate` and write one file per customer.",
   },
   {
     id: "api",
@@ -144,45 +267,89 @@ export const discoveryProjects: DiscoveryProject[] = [
     dir: "~/code/api",
     manifest: "package.json",
     task: "Review my branch before I open a pull request.",
-    matches: {
-      "webapp-testing": { score: 81, signals: ["testing"] },
-      "code-review": { score: 54, signals: ["sentry", "testing"] },
-      xlsx: { score: 27, signals: ["api"] },
-    },
-    linked: ["code-review"],
-    calls: [
+    signals: [
+      "hono",
+      "api",
+      "sentry",
+      "observability",
+      "vitest",
+      "testing",
+      "zod",
+      "validation",
+      "typescript",
+      "ts",
+      "javascript",
+      "node",
+    ],
+    candidates: [
       {
+        skill: "webapp-testing",
+        signals: ["testing"],
+        skipped: "Drives a browser; this API has no UI",
+      },
+      { skill: "code-review", signals: ["sentry", "testing"] },
+      { skill: "xlsx", signals: ["api"], skipped: "Not needed for this task" },
+    ],
+    parts: [
+      {
+        kind: "tool",
         tool: "project_suggest",
-        args: '{ "projectDir": "~/code/api" }',
-        signals: [
-          "api",
-          "hono",
-          "observability",
-          "sentry",
-          "testing",
-          "ts",
-          "typescript",
-          "validation",
-          "vitest",
-          "zod",
-          "node",
-          "javascript",
-        ],
-        result:
-          "Scored 3 of 8 saved skills. `webapp-testing` ranks first, but it drives a browser and this API has no UI.",
+        summary: "package.json",
+        input: `{ "projectDir": "~/code/api" }`,
+        output: `{
+  "projectDir": "~/code/api",
+  "signals": [
+    { "signal": "hono", "source": "package.json:hono", "weight": 18 },
+    { "signal": "sentry", "source": "package.json:@sentry/node", "weight": 18 },
+    { "signal": "testing", "source": "package.json:vitest", "weight": 18 },
+    … 9 more
+  ],
+  "suggestions": [
+    { "id": "anthropics/skills#webapp-testing", "score": 81, "matchedSignals": ["testing"] },
+    { "id": "getsentry/skills#code-review", "score": 54, "matchedSignals": ["sentry", "testing"] },
+    { "id": "anthropics/skills#xlsx", "score": 27, "matchedSignals": ["api"] }
+  ]
+}`,
       },
       {
+        kind: "text",
+        text: "`webapp-testing` ranks first, but it drives a browser and this API has no UI. `code-review` fits the task.",
+      },
+      {
+        kind: "tool",
         tool: "vault_inspect",
-        args: '{ "ref": "code-review" }',
-        result: "Sentry's review practices for security, performance, and tests. No scripts.",
+        summary: "code-review",
+        input: `{ "ref": "code-review" }`,
+        output: `{
+  "id": "getsentry/skills#code-review",
+  "description": "Perform code reviews following Sentry engineering practices. Covers security, performance, testing, and design review. …",
+  "hasScripts": false,
+  "directories": { "scripts": [], "references": [], "assets": [] }
+}`,
       },
       {
+        kind: "tool",
         tool: "project_use",
-        args: '{ "targets": ["code-review"], "includeContent": true }',
-        result: "Linked `code-review` and returned its `SKILL.md`.",
+        summary: "code-review",
+        input: `{
+  "projectDir": "~/code/api",
+  "targets": ["code-review"],
+  "includeContent": true
+}`,
+        output: `{
+  "projectDir": "~/code/api",
+  "filesystem": {
+    "installed": [
+      { "publicName": "code-review", "delivery": "symlink", "path": "~/code/api/.agents/skills/code-review" }
+    ]
+  },
+  "contents": { "code-review": "---\\nname: code-review\\n…" }
+}`,
+      },
+      {
+        kind: "text",
+        text: "Following `code-review`, I'm checking the diff for runtime errors, N+1 queries, breaking API changes, and missing tests.",
       },
     ],
-    reply:
-      "Following `code-review`, I'm checking the diff for runtime errors, N+1 queries, breaking API changes, and missing tests.",
   },
 ];

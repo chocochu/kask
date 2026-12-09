@@ -10,6 +10,7 @@ import {
 } from "../components/landing/content";
 import {
   discoveryProjects,
+  linkedSkills,
   shelf,
   shelfSize,
   skillRef,
@@ -60,8 +61,12 @@ const shelfRepos = listFormat.format(shelf.map((group) => code(group.repo)));
 
 const discoveryRows = discoveryProjects
   .map((project) => {
-    const tools = [...new Set(project.calls.map((call) => code(call.tool)))].join(", ");
-    const linked = project.linked.map((name) => code(skillRef(name))).join(", ");
+    const tools = [
+      ...new Set(project.parts.flatMap((part) => (part.kind === "tool" ? [code(part.tool)] : []))),
+    ].join(", ");
+    const linked = linkedSkills(project)
+      .map((name) => code(skillRef(name)))
+      .join(", ");
 
     return `| ${code(project.dir)} (${code(project.manifest)}) | ${project.task} | ${tools} | ${linked} |`;
   })

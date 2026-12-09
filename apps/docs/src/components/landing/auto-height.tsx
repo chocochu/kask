@@ -28,7 +28,9 @@ export function AutoHeight({ children }: { children: ReactNode }) {
       transition={{ duration: 0.4 }}
       className="overflow-hidden"
     >
-      <div ref={ref}>{children}</div>
+      <div ref={ref} className="flow-root">
+        {children}
+      </div>
     </motion.div>
   );
 }

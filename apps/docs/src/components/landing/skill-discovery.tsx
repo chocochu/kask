@@ -1,334 +1,496 @@
 "use client";
 
 import { Tabs } from "@base-ui/react/tabs";
-import { AnimatePresence, motion } from "motion/react";
-import { useState, type ReactNode } from "react";
-import { AutoHeight } from "./auto-height";
+import { motion, useInView, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import {
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockHeader,
+  CodeBlockTitle,
+} from "@/components/ui/code-block";
+import { Message, MessageContent } from "@/components/ui/message";
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace";
+import { cn } from "@/lib/utils";
+import { KaskMark } from "../brand";
+import { InlineCode } from "../inline-code";
 import {
   discoveryProjects,
-  shelf,
+  linkedSkills,
   shelfSize,
+  skillRepo,
+  type Candidate,
   type DiscoveryProject,
-  type TraceCall,
+  type ToolPart,
+  type TranscriptPart,
 } from "./discovery-data";
-import { InlineCode } from "../inline-code";
+
+type PartState = "pending" | "running" | "done";
+
+type Segment =
+  | { kind: "tools"; start: number; calls: ToolPart[] }
+  | { kind: "text"; start: number; text: string };
 
 const indicatorTransition = { type: "spring", bounce: 0, duration: 0.45 } as const;
 
-const tileStagger = 0.03;
-
-const shelfOrder = new Map(
-  shelf.flatMap((group) => group.skills).map((name, index) => [name, index]),
-);
-
-const tileStyles = {
-  idle: "border-transparent bg-fd-accent",
-  candidate: "border-fd-border bg-elevated shadow-(--kask-shadow-soft)",
-  linked:
-    "border-fd-primary/45 bg-[color-mix(in_oklab,var(--color-fd-primary)_9%,var(--color-elevated))] shadow-(--kask-shadow-soft)",
+const pacing = {
+  start: 600,
+  text: 450,
+  tool: { project_suggest: 1100, vault_search: 900, vault_inspect: 700, project_use: 1000 },
 } as const;
+
+const fade = "transition-[opacity,visibility] duration-300";
+
+const hidden = "invisible opacity-0";
+
+const icons = {
+  tool: [
+    "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z",
+  ],
+  replay: ["M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5"],
+  file: [
+    "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z",
+    "M14 2v4a2 2 0 0 0 2 2h4",
+    "M16 13H8",
+    "M16 17H8",
+  ],
+  folder: [
+    "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
+  ],
+  link: ["m15 10 5 5-5 5", "M4 4v7a4 4 0 0 0 4 4h12"],
+  check: ["M20 6 9 17l-5-5"],
+} as const;
+
+function durationOf(part: TranscriptPart) {
+  return part.kind === "tool" ? pacing.tool[part.tool] : pacing.text;
+}
+
+function toSegments(parts: TranscriptPart[]) {
+  const segments: Segment[] = [];
+
+  parts.forEach((part, index) => {
+    const last = segments.at(-1);
+
+    if (part.kind === "text") {
+      segments.push({ kind: "text", start: index, text: part.text });
+    } else if (last?.kind === "tools") {
+      last.calls.push(part);
+    } else {
+      segments.push({ kind: "tools", start: index, calls: [part] });
+    }
+  });
+
+  return segments;
+}
 
 export function SkillDiscovery() {
   const [projectId, setProjectId] = useState(discoveryProjects[0]?.id);
+  const [progress, setProgress] = useState(0);
+  const [interacted, setInteracted] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(rootRef, { once: true, amount: 0.3 });
+  const reduceMotion = useReducedMotion();
   const project = discoveryProjects.find((item) => item.id === projectId) ?? discoveryProjects[0];
+  const total = project?.parts.length ?? 0;
+  const active = inView || interacted;
+
+  useEffect(() => {
+    const part = project?.parts[progress];
+
+    if (!active || !part) {
+      return;
+    }
+
+    if (reduceMotion) {
+      setProgress(total);
+
+      return;
+    }
+
+    const delay = durationOf(part) + (progress === 0 ? pacing.start : 0);
+    const timer = setTimeout(() => setProgress(progress + 1), delay);
+
+    return () => clearTimeout(timer);
+  }, [active, progress, project, reduceMotion, total]);
 
   if (!project) {
     return null;
   }
 
+  const restart = (id = project.id) => {
+    const next = discoveryProjects.find((item) => item.id === id) ?? project;
+
+    setProjectId(next.id);
+    setProgress(reduceMotion ? next.parts.length : 0);
+    setInteracted(true);
+  };
+
+  const stateOf = (index: number): PartState => {
+    if (index < progress) {
+      return "done";
+    }
+
+    return index === progress && active && !reduceMotion && project.parts[index]?.kind === "tool"
+      ? "running"
+      : "pending";
+  };
+
   return (
-    <Tabs.Root value={project.id} onValueChange={(value: string) => setProjectId(value)}>
-      <Tabs.List
-        aria-label="Project the agent is working in"
-        className="grid grid-cols-3 gap-1 rounded-xl bg-fd-accent p-1 sm:inline-grid"
-      >
-        {discoveryProjects.map((item) => (
-          <Tabs.Tab
-            key={item.id}
-            value={item.id}
-            className="group relative min-w-0 cursor-pointer rounded-lg px-2.5 py-2 text-start sm:min-w-36 sm:px-4"
-          >
-            {item.id === project.id ? (
-              <motion.span
-                layoutId="discovery-project-indicator"
-                transition={indicatorTransition}
-                className="absolute inset-0 rounded-lg bg-elevated shadow-(--kask-shadow-soft)"
-              />
-            ) : null}
-            <span className="relative block truncate font-mono text-[13px] font-medium text-fd-muted-foreground transition-colors duration-200 group-hover:text-fd-foreground group-data-active:text-fd-foreground">
-              {item.name}
-            </span>
-            <span className="relative mt-0.5 block text-xs leading-4 text-fd-muted-foreground">
-              {item.stack}
-            </span>
-          </Tabs.Tab>
-        ))}
-      </Tabs.List>
-
-      <Tabs.Panel
+    <div ref={rootRef}>
+      <Tabs.Root
         value={project.id}
-        className="mt-8 grid gap-10 focus-visible:outline-offset-8 sm:mt-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr] lg:gap-x-14 lg:gap-y-8"
+        onValueChange={(value: string) => restart(value)}
+        className="overflow-hidden rounded-2xl border border-fd-border bg-fd-popover shadow-(--kask-shadow-raised)"
       >
-        <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-          <p className="text-xs font-medium text-fd-muted-foreground">
-            You, in{" "}
-            <Swap id={project.dir} className="inline-block font-mono">
-              {project.dir}
-            </Swap>
-          </p>
-          <AutoHeight>
-            <Swap id={project.task} className="block pt-2">
-              <span className="block text-lg/7 font-medium tracking-[-0.012em] text-pretty text-fd-foreground">
-                {project.task}
-              </span>
-            </Swap>
-          </AutoHeight>
-        </div>
-
-        <Shelf project={project} />
-
-        <div className="min-w-0 lg:col-start-1 lg:row-start-2">
-          <p className="text-xs font-medium text-fd-muted-foreground">Agent</p>
-          <AutoHeight>
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={project.id}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.18 }}
+        <div className="flex items-center justify-between gap-3 border-b border-fd-border pe-2 ps-1.5">
+          <Tabs.List aria-label="Project the agent is working in" className="flex min-w-0">
+            {discoveryProjects.map((item) => (
+              <Tabs.Tab
+                key={item.id}
+                value={item.id}
+                className="relative h-11 cursor-pointer px-3 font-mono text-[13px] font-medium text-fd-muted-foreground transition-colors duration-200 hover:text-fd-foreground focus-visible:-outline-offset-2 data-active:text-fd-foreground"
               >
-                <ol
-                  aria-label="MCP tool calls"
-                  className="mt-3 space-y-4 border-s border-fd-border"
-                >
-                  {project.calls.map((call) => (
-                    <Call key={call.args} call={call} project={project} />
-                  ))}
-                </ol>
-                <p className="mt-5 text-[14.5px] leading-6 text-pretty text-fd-foreground">
-                  <InlineCode text={project.reply} />
-                </p>
-              </motion.div>
-            </AnimatePresence>
-          </AutoHeight>
-          <p className="mt-8 border-t border-fd-border pt-4 text-xs leading-5 text-pretty text-fd-muted-foreground">
-            <InlineCode text="Project tools only work inside folders you pass to `--allow-root`." />
-          </p>
+                {item.name}
+                {item.id === project.id ? (
+                  <motion.span
+                    layoutId="discovery-project-indicator"
+                    transition={indicatorTransition}
+                    className="absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-fd-primary"
+                  />
+                ) : null}
+              </Tabs.Tab>
+            ))}
+          </Tabs.List>
+          <button
+            type="button"
+            onClick={() => restart()}
+            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium text-fd-muted-foreground transition-colors duration-200 hover:bg-fd-accent hover:text-fd-foreground"
+          >
+            <Icon paths={icons.replay} className="size-3.5" />
+            <span className="max-sm:sr-only">Replay</span>
+          </button>
         </div>
-      </Tabs.Panel>
-    </Tabs.Root>
+
+        <Tabs.Panel
+          value={project.id}
+          className="grid focus-visible:-outline-offset-2 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]"
+        >
+          <div className="flex min-w-0 flex-col gap-6 p-5 sm:p-6">
+            <Message align="end">
+              <MessageContent>
+                <Bubble
+                  align="end"
+                  variant="muted"
+                  className="max-w-[88%] *:data-[slot=bubble-content]:bg-fd-accent"
+                >
+                  <BubbleContent className="rounded-2xl px-3.5 py-2 text-[14.5px] leading-6 text-fd-foreground">
+                    {project.task}
+                  </BubbleContent>
+                </Bubble>
+              </MessageContent>
+            </Message>
+
+            <Message>
+              <MessageContent className="gap-4">
+                {toSegments(project.parts).map((segment) =>
+                  segment.kind === "tools" ? (
+                    <Trace key={`${project.id}:${segment.start}`}>
+                      {segment.calls.map((call, offset) => (
+                        <ToolCall
+                          key={`${project.id}:${segment.start + offset}`}
+                          call={call}
+                          state={stateOf(segment.start + offset)}
+                        />
+                      ))}
+                    </Trace>
+                  ) : (
+                    <p
+                      key={`${project.id}:${segment.start}`}
+                      className={cn(
+                        "text-[14.5px] leading-6 text-pretty",
+                        segment.start === total - 1
+                          ? "text-fd-foreground"
+                          : "text-fd-muted-foreground",
+                        fade,
+                        stateOf(segment.start) !== "done" && hidden,
+                      )}
+                    >
+                      <InlineCode text={segment.text} />
+                    </p>
+                  ),
+                )}
+              </MessageContent>
+            </Message>
+          </div>
+
+          <RepoState project={project} progress={progress} />
+        </Tabs.Panel>
+      </Tabs.Root>
+
+      <p className="mt-4 text-xs leading-5 text-pretty text-fd-muted-foreground">
+        <InlineCode text="Project tools only work inside folders you pass to `--allow-root`." />
+      </p>
+    </div>
   );
 }
 
-function Call({ call, project }: { call: TraceCall; project: DiscoveryProject }) {
-  const matched = new Set(Object.values(project.matches).flatMap((match) => match.signals));
+function ToolCall({ call, state }: { call: ToolPart; state: PartState }) {
+  const label = (
+    <>
+      <TraceIcon>
+        <Icon paths={icons.tool} />
+      </TraceIcon>
+      <TraceTitle className="whitespace-normal [overflow-wrap:anywhere]">
+        <span className="sr-only">{state === "running" ? "Running " : "Called "}</span>
+        <span className="font-mono text-[12.5px] text-fd-foreground">{call.tool}</span>{" "}
+        {call.summary}
+      </TraceTitle>
+    </>
+  );
+
+  if (state !== "done") {
+    return (
+      <TraceLine
+        status={state === "running" ? "running" : undefined}
+        className={cn(fade, state === "pending" && hidden)}
+      >
+        {label}
+      </TraceLine>
+    );
+  }
 
   return (
-    <li className="ps-4">
-      <p className="font-mono text-[12.5px] leading-5 [overflow-wrap:anywhere]">
-        <span className="font-medium text-fd-foreground">{call.tool}</span>{" "}
-        <span className="text-fd-muted-foreground">{call.args}</span>
-      </p>
-      {call.signals ? (
-        <div className="mt-2">
-          <p className="text-xs text-fd-muted-foreground">
-            Signals from <InlineCode text={`\`${project.manifest}\``} />
-          </p>
-          <ul className="mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5 font-mono text-xs leading-5">
-            {call.signals.map((signal) =>
-              matched.has(signal) ? (
-                <li key={signal} className="text-fd-foreground">
+    <TraceCollapsible>
+      <TraceCollapsibleTrigger>
+        <TraceLine>{label}</TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent className="space-y-2">
+        <Payload title="Input" code={call.input} />
+        <Payload title="Output" code={call.output} />
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+  );
+}
+
+function Payload({ title, code }: { title: string; code: string }) {
+  return (
+    <CodeBlock size="sm">
+      <CodeBlockHeader>
+        <CodeBlockTitle>{title}</CodeBlockTitle>
+      </CodeBlockHeader>
+      <CodeBlockContent wrap className="max-h-72 text-[11.5px]">
+        {code}
+      </CodeBlockContent>
+    </CodeBlock>
+  );
+}
+
+function RepoState({ project, progress }: { project: DiscoveryProject; progress: number }) {
+  const finished = (tool: ToolPart["tool"]) =>
+    progress > project.parts.findIndex((part) => part.kind === "tool" && part.tool === tool);
+  const scanned = finished("project_suggest");
+  const linked = finished("project_use");
+  const matched = new Set(project.candidates.flatMap((candidate) => candidate.signals ?? []));
+  const linkedNames = linkedSkills(project);
+
+  return (
+    <div className="min-w-0 border-t border-fd-border bg-fd-card/70 p-5 sm:p-6 lg:border-s lg:border-t-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <p className="font-mono text-[13px] font-medium text-fd-foreground">{project.dir}</p>
+        <p className="text-xs text-fd-muted-foreground">{project.stack}</p>
+      </div>
+
+      <ol className="mt-6 space-y-7">
+        <Stage
+          icon={<Icon paths={icons.file} />}
+          title={project.manifest}
+          meta={`${project.signals.length} signals`}
+        >
+          <ul
+            aria-label={`Signals in ${project.manifest}`}
+            className={cn(
+              "flex flex-wrap gap-x-2.5 gap-y-1 font-mono text-xs leading-5 text-fd-muted-foreground transition-opacity duration-500",
+              !scanned && "opacity-40",
+            )}
+          >
+            {project.signals.map((signal) =>
+              matched.has(signal) && scanned ? (
+                <li key={signal}>
                   <Matched>{signal}</Matched>
                   <span className="sr-only"> (matched a saved skill)</span>
                 </li>
               ) : (
-                <li key={signal} className="text-fd-muted-foreground">
-                  {signal}
-                </li>
+                <li key={signal}>{signal}</li>
               ),
             )}
           </ul>
-        </div>
-      ) : null}
-      <p className="mt-1 text-[13.5px] leading-6 text-pretty text-fd-muted-foreground">
-        <InlineCode text={call.result} />
-      </p>
+        </Stage>
+
+        <Stage
+          icon={<KaskMark className="size-4" />}
+          title="~/.kask/"
+          meta={`${shelfSize} saved skills, ${project.candidates.length} matched`}
+        >
+          <ul className="space-y-2">
+            {project.candidates.map((candidate) => (
+              <CandidateRow
+                key={`${project.id}:${candidate.skill}`}
+                candidate={candidate}
+                found={finished(candidate.query ? "vault_search" : "project_suggest")}
+              />
+            ))}
+          </ul>
+        </Stage>
+
+        <Stage
+          icon={<Icon paths={icons.folder} />}
+          title=".agents/skills/"
+          meta="in this repo"
+          accent
+        >
+          <div className="grid">
+            <p
+              className={cn(
+                "flex items-center rounded-lg border border-dashed border-fd-border px-3 text-xs text-fd-muted-foreground [grid-area:1/1]",
+                fade,
+                linked && hidden,
+              )}
+            >
+              Nothing linked yet
+            </p>
+            <ul
+              aria-label="Linked into this project"
+              className={cn(
+                "divide-y divide-fd-primary/15 rounded-lg bg-fd-primary/8 ring-1 ring-fd-primary/30 ring-inset [grid-area:1/1]",
+                fade,
+                !linked && hidden,
+              )}
+            >
+              {linkedNames.map((name) => (
+                <li
+                  key={`${project.id}:${name}`}
+                  className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-2.5"
+                >
+                  <Icon paths={icons.link} className="size-3.5 text-fd-primary" />
+                  <span className="font-mono text-[13px] font-medium text-fd-foreground">
+                    {name}
+                  </span>
+                  <span className="ms-auto text-xs text-fd-muted-foreground">
+                    {skillRepo(name)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <p className="mt-3 text-xs leading-5 text-fd-muted-foreground">
+            <InlineCode
+              text={`The other ${shelfSize - linkedNames.length} saved skills stay in \`~/.kask/\`, unlinked.`}
+            />
+          </p>
+        </Stage>
+      </ol>
+    </div>
+  );
+}
+
+function Stage({
+  icon,
+  title,
+  meta,
+  accent = false,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  meta: string;
+  accent?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <li className="relative ps-8 before:absolute before:start-2.5 before:top-6 before:-bottom-6 before:w-px before:bg-fd-border last:before:hidden">
+      <span
+        className={cn(
+          "absolute start-0 top-0 flex size-5 items-center justify-center",
+          accent ? "text-fd-primary" : "text-fd-muted-foreground",
+        )}
+      >
+        {icon}
+      </span>
+      <h3 className="flex flex-wrap items-baseline gap-x-2 leading-5">
+        <span className="font-mono text-[13px] font-medium text-fd-foreground">{title}</span>
+        <span className="text-xs text-fd-muted-foreground">{meta}</span>
+      </h3>
+      <div className="mt-3">{children}</div>
     </li>
   );
 }
 
-function Shelf({ project }: { project: DiscoveryProject }) {
-  return (
-    <section
-      aria-labelledby="discovery-shelf-heading"
-      className="min-w-0 self-start overflow-hidden rounded-2xl border border-fd-border bg-fd-popover shadow-(--kask-shadow-raised) lg:col-start-2 lg:row-span-2 lg:row-start-1"
-    >
-      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 pt-5 sm:px-6">
-        <h3
-          id="discovery-shelf-heading"
-          className="font-mono text-[13px] font-medium text-fd-foreground"
-        >
-          ~/.kask/
-        </h3>
-        <p className="text-xs text-fd-muted-foreground">
-          {shelfSize} saved skills, shared by every project
-        </p>
-      </header>
-
-      <div className="space-y-5 px-5 pb-6 pt-4 sm:px-6">
-        {shelf.map((group) => (
-          <div key={group.repo}>
-            <h4 className="font-mono text-xs text-fd-muted-foreground">{group.repo}</h4>
-            <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-              {group.skills.map((name) => (
-                <SkillTile key={name} name={name} project={project} />
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
-
-      <footer className="border-t border-fd-border px-5 py-4 sm:px-6">
-        <p className="font-mono text-[12.5px] text-fd-foreground [overflow-wrap:anywhere]">
-          <Swap id={project.dir}>{project.dir}</Swap>/.agents/skills/
-        </p>
-        <ul
-          aria-label="Linked skills"
-          className="relative mt-2 flex min-h-5 flex-wrap gap-x-5 gap-y-1"
-        >
-          <AnimatePresence mode="popLayout" initial={false}>
-            {project.linked.map((name, index) => (
-              <motion.li
-                key={`${project.id}:${name}`}
-                layout
-                initial={{ opacity: 0, y: 4 }}
-                animate={{
-                  opacity: 1,
-                  y: 0,
-                  transition: { duration: 0.25, delay: 0.2 + index * 0.06 },
-                }}
-                exit={{ opacity: 0, transition: { duration: 0.12 } }}
-                className="flex items-center gap-1.5 font-mono text-[12.5px] leading-5 text-fd-foreground"
-              >
-                <LinkIcon />
-                {name}
-              </motion.li>
-            ))}
-          </AnimatePresence>
-        </ul>
-      </footer>
-    </section>
-  );
-}
-
-function SkillTile({ name, project }: { name: string; project: DiscoveryProject }) {
-  const match = project.matches[name];
-  const found = project.search?.skill === name ? project.search : undefined;
-  const linked = project.linked.includes(name);
-  const delay = (shelfOrder.get(name) ?? 0) * tileStagger;
-  const state = linked ? "linked" : match || found ? "candidate" : "idle";
+function CandidateRow({ candidate, found }: { candidate: Candidate; found: boolean }) {
+  const picked = !candidate.skipped;
 
   return (
     <li
-      style={{ transitionDelay: `${Math.round(delay * 1000)}ms` }}
-      className={`rounded-lg border px-3 py-2.5 transition-[background-color,border-color,box-shadow] duration-300 ${tileStyles[state]}`}
+      className={cn(
+        "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5",
+        fade,
+        !found && hidden,
+      )}
     >
-      <div className="flex items-center gap-2">
-        <span className="flex w-3 shrink-0 justify-center">
-          <AnimatePresence initial={false}>
-            {linked ? (
-              <motion.span
-                key="linked"
-                initial={{ opacity: 0, scale: 0.6 }}
-                animate={{ opacity: 1, scale: 1, transition: { duration: 0.25, delay } }}
-                exit={{ opacity: 0, scale: 0.6, transition: { duration: 0.12 } }}
-                className="flex"
-              >
-                <LinkIcon />
-              </motion.span>
-            ) : null}
-          </AnimatePresence>
+      <span
+        className={cn(
+          "flex items-center gap-2 font-mono text-[13px]",
+          picked ? "font-medium text-fd-foreground" : "text-fd-muted-foreground",
+        )}
+      >
+        <span className="flex size-3.5 shrink-0 items-center justify-center">
+          {picked ? <Icon paths={icons.check} className="size-3.5 text-fd-primary" /> : null}
         </span>
-        <span
-          style={{ transitionDelay: `${Math.round(delay * 1000)}ms` }}
-          className={`min-w-0 truncate font-mono text-[12.5px] leading-5 transition-colors duration-300 ${state === "idle" ? "text-fd-muted-foreground" : "text-fd-foreground"}`}
-        >
-          {name}
-        </span>
-        <span className="ms-auto shrink-0 font-mono text-xs tabular-nums text-fd-muted-foreground">
-          <Swap id={match ? String(match.score) : ""} delay={delay}>
-            {match ? (
-              <>
-                <span className="sr-only">score </span>
-                {match.score}
-              </>
-            ) : null}
-          </Swap>
-        </span>
-      </div>
-      <p className="mt-0.5 h-4 ps-5 font-mono text-[11.5px] leading-4 text-fd-muted-foreground">
-        <Swap id={match ? match.signals.join() : (found?.query ?? "")} delay={delay}>
-          {match ? (
-            <>
-              <span className="sr-only">matched </span>
-              {match.signals.map((signal, index) => (
-                <span key={signal}>
-                  {index > 0 ? ", " : ""}
-                  <Matched>{signal}</Matched>
-                </span>
-              ))}
-            </>
-          ) : found ? (
-            <>
-              <span className="sr-only">found with </span>
-              vault_search &quot;{found.query}&quot;
-            </>
-          ) : null}
-        </Swap>
-      </p>
-      <span className="sr-only">
-        {linked ? "Linked into this project." : match || found ? "Not linked." : "No match."}
+        {candidate.skill}
+      </span>
+      <span className="ps-5.5 text-xs text-fd-muted-foreground sm:ps-0">
+        {candidate.skipped ? (
+          <>
+            <span className="sr-only">Skipped: </span>
+            {candidate.skipped}
+          </>
+        ) : candidate.query ? (
+          <>
+            Found by <span className="font-mono">vault_search</span> &ldquo;{candidate.query}&rdquo;
+          </>
+        ) : (
+          <>
+            Matched{" "}
+            {candidate.signals?.map((signal, index) => (
+              <span key={signal}>
+                {index > 0 ? ", " : ""}
+                <Matched>{signal}</Matched>
+              </span>
+            ))}
+          </>
+        )}
       </span>
     </li>
   );
 }
 
-function Swap({
-  id,
-  delay = 0,
-  className = "inline-block",
-  children,
-}: {
-  id: string;
-  delay?: number;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.span
-        key={id}
-        initial={{ opacity: 0, y: 3 }}
-        animate={{ opacity: 1, y: 0, transition: { duration: 0.2, delay } }}
-        exit={{ opacity: 0, y: -3, transition: { duration: 0.12 } }}
-        className={className}
-      >
-        {children}
-      </motion.span>
-    </AnimatePresence>
-  );
-}
-
 function Matched({ children }: { children: ReactNode }) {
   return (
-    <span className="underline decoration-fd-primary/60 decoration-[1.5px] underline-offset-[3px]">
+    <span className="font-mono text-fd-foreground underline decoration-fd-primary/60 decoration-[1.5px] underline-offset-[3px]">
       {children}
     </span>
   );
 }
 
-function LinkIcon() {
+function Icon({ paths, className }: { paths: readonly string[]; className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -338,10 +500,11 @@ function LinkIcon() {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className="size-3 shrink-0 text-fd-primary"
+      className={cn("size-4 shrink-0", className)}
     >
-      <path d="m15 10 5 5-5 5" />
-      <path d="M4 4v7a4 4 0 0 0 4 4h12" />
+      {paths.map((d) => (
+        <path key={d} d={d} />
+      ))}
     </svg>
   );
 }
