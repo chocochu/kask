@@ -148,6 +148,29 @@ function getBlockMarkers(needsScopedMarker: boolean, scopeKey: string) {
   };
 }
 
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function findExactMarkerSpan(content: string, startMarker: string, endMarker: string) {
+  const startRe = new RegExp(`^${escapeRegExp(startMarker)}$`, "m");
+  const startMatch = startRe.exec(content);
+
+  if (!startMatch) return null;
+
+  const startIdx = startMatch.index;
+  const searchAfter = startIdx + startMatch[0].length;
+  const endRe = new RegExp(`^${escapeRegExp(endMarker)}$`, "m");
+  const endMatch = endRe.exec(content.slice(searchAfter));
+
+  if (!endMatch) return null;
+
+  return {
+    startIdx,
+    endIdx: searchAfter + endMatch.index + endMatch[0].length,
+  };
+}
+
 export async function syncGitInfoExclude(
   projectDir: string,
   exactRelativePaths: ReadonlyArray<string>,
@@ -183,14 +206,13 @@ export async function syncGitInfoExclude(
     const block =
       normalizedPaths.length > 0 ? [markers.start, ...normalizedPaths, markers.end].join("\n") : "";
 
-    const startIdx = existing.indexOf(markers.start);
-    const endIdx = startIdx !== -1 ? existing.indexOf(markers.end, startIdx) : -1;
+    const span = findExactMarkerSpan(existing, markers.start, markers.end);
 
     let next: string;
 
-    if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
-      const before = existing.slice(0, startIdx).replace(/\n+$/, "");
-      const after = existing.slice(endIdx + markers.end.length).replace(/^\n+/, "");
+    if (span) {
+      const before = existing.slice(0, span.startIdx).replace(/\n+$/, "");
+      const after = existing.slice(span.endIdx).replace(/^\n+/, "");
       const parts = [before, block, after].filter((p) => p.length > 0);
 
       next = parts.length > 0 ? `${parts.join("\n\n")}\n` : "";

@@ -151,7 +151,31 @@ async function linkGlobalSkillSafely(
 
   await createDirSymlink(target, tmpLink);
 
-  await rename(tmpLink, linkPath);
+  if (existing && process.platform === "win32" && existing.isSymbolicLink()) {
+    const backup = `${linkPath}.kask-bak-${process.pid}-${Math.random().toString(36).slice(2)}`;
+
+    await rename(linkPath, backup);
+
+    try {
+      await rename(tmpLink, linkPath);
+    } catch (err) {
+      await rm(tmpLink, { force: true }).catch(() => {});
+
+      await rename(backup, linkPath).catch(() => {});
+
+      throw err;
+    }
+
+    await rm(backup, { recursive: true, force: true }).catch(() => {});
+  } else {
+    try {
+      await rename(tmpLink, linkPath);
+    } catch (err) {
+      await rm(tmpLink, { force: true }).catch(() => {});
+
+      throw err;
+    }
+  }
 
   return existing ? ("updated" as const) : ("installed" as const);
 }

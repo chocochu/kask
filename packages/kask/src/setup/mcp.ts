@@ -1,5 +1,5 @@
 import { readFile, realpath } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { currentLaunch } from "@crustjs/mcp";
 import { parse as parseToml } from "smol-toml";
@@ -46,11 +46,30 @@ export function isEphemeralCachePath(entryPath: string) {
   return EPHEMERAL_CACHE_RE.test(entryPath);
 }
 
+function filterGlobalPath(rawPath: string) {
+  return rawPath
+    .split(delimiter)
+    .filter((segment) => {
+      if (!segment) return false;
+
+      if (EPHEMERAL_CACHE_RE.test(segment)) return false;
+
+      const normalized = segment.replaceAll("\\", "/").replace(/\/+$/, "");
+
+      return !normalized.endsWith("/node_modules/.bin") && normalized !== "node_modules/.bin";
+    })
+    .join(delimiter);
+}
+
 async function isInstalledOnPath(entry: string, env: RuntimeEnv) {
   if (!env.PATH) return false;
 
+  const globalPath = filterGlobalPath(env.PATH);
+
+  if (!globalPath) return false;
+
   const onPath = await which("kask", {
-    path: env.PATH,
+    path: globalPath,
     pathExt: env.PATHEXT,
     nothrow: true,
   });

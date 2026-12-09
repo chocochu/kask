@@ -1,4 +1,4 @@
-import { lstat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { getHomeDir } from "../core/paths";
 import {
@@ -49,7 +49,7 @@ export async function runGarbageCollect(options?: {
       let exists = true;
 
       try {
-        const st = await lstat(scopeRoot);
+        const st = await stat(scopeRoot);
 
         exists = st.isDirectory();
       } catch (err) {

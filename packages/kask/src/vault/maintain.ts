@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { parseAddress, resolveVaultRef } from "../core/addressing";
 import { readConfig } from "../core/config";
 import { computeTreeDigest, listSkillTreeFiles } from "../core/digest";
@@ -27,6 +27,16 @@ function filterRepoKeys(repos: Record<string, VaultRepoRecord>, filter?: string)
 
   try {
     const parsed = parseAddress(filter);
+
+    if (parsed.kind === "local" && parsed.localPath) {
+      const targetLocator = resolve(parsed.localPath);
+
+      for (const [key, rec] of Object.entries(repos)) {
+        if (rec.host === "local" && resolve(rec.source) === targetLocator) {
+          return [key];
+        }
+      }
+    }
 
     if ((parsed.kind === "git" || parsed.kind === "local") && repos[parsed.repoKey]) {
       return [parsed.repoKey];

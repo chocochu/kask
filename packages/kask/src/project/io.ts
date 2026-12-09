@@ -1,4 +1,4 @@
-import { lstat, mkdir, readdir, readFile, readlink, realpath, rename, rm } from "node:fs/promises";
+import { lstat, mkdir, readFile, readlink, realpath, rename, rm, rmdir } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { computeTreeDigest, copySkillTree, hasGitMetadata } from "../core/digest";
 import { KaskError } from "../core/errors";
@@ -32,6 +32,8 @@ export { writeJsonAtomic };
 export async function readProjectLock(scopeRoot: string) {
   const lockPath = getProjectLockPath(scopeRoot);
 
+  await assertProjectMetadataWritable(scopeRoot, [lockPath]);
+
   try {
     const raw = await readFile(lockPath, "utf8");
 
@@ -48,6 +50,8 @@ export async function readProjectLock(scopeRoot: string) {
 export async function readProjectState(scopeRoot: string) {
   const statePath = getProjectStatePath(scopeRoot);
 
+  await assertProjectMetadataWritable(scopeRoot, [statePath]);
+
   try {
     const raw = await readFile(statePath, "utf8");
 
@@ -61,8 +65,28 @@ export async function readProjectState(scopeRoot: string) {
   }
 }
 
+export async function assertSafeProjectMetadataDir(scopeRoot: string) {
+  await assertNoEscapingSymlinkAncestors(scopeRoot, getProjectAgentsDir(scopeRoot));
+}
+
+export async function assertNotSymlinkLeaf(filePath: string) {
+  const st = await lstat(filePath).catch(() => null);
+
+  if (st?.isSymbolicLink()) {
+    throw new KaskError(
+      "SECURITY_VIOLATION",
+      `Refusing to write project metadata through symlink "${filePath}".`,
+      { details: { filePath } },
+    );
+  }
+}
+
 export async function withProjectLock<T>(scopeRoot: string, fn: () => Promise<T>) {
+  await assertSafeProjectMetadataDir(scopeRoot);
+
   await mkdir(getProjectAgentsDir(scopeRoot), { recursive: true });
+
+  await assertNotSymlinkLeaf(getProjectAdvisoryLockPath(scopeRoot));
 
   return withFileLock(getProjectAdvisoryLockPath(scopeRoot), fn);
 }
@@ -320,7 +344,7 @@ export async function atomicReplaceWithSymlink(absPath: string, target: string) 
   if (existing?.isSymbolicLink()) {
     const current = await readlink(absPath);
 
-    if (current === target) return;
+    if (current === target || resolve(parent, current) === resolve(parent, target)) return;
   }
 
   const tmpLink = join(
@@ -330,7 +354,12 @@ export async function atomicReplaceWithSymlink(absPath: string, target: string) 
 
   await createDirSymlink(target, tmpLink);
 
-  if (existing && existing.isDirectory() && !existing.isSymbolicLink()) {
+  const needsBackupSwap =
+    existing &&
+    ((existing.isDirectory() && !existing.isSymbolicLink()) ||
+      (process.platform === "win32" && existing.isSymbolicLink()));
+
+  if (needsBackupSwap) {
     const backup = join(
       parent,
       `.kask-bak-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
@@ -414,38 +443,49 @@ export async function atomicReplaceWithCopy(
   }
 }
 
+export async function assertProjectMetadataWritable(
+  scopeRoot: string,
+  paths: ReadonlyArray<string>,
+) {
+  await assertSafeProjectMetadataDir(scopeRoot);
+
+  for (const filePath of paths) {
+    await assertNotSymlinkLeaf(filePath);
+  }
+}
+
 export async function cleanupEmptyCreatedDirs(
   createdDirs: ReadonlyArray<string>,
   scopeRoot: string,
-  allowedRoots?: ReadonlyArray<string>,
+  allowedSkillRoots: ReadonlyArray<string>,
 ) {
   const sorted = [...createdDirs].sort((a, b) => b.length - a.length);
   const resolvedScope = resolve(scopeRoot);
+  const resolvedAgentsDir = resolve(getProjectAgentsDir(scopeRoot));
+
+  const adapterRoots = allowedSkillRoots
+    .map((r) => resolve(r))
+    .filter((r) => r !== resolvedAgentsDir && !isPathInsideBase(resolvedAgentsDir, r));
 
   for (const key of sorted) {
     const abs = resolve(resolveStateKeyPath(scopeRoot, key));
 
-    if (abs === resolvedScope) continue;
+    if (abs === resolvedScope || abs === resolvedAgentsDir) continue;
 
-    const insideScope = isPathInsideBase(resolvedScope, abs);
+    if (!isPathInsideBase(resolvedScope, abs)) continue;
 
-    const insideAllowed =
-      allowedRoots?.some(
-        (root) => isPathInsideBase(resolve(root), abs) || isPathInsideBase(abs, resolve(root)),
-      ) ?? false;
+    const isAdapterAncestor = adapterRoots.some((root) => isPathInsideBase(abs, root));
 
-    if (!insideScope && !insideAllowed) continue;
+    if (!isAdapterAncestor) continue;
 
     try {
+      await assertNoEscapingSymlinkAncestors(scopeRoot, abs);
+
       const st = await lstat(abs);
 
       if (!st.isDirectory() || st.isSymbolicLink()) continue;
 
-      const entries = await readdir(abs);
-
-      if (entries.length === 0) {
-        await rm(abs, { recursive: true, force: true });
-      }
+      await rmdir(abs);
     } catch {
       continue;
     }

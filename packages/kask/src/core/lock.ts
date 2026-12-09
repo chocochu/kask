@@ -1,4 +1,4 @@
-import { link, mkdir, open, readFile, stat, unlink, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { KaskError } from "./errors";
 
@@ -26,6 +26,8 @@ function isPidAlive(pid: number) {
 
 async function inspectLockStaleness(lockPath: string) {
   try {
+    const st = await stat(lockPath);
+
     const raw = await readFile(lockPath, "utf8");
 
     try {
@@ -35,74 +37,20 @@ async function inspectLockStaleness(lockPath: string) {
         return {
           stale: !isPidAlive(parsed.pid),
           token: typeof parsed.token === "string" ? parsed.token : undefined,
+          ino: st.ino,
         };
       }
     } catch {
-      const st = await stat(lockPath).catch(() => null);
-
-      if (!st) return { stale: true, missing: true };
-
-      return { stale: Date.now() - st.mtimeMs >= CORRUPT_LOCK_GRACE_MS };
+      return { stale: Date.now() - st.mtimeMs >= CORRUPT_LOCK_GRACE_MS, ino: st.ino };
     }
 
-    const st = await stat(lockPath).catch(() => null);
-
-    if (!st) return { stale: true, missing: true };
-
-    return { stale: Date.now() - st.mtimeMs >= CORRUPT_LOCK_GRACE_MS };
+    return { stale: Date.now() - st.mtimeMs >= CORRUPT_LOCK_GRACE_MS, ino: st.ino };
   } catch (err) {
     const code = (err as NodeJS.ErrnoException)?.code;
 
     if (code === "ENOENT") return { stale: true, missing: true };
 
     return { stale: false };
-  }
-}
-
-async function tryBreakStaleLock(lockPath: string) {
-  const initial = await inspectLockStaleness(lockPath);
-
-  if (initial.missing) return true;
-
-  if (!initial.stale) return false;
-
-  const reclaimPath = `${lockPath}.reclaim`;
-  let reclaimHandle;
-
-  try {
-    reclaimHandle = await open(reclaimPath, "wx");
-
-    await reclaimHandle.close();
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException)?.code;
-
-    if (code === "EEXIST") {
-      const st = await stat(reclaimPath).catch(() => null);
-
-      if (st && Date.now() - st.mtimeMs >= CORRUPT_LOCK_GRACE_MS) {
-        await unlink(reclaimPath).catch(() => {});
-      }
-    }
-
-    return false;
-  }
-
-  try {
-    const confirmed = await inspectLockStaleness(lockPath);
-
-    if (confirmed.missing) return true;
-
-    if (!confirmed.stale) return false;
-
-    if (initial.token && confirmed.token && initial.token !== confirmed.token) {
-      return false;
-    }
-
-    await unlink(lockPath).catch(() => {});
-
-    return true;
-  } finally {
-    await unlink(reclaimPath).catch(() => {});
   }
 }
 
@@ -128,6 +76,78 @@ async function tryAtomicPublishLock(lockPath: string, payload: LockRecord) {
     throw err;
   } finally {
     await unlink(tmpPath).catch(() => {});
+  }
+}
+
+async function releaseOwnedLockFile(filePath: string, expectedToken: string) {
+  try {
+    const raw = await readFile(filePath, "utf8");
+
+    const parsed = JSON.parse(raw) as Partial<LockRecord>;
+
+    if (parsed.token === expectedToken) {
+      await unlink(filePath).catch(() => {});
+    }
+  } catch {
+    // WARNING: lock file may already be gone during teardown
+  }
+}
+
+async function tryBreakStaleLock(lockPath: string) {
+  const initial = await inspectLockStaleness(lockPath);
+
+  if (initial.missing) return true;
+
+  if (!initial.stale) return false;
+
+  const reclaimPath = `${lockPath}.reclaim`;
+  const reclaimToken = `reclaim-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+  const acquiredReclaim = await tryAtomicPublishLock(reclaimPath, {
+    pid: process.pid,
+    createdAt: new Date().toISOString(),
+    token: reclaimToken,
+  });
+
+  if (!acquiredReclaim) {
+    const reclaimState = await inspectLockStaleness(reclaimPath);
+
+    if (reclaimState.stale && !reclaimState.missing) {
+      const currentReclaim = await inspectLockStaleness(reclaimPath);
+
+      if (
+        currentReclaim.stale &&
+        !currentReclaim.missing &&
+        currentReclaim.ino === reclaimState.ino &&
+        currentReclaim.token === reclaimState.token
+      ) {
+        await unlink(reclaimPath).catch(() => {});
+      }
+    }
+
+    return false;
+  }
+
+  try {
+    const confirmed = await inspectLockStaleness(lockPath);
+
+    if (confirmed.missing) return true;
+
+    if (!confirmed.stale) return false;
+
+    if (initial.ino !== undefined && confirmed.ino !== initial.ino) {
+      return false;
+    }
+
+    if (initial.token && confirmed.token && initial.token !== confirmed.token) {
+      return false;
+    }
+
+    await unlink(lockPath).catch(() => {});
+
+    return true;
+  } finally {
+    await releaseOwnedLockFile(reclaimPath, reclaimToken);
   }
 }
 
@@ -174,16 +194,6 @@ export async function withFileLock<T>(
   try {
     return await fn();
   } finally {
-    try {
-      const raw = await readFile(lockPath, "utf8");
-
-      const parsed = JSON.parse(raw) as Partial<LockRecord>;
-
-      if (parsed.token === token) {
-        await unlink(lockPath).catch(() => {});
-      }
-    } catch {
-      // WARNING: lock file may already be gone during teardown
-    }
+    await releaseOwnedLockFile(lockPath, token);
   }
 }

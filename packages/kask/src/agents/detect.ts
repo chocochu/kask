@@ -236,7 +236,7 @@ export function collectAllowedSkillRoots(
   const roots = new Set<string>([resolve(getProjectSkillsDir(scopeRoot))]);
 
   for (const cap of AGENT_CAPABILITIES) {
-    if (cap.universal) continue;
+    if (!needsAdapterLink(cap, globalScope)) continue;
 
     const dir = globalScope
       ? resolveAgentGlobalSkillsDir(cap, env)

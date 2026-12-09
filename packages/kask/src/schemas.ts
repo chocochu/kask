@@ -36,6 +36,38 @@ function isSafeStateKey(key: string) {
   return !segments.some((segment) => segment === "..");
 }
 
+function isSafeSingleSegment(segment: string) {
+  return (
+    segment.length > 0 &&
+    segment !== "." &&
+    segment !== ".." &&
+    !segment.includes("/") &&
+    !segment.includes("\\") &&
+    !segment.includes("\0")
+  );
+}
+
+function isSafePathSegments(value: string) {
+  if (!value || value.startsWith("/") || value.endsWith("/") || value.includes("\\")) {
+    return false;
+  }
+
+  return value.split("/").every(isSafeSingleSegment);
+}
+
+const SafeSingleSegmentSchema = z
+  .string()
+  .min(1)
+  .refine(
+    isSafeSingleSegment,
+    "must be a safe single path segment without separators or traversal",
+  );
+
+const SafeOwnerPathSchema = z
+  .string()
+  .min(1)
+  .refine(isSafePathSegments, "must be a safe relative owner path without traversal segments");
+
 const ManagedStateKeySchema = z
   .string()
   .min(1)
@@ -95,15 +127,15 @@ export const VaultSkillRecordSchema = z.object({
 export const VaultRepoRecordSchema = z.object({
   source: z.string(),
   sourceType: z.enum(["git", "local"]).exactOptional(),
-  host: z.string(),
-  owner: z.string(),
-  repo: z.string(),
+  host: SafeSingleSegmentSchema,
+  owner: SafeOwnerPathSchema,
+  repo: SafeSingleSegmentSchema,
   ref: z.string(),
   selection: z.union([z.literal("all"), z.array(z.string())]),
   excludedSkills: z.array(SpecSkillNameSchema).exactOptional(),
   detectedRouter: z.string().nullable().exactOptional(),
   availableSkills: z.array(z.string()),
-  skills: z.record(z.string(), VaultSkillRecordSchema),
+  skills: z.record(SpecSkillNameSchema, VaultSkillRecordSchema),
 });
 
 export const VaultLockSchema = z.object({

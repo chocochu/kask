@@ -1,7 +1,16 @@
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, parse, resolve } from "node:path";
 import { KaskError } from "./errors";
 import type { RuntimeEnv } from "../types";
+
+function canonicalizeSyncOrResolve(absPath: string) {
+  try {
+    return realpathSync(absPath);
+  } catch {
+    return resolve(absPath);
+  }
+}
 
 export function getHomeDir(env: RuntimeEnv = process.env) {
   const fromEnv = env.HOME || env.USERPROFILE;
@@ -123,8 +132,10 @@ export function getScopeRoot(
   }
 
   const scopeRoot = resolve(projectDir ?? process.cwd());
+  const canonicalHome = canonicalizeSyncOrResolve(homeDir);
+  const canonicalScope = canonicalizeSyncOrResolve(scopeRoot);
 
-  if (scopeRoot === homeDir) {
+  if (scopeRoot === homeDir || canonicalScope === canonicalHome) {
     throw new KaskError(
       "INVALID_ARGS",
       `Refusing to use home directory "${homeDir}" as a project scope. Pass -g / --global to operate on global skills, or specify --project <dir>.`,
@@ -132,7 +143,7 @@ export function getScopeRoot(
     );
   }
 
-  if (isFilesystemRoot(scopeRoot)) {
+  if (isFilesystemRoot(scopeRoot) || isFilesystemRoot(canonicalScope)) {
     throw new KaskError(
       "INVALID_ARGS",
       `Refusing to use filesystem root "${scopeRoot}" as a project scope. Run from a project directory or pass --project <dir>.`,

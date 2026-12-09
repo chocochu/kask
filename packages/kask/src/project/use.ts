@@ -98,11 +98,11 @@ export async function useTargets(
 
   const config = await readConfig(env);
 
-  const vault = await readVaultLock(env);
-
   const expandedRefs = expandTargetRefs(rawTargets, config);
 
   return withProjectLock(scopeRoot, async () => {
+    const vault = await readVaultLock(env);
+
     const lock = (await readProjectLock(scopeRoot)) ?? emptyProjectLock();
 
     const delivery: DeliveryMode = (options.copy ?? config.defaults.copy) ? "copy" : "symlink";

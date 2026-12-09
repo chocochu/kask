@@ -94,7 +94,7 @@ class CrustPublishTask extends PackagePublishTask<NpmPackage> {
       );
     }
 
-    if (markLatest) {
+    if (markLatest && distTag && distTag !== "latest") {
       const tagRes = await runProcess(
         "npm",
         ["dist-tag", "add", `${pkg.name}@${pkg.version}`, "latest", "--registry", registry],

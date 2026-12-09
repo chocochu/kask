@@ -59,7 +59,7 @@ Writes the `kask mcp` server configuration into detected supported agents. When 
 - <AgentLabel id="codex" />: `$CODEX_HOME/config.toml` (defaults to `~/.codex/config.toml`, inside a fenced `# >>> kask mcp` block)
 - <AgentLabel id="cursor" />: `~/.cursor/mcp.json`
 - <AgentLabel id="gemini-cli" />: `~/.gemini/settings.json`
-- <AgentLabel id="opencode" />: `$XDG_CONFIG_HOME/opencode/opencode.json` / `.jsonc` (defaults to `~/.config/opencode/`, writes `mcp.servers.kask` and removes legacy V1 `mcp.kask`)
+- <AgentLabel id="opencode" />: `$XDG_CONFIG_HOME/opencode/opencode.json` / `.jsonc` (defaults to `~/.config/opencode/`; writes `mcp.kask` on OpenCode 1.x or `mcp.servers.kask` on OpenCode 2.x, migrating legacy `mcp.kask`)
 
 ```sh
 kask setup --mcp --allow-root ~/workspace

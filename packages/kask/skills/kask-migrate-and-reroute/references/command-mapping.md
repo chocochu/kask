@@ -9,9 +9,9 @@
 | `--all` | `--all` | Fetches all skills and tracks newly added upstream skills on `kask update`. |
 | `-y` / `--yes` (on `skills add`) | *(omit)* | `kask add` is non-interactive by default (interactive only when `--pick` is passed or `<source>` is omitted in a TTY). |
 | `-a <agent>` / `--agent <agent>` | *(omit)* | `kask` auto-detects installed agents and links only needed non-universal adapters. Override persistently via `kask agents --pin <id>` / `--disable <id>` / `--mode pinned`. |
-| `-g` / `--global` | `--use -g` | Explicit opt-in for global `~/.agents/skills/` activation. |
-| `--copy` | `--use --copy` | Materializes git-trackable copied directories under `.agents/skills/` (omitted from `.git/info/exclude`). |
-| `npx skills install` | `kask install --frozen` | Reproduces exact pinned trees from `.agents/skills-lock.json`, even with an empty vault. |
+| `-g` / `--global` | `--use -g` (or `-g`) | Explicit opt-in for global `~/.agents/skills/` activation (`-g` on `kask add` implies `--use`). |
+| `--copy` | `--use --copy` | Materializes git-trackable copied directories under `.agents/skills/` (omitted from `.git/info/exclude`). Activation-only flags on `kask add` require `--use` or `-g`. |
+| `npx skills install` / `npx skills install <source>` | `kask install --frozen` / `kask add <source>` | Bare `install` reproduces exact pinned trees from `.agents/skills-lock.json`; with a positional source it fetches via `kask add`. |
 | `npx skills list` / `list -g` | `kask status` / `kask list` / `kask status -g` | `status` inspects active scope & drift; `list` lists the passive vault. |
 | `npx skills find <query>` | `kask search <query>` | Searches local vault names, descriptions, repos, and tags via MiniSearch. |
 | `npx skills check` | `kask outdated` | Checks upstream commits via `git ls-remote` without downloading trees. |
@@ -40,8 +40,8 @@
 
 `kask setup --shell <zsh|bash|fish> --write` upserts a fenced block (`# >>> kask shell shim` … `# <<< kask shell shim`):
 
-- `zsh`: `~/.zshrc`
-- `bash`: `~/.bashrc`
+- `zsh`: `$ZDOTDIR/.zshrc` (defaults to `~/.zshrc`)
+- `bash`: `~/.bash_profile` on macOS (unless only `~/.bashrc` exists), otherwise `~/.bashrc`
 - `fish`: `$XDG_CONFIG_HOME/fish/conf.d/kask.fish`
 
 ## Bypassing Hooks and Shell Shims

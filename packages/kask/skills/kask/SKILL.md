@@ -88,7 +88,7 @@ Choose the default that fits the target instead of combining conflicting flags:
 - **Incremental `kask add -s` preserves old commits**: Adding a second `-s <skill>` from an already-fetched repo keeps previously added skills at their original commit; run `kask update <repo>` to align them.
 - **Never edit `.gitignore` for kask links**: `kask` writes exact symlink paths to `.git/info/exclude` and tracks ownership in `.agents/.kask-state.json`. Unowned or hand-edited files cause an `OWNERSHIP_CONFLICT` refusal unless `--force` is explicitly requested.
 - **`--pack=upstream` requires a detected router**: If the repo has no detected upstream router skill, `--pack=upstream` fails; use `--pack` (`--pack=generate`) instead.
-- **MCP `--allow-root` boundary**: `kask mcp` enforces `realpath` ancestor checks against `--allow-root` / `KASK_MCP_ALLOWED_ROOTS` (defaulting to server launch `cwd`). Paths outside allowed roots fail with `BOUNDARY_VIOLATION`.
+- **MCP `--allow-root` and project root boundaries**: `kask mcp` enforces `realpath` ancestor checks against `--allow-root` / `KASK_MCP_ALLOWED_ROOTS` (defaulting to server launch `cwd`). Both MCP and non-global CLI project commands reject `$HOME` and `/` as project scopes—pass `--allow-root <workspace>` when launching MCP from `$HOME`/`/`, and pass `-g` / `--global` when intentionally targeting global skills from `$HOME`.
 
 ## References
 

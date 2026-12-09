@@ -16,7 +16,7 @@ import { resolveCliLaunch } from "./mcp";
 import type { DetectedAgent, RuntimeEnv } from "../types";
 
 const CURSOR_SHELL_MATCHER =
-  "(^|[;&|(\\s])(sudo\\s+)?((npx|pnpx|bunx|pnpm\\s+dlx|bun\\s+x|yarn\\s+dlx|npm\\s+exec)(\\s+-\\S+)*\\s+skills(@\\S+)?(?![\\w-])|skills\\s+(add|install|i|update|remove|rm|find|list|ls|check)([\\s;&|)]|$))";
+  "(^|[;&|(])\\s*(sudo\\s+)?(((npx|pnpx|bunx|pnpm\\s+dlx|bun\\s+x|yarn\\s+dlx|npm\\s+exec)(\\s+-\\S+)*\\s+skills(@\\S+)?)|skills)\\s+(add|install|i|update|remove|rm|find|search|list|ls|check)([\\s;&|)]|$)";
 
 const CODEX_TRUST_NOTE =
   "Codex runs user hooks only after you trust them: open Codex and approve the kask hook in /hooks.";
@@ -35,7 +35,7 @@ function formatHookCommand(command: string, baseArgs: ReadonlyArray<string>, age
 
 function generateOpenCodePluginSource() {
   return `const LEGACY_SKILLS_CLI =
-  /(?:^|[;&|(\\s])(?:sudo\\s+)?(?:(?:npx|pnpx|bunx|pnpm\\s+dlx|bun\\s+x|yarn\\s+dlx|npm\\s+exec)\\s+(?:-[\\w-]+\\s+)*skills(?:@\\S+)?(?![\\w-])|skills\\s+(?:add|install|i|update|remove|rm|find|list|ls|check)(?:[\\s;&|)]|$))/;
+  /(?:^|[;&|(])\\s*(?:sudo\\s+)?(?:(?:npx|pnpx|bunx|pnpm\\s+dlx|bun\\s+x|yarn\\s+dlx|npm\\s+exec)\\s+(?:-[\\w-]+\\s+)*skills(?:@\\S+)?|skills)\\s+(?:add|install|i|update|remove|rm|find|search|list|ls|check)(?:[\\s;&|)]|$)/;
 
 function rerouteLegacySkillsCommand(command: unknown) {
   if (typeof command !== "string") return;

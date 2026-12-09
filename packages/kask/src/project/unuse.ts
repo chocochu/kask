@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { formatCanonicalSkillId, parseAddress, resolveVaultRef } from "../core/addressing";
 import { readConfig } from "../core/config";
 import { KaskError } from "../core/errors";
@@ -132,7 +133,21 @@ export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: U
       try {
         const parsed = parseAddress(target, { cwd: scopeRoot, env });
 
-        if (parsed.kind === "git" || parsed.kind === "local") {
+        if (parsed.kind === "local" && parsed.localPath) {
+          const targetLocator = resolve(parsed.localPath);
+
+          const matchedEntry = lock.entries.find(
+            (e) => e.source.host === "local" && resolve(e.source.locator) === targetLocator,
+          );
+
+          resolvedRepoKey = matchedEntry
+            ? matchedEntry.kind === "pack"
+              ? matchedEntry.id
+              : matchedEntry.id.split("#")[0]
+            : parsed.repoKey;
+
+          resolvedSkillName = parsed.skillName;
+        } else if (parsed.kind === "git" || parsed.kind === "local") {
           resolvedRepoKey = parsed.repoKey;
 
           resolvedSkillName = parsed.skillName;

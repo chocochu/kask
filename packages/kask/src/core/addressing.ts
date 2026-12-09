@@ -382,13 +382,27 @@ export function resolveVaultRef(
     throw new KaskError("NOT_FOUND", `Skill "${rawRef}" was not found in the local vault.`);
   }
 
-  const repoRec = vault.repos[parsed.repoKey];
+  let matchedRepoKey = parsed.repoKey;
+
+  if (parsed.kind === "local" && parsed.localPath) {
+    const targetLocator = resolve(parsed.localPath);
+
+    for (const [key, rec] of Object.entries(vault.repos)) {
+      if (rec.host === "local" && resolve(rec.source) === targetLocator) {
+        matchedRepoKey = key;
+
+        break;
+      }
+    }
+  }
+
+  const repoRec = vault.repos[matchedRepoKey];
 
   if (!repoRec) {
     throw new KaskError(
       "NOT_FOUND",
-      `Repository "${parsed.repoKey}" is not in the local vault. Run \`kask add ${rawRef}\` first.`,
-      { details: { repoKey: parsed.repoKey } },
+      `Repository "${matchedRepoKey}" is not in the local vault. Run \`kask add ${rawRef}\` first.`,
+      { details: { repoKey: matchedRepoKey } },
     );
   }
 
@@ -398,19 +412,19 @@ export function resolveVaultRef(
 
       throw new KaskError(
         "NOT_FOUND",
-        `Skill "${parsed.skillName}" is not installed in vault repo "${parsed.repoKey}". Installed: ${available.join(", ") || "(none)"}.`,
-        { details: { repoKey: parsed.repoKey, skillName: parsed.skillName, available } },
+        `Skill "${parsed.skillName}" is not installed in vault repo "${matchedRepoKey}". Installed: ${available.join(", ") || "(none)"}.`,
+        { details: { repoKey: matchedRepoKey, skillName: parsed.skillName, available } },
       );
     }
 
     return {
       kind: "skill",
-      repoKey: parsed.repoKey,
+      repoKey: matchedRepoKey,
       skillName: parsed.skillName,
     } satisfies ResolvedVaultTarget;
   }
 
-  return { kind: "repo", repoKey: parsed.repoKey } satisfies ResolvedVaultTarget;
+  return { kind: "repo", repoKey: matchedRepoKey } satisfies ResolvedVaultTarget;
 }
 
 export function formatCanonicalSkillId(repoKey: string, skillName: string) {

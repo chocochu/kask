@@ -52,7 +52,7 @@ kask agents --disable cline                    # suppress an auto-detected adapt
 
 ## Direct MCP Tools (`kask mcp`)
 
-Server flags: `kask mcp --allow-root <dir>` (repeatable; or env `KASK_MCP_ALLOWED_ROOTS` delimited by PATH separator; defaults to server launch `cwd`).
+Server flags: `kask mcp --allow-root <dir>` (repeatable; or env `KASK_MCP_ALLOWED_ROOTS` delimited by PATH separator; defaults to server launch `cwd` unless `cwd` is `$HOME` or `/`, which are rejected as project scopes).
 
 | Tool | Input Parameters | Returns / Behavior |
 | --- | --- | --- |

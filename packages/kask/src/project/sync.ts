@@ -218,17 +218,6 @@ export async function installFromLockfile(options?: {
       },
       expectedDigest: string,
     ) {
-      if (await hasTree(expectedDigest, env)) {
-        const verified = await verifyTree(expectedDigest, env);
-
-        if (verified.ok) return;
-
-        throw new KaskError(
-          "DIGEST_MISMATCH",
-          verified.reason ?? `Corrupt store tree ${expectedDigest}.`,
-        );
-      }
-
       await withVaultLock(async () => {
         if (!globalScope) {
           await registerKnownProjectUnlocked(scopeRoot, env);
@@ -238,6 +227,11 @@ export async function installFromLockfile(options?: {
           const verified = await verifyTree(expectedDigest, env);
 
           if (verified.ok) return;
+
+          throw new KaskError(
+            "DIGEST_MISMATCH",
+            verified.reason ?? `Corrupt store tree ${expectedDigest}.`,
+          );
         }
 
         await fetchPinnedSkillToStore(source, expectedDigest, env, { config });
@@ -277,6 +271,7 @@ export async function installFromLockfile(options?: {
       config,
       force: options?.force,
       frozen: options?.frozen,
+      allowCopyAdoption: true,
       writeLockfile: !options?.frozen,
       env,
     });

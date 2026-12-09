@@ -167,7 +167,7 @@ end
 function __kask_runner_shim
   set -l runner $argv[1]
   set -l args $argv[2..-1]
-  if test "$KASK_BYPASS" = "1"
+  if test "$KASK_BYPASS" = "1"; or not command -q kask
     command $runner $args
     return $status
   end
@@ -284,6 +284,7 @@ __kask_dispatch_skills() {
       ;;
     find|search)
       local out=()
+      local a
       for a in "$@"; do
         case "$a" in -y|--yes) ;; *) out+=("$a") ;; esac
       done
@@ -291,6 +292,7 @@ __kask_dispatch_skills() {
       ;;
     list|ls)
       local is_global=0
+      local a
       for a in "$@"; do
         case "$a" in -g|--global) is_global=1 ;; esac
       done
@@ -302,6 +304,7 @@ __kask_dispatch_skills() {
       ;;
     check)
       local out=()
+      local a
       for a in "$@"; do
         case "$a" in -y|--yes|-g|--global) ;; *) out+=("$a") ;; esac
       done
@@ -309,6 +312,7 @@ __kask_dispatch_skills() {
       ;;
     update)
       local out=()
+      local a
       for a in "$@"; do
         case "$a" in -y|--yes|-g|--global) ;; *) out+=("$a") ;; esac
       done
@@ -340,7 +344,7 @@ __kask_dispatch_skills() {
 __kask_runner_shim() {
   local runner="$1"
   shift
-  if [ "${"${KASK_BYPASS:-0}"}" = "1" ]; then
+  if [ "${"${KASK_BYPASS:-0}"}" = "1" ] || ! command -v kask >/dev/null 2>&1; then
     command "$runner" "$@"
     return $?
   fi
@@ -358,8 +362,8 @@ __kask_runner_shim() {
   case "${"${1:-}"}" in
     skills|skills@*)
       shift
-      __kask_dispatch_skills "$@"
-      local rc=$?
+      local rc=0
+      __kask_dispatch_skills "$@" || rc=$?
       if [ "$rc" -ne 125 ]; then
         return "$rc"
       fi
@@ -368,9 +372,9 @@ __kask_runner_shim() {
   command "$runner" ${'${orig[@]+"${orig[@]}"}'}
 }
 
-npx() { __kask_runner_shim npx "$@"; }
-pnpx() { __kask_runner_shim pnpx "$@"; }
-bunx() { __kask_runner_shim bunx "$@"; }
+function npx { __kask_runner_shim npx "$@"; }
+function pnpx { __kask_runner_shim pnpx "$@"; }
+function bunx { __kask_runner_shim bunx "$@"; }
 `;
 }
 

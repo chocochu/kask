@@ -331,17 +331,30 @@ describe("Phase 3: Live bash shell shim execution", () => {
     const bashShimRes = await sb.runCli(["setup", "--shell", "bash"]);
 
     const fakeBin = join(sb.root, "fake-bin");
+    const fakeBinNoKask = join(sb.root, "fake-bin-no-kask");
 
     await mkdir(fakeBin, { recursive: true });
+
+    await mkdir(fakeBinNoKask, { recursive: true });
 
     await writeFile(join(fakeBin, "kask"), '#!/bin/sh\necho "KASK_CALLED:$*"\n', { mode: 0o755 });
 
     await writeFile(join(fakeBin, "npx"), '#!/bin/sh\necho "NPX_CALLED:$*"\n', { mode: 0o755 });
 
-    const shimScript = `${bashShimRes.stdout}
-npx skills add emilkowalski/skills --skill animate -y
+    await writeFile(join(fakeBinNoKask, "npx"), '#!/bin/sh\necho "NPX_NO_KASK:$*"\n', {
+      mode: 0o755,
+    });
+
+    const shimScript = `set -e
+${bashShimRes.stdout}
+a=keep
+npx skills add vercel-labs/agent-skills --skill web-design-guidelines -y
 npx other-tool --version
-KASK_BYPASS=1 npx skills add emilkowalski/skills
+KASK_BYPASS=1 npx skills add vercel-labs/agent-skills
+npx skills init my-skill
+npx skills list >/dev/null
+echo "VAR_A:$a"
+PATH="${fakeBinNoKask}" npx skills add vercel-labs/agent-skills
 `;
 
     const bashProc = Bun.spawn(["bash", "-c", shimScript], {
@@ -363,10 +376,13 @@ KASK_BYPASS=1 npx skills add emilkowalski/skills
     }
   });
 
-  test("intercepts npx skills add, passes other tools, and honors KASK_BYPASS=1", () => {
+  test("intercepts npx skills add, passes other tools, honors KASK_BYPASS=1, and falls back when kask is absent", () => {
     expect(exitCode).toBe(0);
-    expect(lines[0]).toBe("KASK_CALLED:add emilkowalski/skills -s animate");
+    expect(lines[0]).toBe("KASK_CALLED:add vercel-labs/agent-skills -s web-design-guidelines");
     expect(lines[1]).toBe("NPX_CALLED:other-tool --version");
-    expect(lines[2]).toBe("NPX_CALLED:skills add emilkowalski/skills");
+    expect(lines[2]).toBe("NPX_CALLED:skills add vercel-labs/agent-skills");
+    expect(lines[3]).toBe("NPX_CALLED:skills init my-skill");
+    expect(lines[4]).toBe("VAR_A:keep");
+    expect(lines[5]).toBe("NPX_NO_KASK:skills add vercel-labs/agent-skills");
   });
 });

@@ -14,7 +14,7 @@ Every project operation enforces canonical `realpath` ancestor checks against pe
 
 - Pass one or more `--allow-root <dir>` flags when launching `kask mcp`, or set `KASK_MCP_ALLOWED_ROOTS` (separated by your OS path delimiter `:` / `;` or commas `,`).
 - Explicit `--allow-root` flags take precedence over `KASK_MCP_ALLOWED_ROOTS`.
-- When neither is provided, the server defaults to its launch `cwd`.
+- When neither is provided, the server defaults to its launch `cwd` (unless `cwd` is `$HOME` or `/`, which are never allowed as implicit defaults or `projectDir` targets—pass `--allow-root <workspace>` explicitly when launching from `$HOME` or `/`).
 - Omitting `projectDir` on a project tool call defaults to the first allowed root.
 - Any `projectDir` outside the allowed roots is rejected with `BOUNDARY_VIOLATION` before touching disk.
 
@@ -59,7 +59,7 @@ Or print ready-to-paste JSON for a specific client (`--agent` defaults to `claud
 
 ## Tool Reference
 
-All 7 tools are exposed directly in `tools/list` with MCP annotations (`readOnlyHint`, `idempotentHint`, `destructiveHint: false`, `openWorldHint: false`).
+All 7 tools are exposed directly in `tools/list` with MCP annotations (`readOnlyHint`, `idempotentHint`, `destructiveHint`, `openWorldHint: false`). `project_unuse` sets `destructiveHint: true` because it removes managed links/copies from the project; the other 6 tools set `destructiveHint: false`.
 
 ### Vault Tools (Read-Only)
 
@@ -203,7 +203,7 @@ Activate vault skills, repositories, or `@presets` inside an allowed project dir
 
 #### `project_unuse`
 
-Deactivate skills or router packs from an allowed project directory (`idempotentHint: true`).
+Deactivate skills or router packs from an allowed project directory (`idempotentHint: true`, `destructiveHint: true`).
 
 <TypeTable
   type={{

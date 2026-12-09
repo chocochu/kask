@@ -9,7 +9,6 @@ Every command accepts global flags:
 | Flag | Description |
 | --- | --- |
 | `--json` | Print machine-readable JSON on `stdout` (warnings and structured `{ "code", "message" }` JSON errors go to `stderr` with exit code `1`) |
-| `-y`, `--yes` | Skip interactive confirmation prompts on mutating commands |
 | `--color` / `--no-color` | Toggle ANSI color output |
 | `-h`, `--help` | Show command help |
 | `-v`, `--version` | Show CLI version (root command) |
@@ -209,7 +208,7 @@ Inventory-first migration from Vercel `.skill-lock.json`, Sentry `agents.toml`, 
 
 ### `kask setup`
 
-Install `kask`'s bundled skills, MCP server config, agent hooks, or shell shim. Running bare `kask setup` in an interactive terminal opens a guided wizard that shows detected agents, lets you choose integrations, previews exact planned file paths, and asks for confirmation before writing.
+Install `kask`'s bundled skills, MCP server config, agent hooks, or shell shim. Running bare `kask setup` in an interactive terminal opens a guided wizard that shows detected agents, lets you choose integrations, previews exact planned file paths, and asks for confirmation before writing; running bare `kask setup` non-interactively fails with `INVALID_ARGS` unless explicit target flags (`--skills`, `--mcp`, `--hooks`, `--shell`, `--all`) are passed.
 
 | Option | Description |
 | --- | --- |

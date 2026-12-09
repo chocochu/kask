@@ -1,5 +1,6 @@
-import { lstat, mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { lstat, mkdir, readdir, readFile, realpath, rename, rm, unlink } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { KaskError } from "../core/errors";
 import { createDirSymlink, writeJsonAtomic } from "../core/fs";
 import { withFileLock } from "../core/lock";
 import {
@@ -88,6 +89,44 @@ async function removeEmptyDirs(dir: string, stopAt: string) {
   }
 }
 
+function isInsideCatalogRoot(vaultRoot: string, candidate: string) {
+  const rel = relative(resolve(vaultRoot), resolve(candidate));
+
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+}
+
+async function assertCatalogAncestorsSafe(vaultRoot: string, linkPath: string) {
+  const canonicalVaultRoot = await realpath(vaultRoot);
+
+  if (!isInsideCatalogRoot(vaultRoot, linkPath)) {
+    throw new KaskError(
+      "SECURITY_VIOLATION",
+      `Catalog link path "${linkPath}" escapes vault directory "${vaultRoot}".`,
+      { details: { linkPath, vaultRoot } },
+    );
+  }
+
+  const relDir = relative(resolve(vaultRoot), dirname(resolve(linkPath)));
+  const parts = relDir ? relDir.split(/[\\/]/).filter(Boolean) : [];
+  let cursor = resolve(vaultRoot);
+
+  for (const part of parts) {
+    cursor = join(cursor, part);
+
+    const st = await lstat(cursor).catch(() => null);
+
+    if (!st) break;
+
+    if (st.isSymbolicLink() || !st.isDirectory()) {
+      throw new KaskError(
+        "SECURITY_VIOLATION",
+        `Vault catalog ancestor "${cursor}" is not a real directory.`,
+        { details: { ancestor: cursor, vaultRoot: canonicalVaultRoot } },
+      );
+    }
+  }
+}
+
 export async function rebuildVaultCatalog(vault: VaultLock, env: RuntimeEnv = process.env) {
   const vaultRoot = getVaultDir(env);
 
@@ -97,11 +136,20 @@ export async function rebuildVaultCatalog(vault: VaultLock, env: RuntimeEnv = pr
 
   for (const [repoKey, repoRec] of Object.entries(vault.repos)) {
     for (const [skillName, skill] of Object.entries(repoRec.skills)) {
-      const linkPath = getVaultCatalogLinkPath(repoKey, repoRec, skillName, env);
+      const linkPath = resolve(getVaultCatalogLinkPath(repoKey, repoRec, skillName, env));
+
+      if (!isInsideCatalogRoot(vaultRoot, linkPath)) {
+        throw new KaskError(
+          "SECURITY_VIOLATION",
+          `Vault catalog link "${linkPath}" escapes "${vaultRoot}".`,
+          { details: { repoKey, skillName, linkPath } },
+        );
+      }
+
       const treeDir = getTreeDir(skill.treeDigest, env);
       const relTarget = relative(dirname(linkPath), treeDir);
 
-      desiredLinks.set(resolve(linkPath), relTarget);
+      desiredLinks.set(linkPath, relTarget);
     }
   }
 
@@ -134,7 +182,19 @@ export async function rebuildVaultCatalog(vault: VaultLock, env: RuntimeEnv = pr
   await pruneStale(vaultRoot);
 
   for (const [linkPath, relTarget] of desiredLinks.entries()) {
+    await assertCatalogAncestorsSafe(vaultRoot, linkPath);
+
     await mkdir(dirname(linkPath), { recursive: true });
+
+    const existing = await lstat(linkPath).catch(() => null);
+
+    if (existing && !existing.isSymbolicLink()) {
+      throw new KaskError(
+        "OWNERSHIP_CONFLICT",
+        `Refusing to replace non-symlink entry at vault catalog path "${linkPath}".`,
+        { details: { linkPath } },
+      );
+    }
 
     const tmpLink = `${linkPath}.kask-tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
 
@@ -142,10 +202,18 @@ export async function rebuildVaultCatalog(vault: VaultLock, env: RuntimeEnv = pr
 
     try {
       await rename(tmpLink, linkPath);
-    } catch {
-      await rm(linkPath, { recursive: true, force: true });
+    } catch (err) {
+      const currentStat = await lstat(linkPath).catch(() => null);
 
-      await rename(tmpLink, linkPath);
+      if (currentStat?.isSymbolicLink()) {
+        await unlink(linkPath);
+
+        await rename(tmpLink, linkPath);
+      } else {
+        await rm(tmpLink, { force: true }).catch(() => {});
+
+        throw err;
+      }
     }
   }
 }
@@ -177,7 +245,7 @@ export async function registerKnownProjectUnlocked(
   projectDir: string,
   env: RuntimeEnv = process.env,
 ) {
-  const abs = resolve(projectDir);
+  const abs = await realpath(projectDir).catch(() => resolve(projectDir));
 
   const existing = await readKnownProjects(env);
 

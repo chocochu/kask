@@ -310,4 +310,166 @@ describe("Pre-launch security, ownership, and setup hardening", () => {
     expect(noTargetSetup.exitCode).toBe(1);
     expect(JSON.parse(noTargetSetup.stderr).code).toBe("INVALID_ARGS");
   });
+
+  test("guards metadata symlinks, symlinked project GC, flat --copy symlink adoption, local path disambiguation, monorepo git-exclude, and Antigravity global use", async () => {
+    const sb = await makeSandbox();
+
+    const dir1 = join(sb.root, "one", "shared-repo");
+    const dir2 = join(sb.root, "two", "shared-repo");
+
+    await mkdir(join(dir1, "alpha", "references"), { recursive: true });
+
+    await mkdir(join(dir2, "alpha"), { recursive: true });
+
+    await writeFile(
+      join(dir1, "alpha", "SKILL.md"),
+      makeSkillMd("alpha", "Alpha from repo one", "# One\n"),
+    );
+
+    await symlink("../SKILL.md", join(dir1, "alpha", "references", "self.md"));
+
+    await writeFile(
+      join(dir2, "alpha", "SKILL.md"),
+      makeSkillMd("alpha", "Alpha from repo two", "# Two\n"),
+    );
+
+    expect((await sb.runCli(["add", dir1])).exitCode).toBe(0);
+
+    expect((await sb.runCli(["add", dir2])).exitCode).toBe(0);
+
+    const escapedTarget = join(sb.root, "outside-lock.json");
+
+    await writeFile(escapedTarget, "UNTOUCHED");
+
+    const badProj = await sb.makeProject("symlink-meta-proj", { git: true });
+
+    await mkdir(join(badProj, ".agents"), { recursive: true });
+
+    await symlink(escapedTarget, join(badProj, ".agents", "skills-lock.json"));
+
+    const symLockRes = await sb.runCli(["use", `${dir1}#alpha`, "--project", badProj, "--json"]);
+
+    expect(symLockRes.exitCode).toBe(1);
+    expect(JSON.parse(symLockRes.stderr).code).toBe("SECURITY_VIOLATION");
+
+    expect(await readFile(escapedTarget, "utf8")).toBe("UNTOUCHED");
+
+    const realProj = await sb.makeProject("real-gc-proj", { git: true });
+
+    const aliasProj = join(sb.root, "alias-gc-proj");
+
+    await symlink(realProj, aliasProj);
+
+    expect(
+      (await sb.runCli(["use", `${dir1}#alpha`, "--manual", "--project", aliasProj])).exitCode,
+    ).toBe(0);
+
+    const gcDry = await sb.runCli(["gc", "--dry-run", "--json"]);
+
+    expect(gcDry.exitCode).toBe(0);
+    expect(JSON.parse(gcDry.stdout).prunedProjections).toEqual([]);
+
+    const copyProj = await sb.makeProject("copy-symlink-proj", { git: true });
+
+    await mkdir(join(copyProj, ".agents", "skills", "alpha", "references"), { recursive: true });
+
+    await writeFile(
+      join(copyProj, ".agents", "skills", "alpha", "SKILL.md"),
+      makeSkillMd("alpha", "Alpha from repo one", "# One\n"),
+    );
+
+    await writeFile(
+      join(copyProj, ".agents", "skills", "alpha", "references", "self.md"),
+      makeSkillMd("alpha", "Alpha from repo one", "# One\n"),
+    );
+
+    const unownedUse = await sb.runCli([
+      "use",
+      `${dir1}#alpha`,
+      "--copy",
+      "--project",
+      copyProj,
+      "--json",
+    ]);
+
+    expect(unownedUse.exitCode).toBe(1);
+    expect(JSON.parse(unownedUse.stderr).code).toBe("OWNERSHIP_CONFLICT");
+
+    await rm(join(copyProj, ".agents", "skills", "alpha"), { recursive: true, force: true });
+
+    expect(
+      (await sb.runCli(["use", `${dir1}#alpha`, "--copy", "--project", copyProj])).exitCode,
+    ).toBe(0);
+
+    await rm(join(copyProj, ".agents", ".kask-state.json"), { force: true });
+
+    expect(
+      (await sb.runCli(["install", "--frozen", "--project", copyProj, "--json"])).exitCode,
+    ).toBe(0);
+
+    const monoRoot = await sb.makeProject("mono-root", { git: true });
+
+    const monoSub = join(monoRoot, "sub");
+
+    await mkdir(monoSub, { recursive: true });
+
+    expect((await sb.runCli(["use", `${dir2}#alpha`, "--project", monoSub])).exitCode).toBe(0);
+
+    expect(
+      await readFile(join(monoSub, ".agents", "skills", "alpha", "SKILL.md"), "utf8"),
+    ).toContain("# Two");
+
+    expect((await sb.runCli(["use", `${dir1}#alpha`, "--project", monoRoot])).exitCode).toBe(0);
+
+    const excludeText = await readFile(join(monoRoot, ".git", "info", "exclude"), "utf8");
+
+    expect(excludeText).toMatch(/# >>> kask managed \([0-9a-f]{12}\)/);
+    expect(excludeText).toContain("sub/.agents/skills/alpha");
+    expect(excludeText).toContain("\n# >>> kask managed\n");
+    expect(excludeText).toContain("\n.agents/skills/alpha\n");
+
+    expect((await sb.runCli(["agents", "--pin", "antigravity"])).exitCode).toBe(0);
+
+    expect((await sb.runCli(["use", `${dir1}#alpha`, "-g", "--json"])).exitCode).toBe(0);
+
+    expect(
+      (await lstat(join(sb.home, ".gemini", "config", "skills", "alpha"))).isSymbolicLink(),
+    ).toBe(true);
+  });
+
+  test("scopes OpenCode and Cursor reroute patterns to mapped command boundaries", async () => {
+    const sb = await makeSandbox();
+
+    await mkdir(join(sb.home, ".config", "opencode"), { recursive: true });
+
+    await mkdir(join(sb.home, ".cursor"), { recursive: true });
+
+    expect((await sb.runCli(["setup", "--hooks", "--json"])).exitCode).toBe(0);
+
+    const ocPlugin = await readFile(
+      join(sb.home, ".config", "opencode", "plugins", "kask-reroute.ts"),
+      "utf8",
+    );
+
+    const cursorHooks = JSON.parse(
+      await readFile(join(sb.home, ".cursor", "hooks.json"), "utf8"),
+    ) as { hooks: { beforeShellExecution: Array<{ matcher: string }> } };
+
+    const cursorRe = new RegExp(cursorHooks.hooks.beforeShellExecution[0]!.matcher);
+
+    const ocMatch = /const LEGACY_SKILLS_CLI =\s*\/(.+)\/;/.exec(ocPlugin);
+
+    expect(ocMatch).not.toBeNull();
+
+    const ocRe = new RegExp(ocMatch![1]!);
+
+    for (const re of [cursorRe, ocRe]) {
+      expect(re.test("git commit -m 'docs: compare kask with npx skills add'")).toBe(false);
+      expect(re.test("npx skills init my-skill")).toBe(false);
+      expect(re.test("npx skills --help")).toBe(false);
+      expect(re.test("ls skills add")).toBe(false);
+      expect(re.test("cd app && npx skills add vercel-labs/agent-skills")).toBe(true);
+      expect(re.test("sudo bunx skills@latest install acme/skills")).toBe(true);
+    }
+  });
 });

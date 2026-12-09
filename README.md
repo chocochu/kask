@@ -100,7 +100,7 @@ No extra project folders are created for these agents. Global (`-g`) installs la
 | Agent | ID | Picker | `--manual` Support | `kask setup` Automation |
 | --- | --- | --- | --- | --- |
 | **Codex** | `codex` | `$` | `agents/openai.yaml` | MCP (`$CODEX_HOME/config.toml`), Hooks (`$CODEX_HOME/hooks.json`, trust once via `/hooks`) |
-| **OpenCode** | `opencode` | `/` | — | MCP (`opencode.json` / `.jsonc` `mcp.servers`), Hooks (`plugins/kask-reroute.ts`); OpenCode 2.x only |
+| **OpenCode** | `opencode` | `/` | — | MCP (`opencode.json` / `.jsonc`: `mcp.kask` on 1.x, `mcp.servers.kask` on 2.x), Hooks (`plugins/kask-reroute.ts`, 2.x) |
 | **Gemini CLI** | `gemini-cli` | `/` | — | MCP & Hooks (`~/.gemini/settings.json`) |
 | **Cursor** | `cursor` | `/` | `disable-model-invocation` | MCP (`~/.cursor/mcp.json`), Hooks (`~/.cursor/hooks.json`) |
 | **GitHub Copilot** | `github-copilot` | `/` | `disable-model-invocation` (VS Code) | — |

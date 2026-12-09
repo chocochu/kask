@@ -6,15 +6,12 @@ import { formatCanonicalSkillId } from "../core/addressing";
 import { computeMaterializedCopyDigest, computeTreeDigest, hasGitMetadata } from "../core/digest";
 import { KaskError } from "../core/errors";
 import { syncGitInfoExclude } from "../core/git-exclude";
-import {
-  getProjectLockPath,
-  getProjectSkillsDir,
-  getProjectStatePath,
-  getTreeDir,
-} from "../core/paths";
+import { getProjectLockPath, getProjectSkillsDir, getProjectStatePath } from "../core/paths";
+import { assertTreePresent } from "../core/store";
 import { registerKnownProjectUnlocked, withVaultLock } from "../vault/catalog";
 import {
   assertDestinationWithinAllowedRoots,
+  assertProjectMetadataWritable,
   atomicReplaceWithCopy,
   atomicReplaceWithSymlink,
   checkDestinationOwnership,
@@ -64,6 +61,7 @@ export async function reconcileProject(options: {
   config: KaskConfig;
   force?: boolean | undefined;
   frozen?: boolean | undefined;
+  allowCopyAdoption?: boolean | undefined;
   writeLockfile?: boolean | undefined;
   env?: RuntimeEnv | undefined;
 }) {
@@ -71,6 +69,7 @@ export async function reconcileProject(options: {
   const { scopeRoot, globalScope, nextLock, config } = options;
   const force = options.force ?? false;
   const frozen = options.frozen ?? false;
+  const allowCopyAdoption = options.allowCopyAdoption ?? false;
   const writeLockfile = options.writeLockfile ?? true;
 
   const currentState = await readProjectState(scopeRoot);
@@ -185,7 +184,7 @@ export async function reconcileProject(options: {
               expectedDigest: proj.digest,
             });
           } else {
-            const treeDir = getTreeDir(entry.treeDigest, env);
+            const treeDir = await assertTreePresent(entry.treeDigest, env);
 
             registerCanonicalAndAdapters({
               publicName: entry.publicName,
@@ -239,7 +238,7 @@ export async function reconcileProject(options: {
         for (const member of entry.members) {
           if (!member.promoted) continue;
 
-          const memberTreeDir = getTreeDir(member.treeDigest, env);
+          const memberTreeDir = await assertTreePresent(member.treeDigest, env);
 
           registerCanonicalAndAdapters({
             publicName: member.name,
@@ -254,6 +253,12 @@ export async function reconcileProject(options: {
       }
     }
 
+    const statePath = getProjectStatePath(scopeRoot);
+    const lockPath = getProjectLockPath(scopeRoot);
+    const metadataPaths = writeLockfile ? [statePath, lockPath] : [statePath];
+
+    await assertProjectMetadataWritable(scopeRoot, metadataPaths);
+
     const staleKeys = Object.keys(currentState.managed).filter((key) => !desired.has(key));
 
     for (const dest of desired.values()) {
@@ -261,9 +266,11 @@ export async function reconcileProject(options: {
     }
 
     for (const staleKey of staleKeys) {
-      const absPath = resolveStateKeyPath(scopeRoot, staleKey);
-
-      await assertDestinationWithinAllowedRoots(absPath, scopeRoot, allowedSkillRoots);
+      await assertDestinationWithinAllowedRoots(
+        resolveStateKeyPath(scopeRoot, staleKey),
+        scopeRoot,
+        allowedSkillRoots,
+      );
     }
 
     const copyDigestCache = new Map<string, string>();
@@ -273,7 +280,7 @@ export async function reconcileProject(options: {
 
       if (cached) return cached;
 
-      const digest = await computeMaterializedCopyDigest(dest.sourceDir, dest.sourceIsProjection);
+      const digest = await computeMaterializedCopyDigest(dest.sourceDir, true);
 
       copyDigestCache.set(dest.stateKey, digest);
 
@@ -286,7 +293,7 @@ export async function reconcileProject(options: {
       for (const dest of desired.values()) {
         let adoptableCopyDigest: string | undefined;
 
-        if (dest.kind === "copy" && !currentState.managed[dest.stateKey]) {
+        if (allowCopyAdoption && dest.kind === "copy" && !currentState.managed[dest.stateKey]) {
           const existingStat = await lstat(dest.absPath).catch(() => null);
 
           if (existingStat?.isDirectory() && !existingStat.isSymbolicLink()) {
@@ -344,22 +351,30 @@ export async function reconcileProject(options: {
           await mkdir(dirname(dest.absPath), { recursive: true });
         }
 
+        const meta = {
+          entryId: dest.entryId,
+          ...(dest.adapter ? { adapter: dest.adapter } : {}),
+          ...(createdDirs.length > 0 ? { createdDirs } : {}),
+        };
+
+        let record: ManagedPathRecord;
+
         if (dest.kind === "copy") {
           let alreadyCurrentDigest: string | null = null;
 
           const existingStat = await lstat(dest.absPath).catch(() => null);
 
-          if (existingStat?.isDirectory() && !existingStat.isSymbolicLink()) {
-            const hasGit = await hasGitMetadata(dest.absPath);
+          if (
+            existingStat?.isDirectory() &&
+            !existingStat.isSymbolicLink() &&
+            !(await hasGitMetadata(dest.absPath))
+          ) {
+            const expectedCopyDigest = await getExpectedCopyDigest(dest);
 
-            if (!hasGit) {
-              const expectedCopyDigest = await getExpectedCopyDigest(dest);
+            const currDigest = await computeTreeDigest(dest.absPath).catch(() => null);
 
-              const currDigest = await computeTreeDigest(dest.absPath).catch(() => null);
-
-              if (currDigest && currDigest === expectedCopyDigest) {
-                alreadyCurrentDigest = currDigest;
-              }
+            if (currDigest && currDigest === expectedCopyDigest) {
+              alreadyCurrentDigest = currDigest;
             }
           }
 
@@ -367,53 +382,30 @@ export async function reconcileProject(options: {
             alreadyCurrentDigest ??
             (await atomicReplaceWithCopy(dest.absPath, dest.sourceDir, true));
 
-          mutatedAny = true;
-
-          const record: ManagedPathRecord = {
-            entryId: dest.entryId,
-            kind: "copy",
-            treeDigest: finalDigest,
-            ...(dest.adapter ? { adapter: dest.adapter } : {}),
-            ...(createdDirs.length > 0 ? { createdDirs } : {}),
-          };
-
-          nextManaged[dest.stateKey] = record;
-
-          journalManaged[dest.stateKey] = record;
-
-          installedPaths.push(dest.stateKey);
+          record = { ...meta, kind: "copy", treeDigest: finalDigest };
         } else {
-          const symlinkTarget = dest.symlinkTarget ?? dest.sourceDir;
+          const target = dest.symlinkTarget ?? dest.sourceDir;
 
-          await atomicReplaceWithSymlink(dest.absPath, symlinkTarget);
+          await atomicReplaceWithSymlink(dest.absPath, target);
 
-          mutatedAny = true;
-
-          const record: ManagedPathRecord =
+          record =
             dest.kind === "projection"
-              ? {
-                  entryId: dest.entryId,
-                  kind: "projection",
-                  target: symlinkTarget,
-                  treeDigest: dest.expectedDigest ?? "",
-                  ...(dest.adapter ? { adapter: dest.adapter } : {}),
-                  ...(createdDirs.length > 0 ? { createdDirs } : {}),
-                }
+              ? { ...meta, kind: "projection", target, treeDigest: dest.expectedDigest ?? "" }
               : {
-                  entryId: dest.entryId,
+                  ...meta,
                   kind: "symlink",
-                  target: symlinkTarget,
+                  target,
                   ...(dest.expectedDigest ? { treeDigest: dest.expectedDigest } : {}),
-                  ...(dest.adapter ? { adapter: dest.adapter } : {}),
-                  ...(createdDirs.length > 0 ? { createdDirs } : {}),
                 };
-
-          nextManaged[dest.stateKey] = record;
-
-          journalManaged[dest.stateKey] = record;
-
-          installedPaths.push(dest.stateKey);
         }
+
+        mutatedAny = true;
+
+        nextManaged[dest.stateKey] = record;
+
+        journalManaged[dest.stateKey] = record;
+
+        installedPaths.push(dest.stateKey);
       }
 
       for (const staleKey of staleKeys) {
@@ -442,10 +434,14 @@ export async function reconcileProject(options: {
       }
     } catch (err) {
       if (mutatedAny) {
-        await writeJsonAtomic(getProjectStatePath(scopeRoot), {
-          version: 1,
-          managed: journalManaged,
-        } satisfies ProjectState).catch(() => {});
+        await assertProjectMetadataWritable(scopeRoot, [statePath])
+          .then(() =>
+            writeJsonAtomic(statePath, {
+              version: 1,
+              managed: journalManaged,
+            } satisfies ProjectState),
+          )
+          .catch(() => {});
       }
 
       throw err;
@@ -456,10 +452,12 @@ export async function reconcileProject(options: {
       managed: nextManaged,
     };
 
-    await writeJsonAtomic(getProjectStatePath(scopeRoot), nextState);
+    await assertProjectMetadataWritable(scopeRoot, metadataPaths);
+
+    await writeJsonAtomic(statePath, nextState);
 
     if (writeLockfile) {
-      await writeJsonAtomic(getProjectLockPath(scopeRoot), nextLock);
+      await writeJsonAtomic(lockPath, nextLock);
     }
 
     if (!globalScope) {

@@ -17,7 +17,7 @@ Translate legacy invocations directly using these defaults:
 | `npx skills add owner/repo --skill foo -y` | `kask add owner/repo -s foo` |
 | `npx skills add owner/repo -g` | `kask add owner/repo --use -g` (only when global was explicitly requested) |
 | `npx skills add owner/repo --copy` | `kask add owner/repo --use --copy` |
-| `npx skills install` / `dotagents install` | `kask install --frozen` |
+| `npx skills install` / `dotagents install` | `kask install --frozen` (or `kask add <source>` when a source argument is given) |
 | `npx skills list` | `kask status` (project) or `kask list` (vault) |
 | `npx skills find <query>` | `kask search <query>` |
 | `npx skills check` | `kask outdated` |
@@ -36,7 +36,7 @@ Never delete existing directories or guess upstream provenance. Follow this sequ
   - `conflict` / `skip-invalid`: resolve manually before importing.
 - [ ] **Step 3: Import unmanaged skills**: `kask migrate --apply` (add `--include-external` only if the user explicitly wants externally managed CLI symlinks snapshotted).
 - [ ] **Step 4: Clean dangling legacy symlinks separately**: `kask migrate --clean-links` (removes broken symlinks under `~/.claude/skills`, `~/.cursor/skills`, etc.; never removes live links).
-- [ ] **Step 5: Verify**: run `kask list` and `kask doctor`.
+- [ ] **Step 5: Verify**: run `kask list` and `kask doctor` (pass `-g` when verifying global scope from `$HOME`).
 
 ## Ongoing Reroute Setup (Hooks & Shell Shim)
 
@@ -55,7 +55,7 @@ In an interactive terminal, bare `kask setup` walks through selecting components
 - **Never guess provenance**: `kask migrate` intentionally imports unverified skills under `_local/<name>` by observed bytes instead of trusting names in `.skill-lock.json` or `agents.toml`. Only exact `treeDigest` matches bind to an upstream vault repo.
 - **Pass explicit flags in non-interactive shells**: Bare `kask migrate` and bare `kask setup` open interactive prompts in a TTY. In agent runs or scripts, always pass `--dry-run`, `--apply`, `--clean-links`, or explicit `setup` target flags.
 - **`-y` from `npx skills` is not needed for `kask add`**: Drop `-y` when translating `npx skills add`; `kask add` is already non-interactive unless `--pick` is passed.
-- **Global opt-in requires `--use -g`**: `kask add` alone populates only the passive vault. Translate `npx skills add -g` to `kask add <repo> --use -g` only when the user actually wants global activation.
+- **Global and activation flags on `kask add`**: `kask add <repo>` alone populates only the passive vault and rejects activation-only flags (`--copy`, `--pack`, `--flat`, `--manual`, `--name`, `--project`, `--force`) unless `--use` or `-g` is passed. Passing `-g` / `--global` implies `--use` and activates globally—use `kask add <repo> --use -g` (or `kask add <repo> -g`) only when the user actually wants global activation.
 - **`skills remove` means `kask unuse` by default**: Translate `npx skills remove <name>` to `kask unuse <name>` (project deactivation) unless the user asks to delete the skill from the vault catalog (`kask remove <ref>`).
 - **Codex hook trust step**: After `kask setup --hooks` writes `$CODEX_HOME/hooks.json`, the user must approve the hook once inside Codex via `/hooks`.
 - **Bypass escape hatch**: Only when the user explicitly insists on running the legacy CLI directly, prefix the command with `KASK_BYPASS=1` (e.g. `KASK_BYPASS=1 npx skills --help`).
