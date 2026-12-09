@@ -4,13 +4,53 @@
 @import "fumapress/css/preset.css";
 
 @theme {
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --default-font-family: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --color-fd-primary: #6d28d9;
+  --color-brand: #c2571a;
+
+  --color-fd-background: #faf9f7;
+  --color-fd-foreground: #1a1714;
+  --color-fd-muted: #f2efeb;
+  --color-fd-muted-foreground: #6b635b;
+  --color-fd-popover: #fdfcfb;
+  --color-fd-popover-foreground: #1a1714;
+  --color-fd-card: #f4f2ee;
+  --color-fd-card-foreground: #1a1714;
+  --color-fd-border: #e4dfd8;
+  --color-fd-primary: #a3440f;
   --color-fd-primary-foreground: #ffffff;
+  --color-fd-secondary: #efebe6;
+  --color-fd-secondary-foreground: #1a1714;
+  --color-fd-accent: #ebe6df;
+  --color-fd-accent-foreground: #1a1714;
+  --color-fd-ring: #c2571a;
 }
 
 .dark {
-  --color-fd-primary: #a78bfa;
-  --color-fd-primary-foreground: #121212;
+  --color-fd-background: #12110f;
+  --color-fd-foreground: #ece7e1;
+  --color-fd-muted: #1f1c1a;
+  --color-fd-muted-foreground: #a39a90;
+  --color-fd-popover: #1b1917;
+  --color-fd-popover-foreground: #ece7e1;
+  --color-fd-card: #181614;
+  --color-fd-card-foreground: #ece7e1;
+  --color-fd-border: #2b2724;
+  --color-fd-primary: #f0904f;
+  --color-fd-primary-foreground: #12110f;
+  --color-fd-secondary: #1f1c1a;
+  --color-fd-secondary-foreground: #ece7e1;
+  --color-fd-accent: #2a2623;
+  --color-fd-accent-foreground: #ece7e1;
+  --color-fd-ring: #c2571a;
+}
+
+.dark #nd-sidebar {
+  --color-fd-muted: #1f1c1a;
+  --color-fd-secondary: #221f1c;
+  --color-fd-muted-foreground: #a39a90;
+}
+
+::selection {
+  background-color: color-mix(in oklab, var(--color-brand) 28%, transparent);
 }

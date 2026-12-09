@@ -43,7 +43,7 @@ export function CopySnippet({ lines }: CopySnippetProps) {
         <code>
           {lines.map((line) => (
             <span key={line.command} className="block">
-              <span className="select-none text-fd-muted-foreground">$ </span>
+              <span className="select-none text-fd-primary">$ </span>
               <span>{line.command}</span>
               <span className="text-fd-muted-foreground">{"  # " + line.comment}</span>
             </span>

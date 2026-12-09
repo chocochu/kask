@@ -1,6 +1,7 @@
 import type { WakuRouteConfig } from "fumapress";
 import { Link } from "fumapress/client";
 import { asMarkdown, md } from "fumapress/markdown";
+import { KaskMark, OgCard } from "../components/brand";
 import { CopySnippet } from "../components/copy-snippet";
 
 export function getConfig() {
@@ -10,8 +11,12 @@ export function getConfig() {
       description:
         "Store Agent Skills in a passive, content-addressed vault, activate only what each project needs, and expose progressive vault search over MCP.",
       ogImage: {
-        title: "kask",
-        description: "Local-first skill package manager and MCP server for AI coding agents.",
+        node: (
+          <OgCard
+            title="Local-first skill package manager for coding agents."
+            description="A sealed, content-addressed vault for Agent Skills. Pin per project, link only the agents you run, serve over MCP."
+          />
+        ),
       },
     },
   } satisfies WakuRouteConfig;
@@ -114,8 +119,9 @@ kask install --frozen
   return (
     <main className="mx-auto w-full max-w-4xl px-6 pb-24 pt-16 sm:pt-24">
       <section className="space-y-8">
-        <div className="max-w-2xl space-y-4">
-          <h1 className="text-3xl font-semibold tracking-tight text-fd-foreground sm:text-5xl sm:leading-[1.1]">
+        <div className="max-w-2xl space-y-5">
+          <KaskMark className="size-10 text-brand" />
+          <h1 className="text-balance text-3xl font-semibold tracking-[-0.03em] text-fd-foreground sm:text-5xl sm:leading-[1.08]">
             Local-first skill package manager for coding agents.
           </h1>
           <p className="text-base leading-7 text-fd-muted-foreground sm:text-lg">
@@ -154,9 +160,12 @@ kask install --frozen
           Built around four invariants
         </h2>
         <div className="mt-8 grid gap-x-12 gap-y-10 sm:grid-cols-2">
-          {principles.map((item) => (
+          {principles.map((item, index) => (
             <div key={item.title} className="space-y-2.5">
-              <h3 className="text-base font-medium text-fd-foreground">{item.title}</h3>
+              <h3 className="flex items-baseline gap-3 text-base font-medium text-fd-foreground">
+                <span className="font-mono text-xs text-fd-primary">0{index + 1}</span>
+                {item.title}
+              </h3>
               <p className="text-sm leading-6 text-fd-muted-foreground">{item.body}</p>
               <Link
                 href={item.href}
@@ -256,7 +265,10 @@ kask install --frozen
       </section>
 
       <footer className="mt-20 flex flex-col justify-between gap-4 border-t border-fd-border pt-8 text-sm text-fd-muted-foreground sm:flex-row sm:items-center">
-        <p>MIT License · Built with Bun and CrustJS</p>
+        <p className="flex items-center gap-2">
+          <KaskMark className="size-4 text-brand" />
+          MIT License · Built with Bun and CrustJS
+        </p>
         <div className="flex flex-wrap items-center gap-5">
           <Link href="/docs" className="hover:text-fd-foreground">
             Docs

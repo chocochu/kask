@@ -3,6 +3,7 @@ import { linkValidationPlugin } from "fumapress/plugins/link-validation";
 import takumiWasm from "fumapress/plugins/takumi.wasm";
 import { metaSchema, pageSchema } from "fumapress/schema";
 import { defineDocs } from "fumadocs-mdx/macro";
+import { KaskMark, OgCard } from "./src/components/brand";
 
 const docs = defineDocs({
   dir: "content/docs",
@@ -14,6 +15,12 @@ const docs = defineDocs({
     schema: metaSchema,
   },
 });
+
+const sectionTitles: Record<string, string> = {
+  concepts: "Concepts",
+  guides: "Guides",
+  reference: "Reference",
+};
 
 export const app = createPress({
   docs: docs.toFumadocsSource({ baseDir: "docs" }),
@@ -37,6 +44,17 @@ export default app.config({
       options: {
         module: takumiWasm,
       },
+      getImage(page) {
+        return {
+          node: (
+            <OgCard
+              title={page.data.title}
+              description={page.data.description}
+              section={sectionTitles[page.slugs[1] ?? ""] ?? "Docs"}
+            />
+          ),
+        };
+      },
     },
   }),
   head: [
@@ -50,7 +68,7 @@ export default app.config({
       tag: "link",
       attrs: {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap",
       },
     },
   ],
@@ -58,8 +76,8 @@ export default app.config({
     layoutProps: {
       nav: {
         title: (
-          <span className="inline-flex items-center gap-2 font-semibold tracking-tight">
-            <img src="/icon.svg" alt="" width={20} height={20} className="size-5 rounded-[5px]" />
+          <span className="inline-flex items-center gap-2 text-[15px] font-semibold tracking-tight">
+            <KaskMark className="size-5 text-brand" />
             kask
           </span>
         ),
