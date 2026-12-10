@@ -1,20 +1,13 @@
 "use client";
 
 import { Tabs } from "@base-ui/react/tabs";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { Fragment, useState, type ReactNode } from "react";
 import { AgentIcon, AGENT_MAP, type AgentId } from "../agent-icons";
 import { AutoHeight } from "./auto-height";
 import { CopyButton } from "../copy-button";
 import { InlineCode } from "../inline-code";
-import {
-  agentSetupParagraphs,
-  agentSetupPrompt,
-  installCommands,
-  packageManagers,
-  quickstart,
-  type PackageManager,
-} from "./content";
+import { agentSetupParagraphs, agentSetupPrompt, quickstart } from "./content";
 
 type StartTab = "terminal" | "agent";
 
@@ -33,10 +26,9 @@ const indicatorTransition = { type: "spring", bounce: 0, duration: 0.45 } as con
 
 export function StartPanel() {
   const [tab, setTab] = useState<StartTab>("terminal");
-  const [manager, setManager] = useState<PackageManager>("npm");
   const [interacted, setInteracted] = useState(false);
 
-  const commands = [installCommands[manager], ...quickstart.map((line) => line.command)].join("\n");
+  const commands = quickstart.map((line) => line.command).join("\n");
   const enter = interacted ? { opacity: 0, y: 8 } : false;
 
   return (
@@ -79,18 +71,10 @@ export function StartPanel() {
           <motion.div
             initial={enter}
             animate={{ opacity: 1, y: 0 }}
-            className="px-4 pb-5 pt-3.5 sm:px-5"
+            className="px-4 pb-5 pt-4 sm:px-5"
           >
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-              <p className="text-xs text-fd-muted-foreground">Node.js 24+ or Bun 1.4+</p>
-              <ManagerSwitch value={manager} onChange={setManager} />
-            </div>
-            <pre className="mt-3 whitespace-pre-wrap font-mono text-[12.5px] leading-6 sm:text-[13px]">
+            <pre className="whitespace-pre-wrap font-mono text-[12.5px] leading-6 sm:text-[13px]">
               <code className="block">
-                <Comment>install the CLI</Comment>
-                <Command>
-                  <SwapText text={installCommands[manager]} />
-                </Command>
                 {quickstart.map((line) => (
                   <Fragment key={line.command}>
                     <Comment>{line.comment}</Comment>
@@ -145,41 +129,6 @@ export function StartPanel() {
   );
 }
 
-function ManagerSwitch({
-  value,
-  onChange,
-}: {
-  value: PackageManager;
-  onChange: (value: PackageManager) => void;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label="Package manager"
-      className="flex rounded-lg bg-fd-accent p-0.5 font-mono text-xs"
-    >
-      {packageManagers.map((item) => (
-        <button
-          key={item}
-          type="button"
-          aria-pressed={value === item}
-          onClick={() => onChange(item)}
-          className={`relative cursor-pointer rounded-md px-2.5 py-1 transition-colors duration-200 ${value === item ? "text-fd-foreground" : "text-fd-muted-foreground hover:text-fd-foreground"}`}
-        >
-          {value === item ? (
-            <motion.span
-              layoutId="package-manager-indicator"
-              transition={indicatorTransition}
-              className="absolute inset-0 rounded-md bg-elevated shadow-(--kask-shadow-soft)"
-            />
-          ) : null}
-          <span className="relative">{item}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function Comment({ children }: { children: ReactNode }) {
   return <span className="block text-fd-muted-foreground"># {children}</span>;
 }
@@ -192,22 +141,5 @@ function Command({ children }: { children: ReactNode }) {
       </span>
       <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
     </span>
-  );
-}
-
-function SwapText({ text }: { text: string }) {
-  return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.span
-        key={text}
-        className="inline-block"
-        initial={{ opacity: 0, y: 5, filter: "blur(2px)" }}
-        animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-        exit={{ opacity: 0, y: -5, filter: "blur(2px)" }}
-        transition={{ duration: 0.16 }}
-      >
-        {text}
-      </motion.span>
-    </AnimatePresence>
   );
 }

@@ -3,6 +3,7 @@ import { AgentIcon, SUPPORTED_AGENTS } from "../agent-icons";
 import { KaskMark } from "../brand";
 import { invariants } from "./content";
 import { InlineCode } from "../inline-code";
+import { InstallBox } from "./install-box";
 import { Reveal, RevealList, RevealListItem, Sequence, SequenceItem, SequenceLine } from "./motion";
 import { SkillDiscovery } from "./skill-discovery";
 import { StartPanel } from "./start-panel";
@@ -92,12 +93,18 @@ export function Hero() {
             </SequenceItem>
             <SequenceItem className="mt-8 flex flex-wrap items-center gap-3">
               <Link href="/docs" className={primaryButton}>
-                Get started
+                Read docs
                 <Arrow />
               </Link>
               <Link href="/docs/comparison" className={secondaryButton}>
                 Compare with npx skills
               </Link>
+            </SequenceItem>
+            <SequenceItem className="mt-8 max-w-xl">
+              <InstallBox />
+              <p className="mt-2.5 text-xs text-fd-muted-foreground">
+                Requires Node.js 24+ or Bun 1.4+
+              </p>
             </SequenceItem>
             <SequenceItem className="mt-6">
               <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">

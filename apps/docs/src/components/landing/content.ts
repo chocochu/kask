@@ -28,8 +28,8 @@ export const quickstart = [
 ] as const;
 
 export const agentSetupParagraphs = [
-  "Read https://kask.chocology.dev/llms.txt (full docs at https://kask.chocology.dev/llms-full.txt) and set up kask on my machine. If `kask` isn't installed yet, install `@chocockc/kask` globally with my preferred package manager (npm, pnpm, or bun).",
-  "Then run `kask agents --json`, `kask migrate --dry-run --json`, and `kask setup --all --allow-root <my-workspace-dir> --dry-run --json` to check which coding agents, existing skills, and setup changes apply here. Summarize the dry-run output and wait for my confirmation before applying any migration or config writes. Always pass explicit targets and non-interactive flags (`--json`, `-s`, `--all`, `-y`) and never `--pick` or `--configure`.",
+  "Read https://kask.chocology.dev/llms.txt and set up kask on my machine. If `kask` isn't installed, install `@chocockc/kask` globally with my package manager.",
+  "Run `kask agents --json`, `kask migrate --dry-run --json`, and `kask setup --all --allow-root <my-workspace-dir> --dry-run --json`, summarize what would change, and wait for my OK before applying anything.",
 ] as const;
 
 export const agentSetupPrompt = agentSetupParagraphs.join("\n\n");
