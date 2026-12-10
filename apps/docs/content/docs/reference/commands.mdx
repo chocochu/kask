@@ -17,7 +17,7 @@ Every command accepts global flags:
 
 In an interactive terminal (TTY without `--json`), commands with omitted targets or mutating previews run **guided interactive modes**:
 
-- Fuzzy pickers and wizards open when targets are omitted on `use`, `unuse`, `inspect`, `remove`, `search`, `setup`, `migrate`, `add` (missing `<source>` or `--pick`), `preset set|remove`, and `agents --configure`.
+- Fuzzy pickers and wizards open when targets are omitted on `use`, `unuse`, `inspect`, `remove`, `search`, `setup`, `migrate`, `add` (missing `<source>`, a multi-skill repository without `-s`/`#skill`/`--all`, or `--pick`), `preset set|remove`, and `agents --configure`.
 - Confirmation-enabled commands (`setup`, `migrate`, `remove`, `gc`, `upgrade`, `preset remove`) preview planned changes and ask before mutating; pass `-y` / `--yes` to skip confirmation.
 - Human runs also print contextual `Next steps:` command hints to `stderr` (suppressed under `--json`).
 - Network-bound commands (`add`, `update`, `outdated`, `install`, `vault restore`) show a progress spinner on `stderr`; it never appears in pipes, CI, or `--json` runs.
@@ -34,13 +34,13 @@ In scripts, CI, pipes, or `--json` runs, every command stays **strictly non-inte
 
 ### `kask add <source>`
 
-Fetch a skill repository (`owner/repo`, `host/owner/repo`, git URL) or local directory into `~/.kask/`. Supports optional `@ref` and `#skill`. Omitting `<source>` in an interactive terminal prompts for it.
+Fetch a skill repository (`owner/repo`, `host/owner/repo`, git URL) or local directory into `~/.kask/`. Supports optional `@ref` and `#skill`. Omitting `<source>` in an interactive terminal prompts for it. In an interactive terminal, adding a multi-skill repository without `-s`, `#skill`, or `--all` asks whether to add every skill (same as `--all`) or choose skills in a fuzzy picker; non-interactive and `--json` runs add every skill without asking.
 
 | Option | Description |
 | --- | --- |
 | `-s, --skill <name>...` | Fetch specific skill name(s) from the repository |
 | `--all` | Fetch all skills and follow newly added skills on `update` |
-| `--pick` | Interactively fuzzy-filter and pick skills from a multi-skill repository |
+| `--pick` | Go straight to the fuzzy skill picker for a multi-skill repository |
 | `-u, --use` | Also activate fetched skill(s) in the current project (or globally with `-g`) |
 | `-g, --global` | Fetch and activate in `~/.agents/skills/` (activates globally even without `--use`) |
 | `--copy` | Materialize copied directories when combined with `--use` |

@@ -8,7 +8,7 @@ When running in a non-interactive shell or agent tool call, pass explicit positi
 
 | Command | Usage & Key Flags | Guided TTY Behavior |
 | --- | --- | --- |
-| `add` | `kask add <source> [-s <skill>...] [--all] [--pick] [-u\|--use] [-g\|--global] [--copy] [--flat] [--pack\|--pack=generate\|--pack=upstream] [--manual] [--name <name>] [--project <dir>] [--allow-untrusted] [--force]` | Missing `<source>` prompts for repo/path; `--pick` opens fuzzy `multifilter` over multi-skill repos. |
+| `add` | `kask add <source> [-s <skill>...] [--all] [--pick] [-u\|--use] [-g\|--global] [--copy] [--flat] [--pack\|--pack=generate\|--pack=upstream] [--manual] [--name <name>] [--project <dir>] [--allow-untrusted] [--force]` | Missing `<source>` prompts for repo/path; a multi-skill repo without `-s`/`#skill`/`--all` asks "add all" vs "choose skills"; `--pick` jumps straight to the fuzzy `multifilter`. Non-TTY/`--json` adds all skills. |
 | `list` (`ls`) | `kask list [group]` | Read-only table of local vault skills. |
 | `search` | `kask search [query...] [--limit <1..100>]` | Missing query prompts for search input. |
 | `inspect` | `kask inspect [ref] [--body\|--full]` | Missing `<ref>` or multi-skill repo ref opens fuzzy `filter` picker. |

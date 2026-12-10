@@ -1,6 +1,6 @@
 import { declareOutput, defineCommand } from "@crustjs/core";
 import { nextSteps } from "@crustjs/extensions";
-import { canPrompt, multifilter } from "@crustjs/prompts";
+import { canPrompt, multifilter, select } from "@crustjs/prompts";
 import type {} from "@crustjs/prompts/extension";
 import { bold, cyan, green, yellow } from "@crustjs/style";
 import { KaskError } from "../core/errors";
@@ -8,7 +8,7 @@ import { useTargets } from "../project/use";
 import { addToVault } from "../vault/add";
 import { useCommand } from "./activate";
 import { inspectCommand } from "./browse";
-import { isJsonOutput, truncateHint } from "./interactive";
+import { canGuide, isJsonOutput, truncateHint } from "./interactive";
 import { displayRepo, formatRows, plural, printActivation, startSpinner } from "./output";
 import type { RouterStrategy } from "../types";
 
@@ -148,22 +148,39 @@ export const addCommand = defineCommand(
             skills: flags.skill,
             all: flags.all,
             allowUntrusted: flags["allow-untrusted"],
-            pickSkills: flags.pick
-              ? async (available) => {
-                  fetching?.stop("success", fetched);
+            pickSkills:
+              flags.pick || (canGuide(flags) && !flags.all)
+                ? async (available) => {
+                    fetching?.stop("success", fetched);
 
-                  return multifilter({
-                    message: `Select skills to add from ${args.source}`,
-                    placeholder: "Type to filter skills...",
-                    choices: available.map((s) => ({
-                      label: s.name,
-                      value: s.name,
-                      hint: truncateHint(s.description),
-                    })),
-                    required: true,
-                  });
-                }
-              : undefined,
+                    const mode = flags.pick
+                      ? "choose"
+                      : await select({
+                          message: `${displayRepo(args.source)} has ${available.length} skills`,
+                          choices: [
+                            {
+                              label: `Add all ${available.length} skills`,
+                              value: "all" as const,
+                              hint: "also picks up new skills on `kask update`",
+                            },
+                            { label: "Choose skills…", value: "choose" as const },
+                          ],
+                        });
+
+                    if (mode === "all") return "all";
+
+                    return multifilter({
+                      message: `Select skills to add from ${args.source}`,
+                      placeholder: "Type to filter, space to select, enter to confirm",
+                      choices: available.map((s) => ({
+                        label: s.name,
+                        value: s.name,
+                        hint: truncateHint(s.description),
+                      })),
+                      required: true,
+                    });
+                  }
+                : undefined,
           });
         } catch (error) {
           fetching?.stop("error");

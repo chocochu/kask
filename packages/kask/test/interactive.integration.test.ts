@@ -182,6 +182,23 @@ describe("Guided interactive modes, prompts, confirmation & nextSteps", () => {
     const vault = await readVaultLock(sb.env);
 
     expect(Object.keys(vault.repos["_local/multi-pick"]?.skills ?? {})).toEqual(["beta"]);
+
+    const allFixture = await createBareGitSkillRepo(sb.root, "multi-all", [
+      { path: "skills/gamma/SKILL.md", content: makeSkillMd("gamma", "Gamma guidelines") },
+      { path: "skills/delta/SKILL.md", content: makeSkillMd("delta", "Delta guidelines") },
+    ]);
+
+    const allRun = trackRun(sb.runInteractiveCli(["add", allFixture.bareDir]));
+
+    await allRun.waitFor(/Add all 2 skills/);
+
+    allRun.keys("return");
+
+    expect((await allRun.done).exitCode).toBe(0);
+
+    const allVault = await readVaultLock(sb.env);
+
+    expect(allVault.repos["_local/multi-all"]?.selection).toBe("all");
   });
 
   test("guided use, inspect, unuse, remove, gc, and Ctrl+C cancellation work end-to-end", async () => {

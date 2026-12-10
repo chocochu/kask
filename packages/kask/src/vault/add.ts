@@ -40,7 +40,8 @@ export interface AddToVaultOptions {
   skills?: string[] | undefined;
   all?: boolean | undefined;
   pickSkills?:
-    ((available: Array<{ name: string; description: string }>) => Promise<string[]>) | undefined;
+    | ((available: Array<{ name: string; description: string }>) => Promise<string[] | "all">)
+    | undefined;
   allowUntrusted?: boolean | undefined;
   cwd?: string | undefined;
   env?: RuntimeEnv | undefined;
@@ -134,11 +135,14 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
         fetched.skills.map((s) => ({ name: s.name, description: s.description })),
       );
 
-      if (picked.length === 0) {
+      if (picked !== "all" && picked.length === 0) {
         throw new KaskError("INVALID_ARGS", "No skills selected.");
       }
 
-      targetSkillNames = [...new Set(picked)].sort();
+      isWholeRepoRequest = picked === "all";
+
+      targetSkillNames =
+        picked === "all" ? fetched.skills.map((s) => s.name) : [...new Set(picked)].sort();
     } else {
       targetSkillNames = fetched.skills.map((s) => s.name);
 
