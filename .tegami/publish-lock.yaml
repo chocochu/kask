@@ -1,0 +1,33 @@
+core:changelogs:
+  - content: "---\npackages:\n  \"@chocockc/kask\":\n    type: patch\n---\n\n## `kask add` asks which skills to add\n\nIn an interactive terminal, adding a multi-skill repository without `-s`, `#skill`, or `--all` now asks whether to add every skill (same as `--all`, following new skills on `kask update`) or choose skills in a fuzzy picker. Scripts, CI, and `--json` runs still add every skill without asking.\n"
+    filename: 2026-12-10-add-skill-prompt.md
+    v: 0.0.0
+  - content: "---\npackages:\n  \"@chocockc/kask\":\n    type: patch\n---\n\n## Cleaner interactive output\n\n- `add`, `list`, and `search` show one aligned line per skill with descriptions trimmed to the terminal width, instead of full descriptions and tree digests.\n- `use` shows how to invoke each activated skill in one compact block instead of a prompt-picker line per skill per agent.\n- `status` drops the per-agent discovery notes and digest column, and `outdated` shows short commits.\n- `add`, `update`, `outdated`, `install`, and `vault restore` show a spinner while they fetch (interactive terminals only; `--json` output is unchanged).\n"
+    filename: 2026-12-10-cli-output.md
+    v: 0.0.0
+  - content: "---\npackages:\n  \"@chocockc/kask\":\n    type: patch\n---\n\n## `kask list` and `kask search` collapse identical skills\n\nWhen several repositories in your vault ship byte-identical copies of a skill, `kask list` and `kask search` now show it once and note the other sources (`also in owner/repo`). In `kask list`, repository headers say how many of their skills are already listed above; in `kask search`, `--limit` counts distinct skills. `--json` output still returns every entry.\n"
+    filename: 2026-12-10-collapse-identical-skills.md
+    v: 0.0.0
+  - content: "---\npackages:\n  \"@chocockc/kask\":\n    type: patch\n---\n\n## Add `kask self-update`\n\n`kask self-update` updates kask to the latest npm release using the package manager it was installed with (npm, pnpm, Bun, or Yarn global installs). Pass `--dry-run` to preview the detected install method and command. Runs through `npx`, source checkouts, and project-local installs fail with `SELF_UPDATE_FAILED` and a hint on how to update instead.\n"
+    filename: 2026-12-10-self-update.md
+    v: 0.0.0
+  - content: "---\npackages:\n  \"@chocockc/kask\":\n    type: patch\n---\n\n## `kask add` accepts skills whose folder name differs from their `name`\n\nSkills are now added under the `name` their `SKILL.md` declares, even when the source folder is named differently (for example, `skills/react-best-practices` declaring `vercel-react-best-practices`), matching `npx skills`. Previously kask skipped these as invalid, so `kask add vercel-labs/agent-skills` found 5 of its 9 skills. Projected folders in `.agents/skills/` are still named after the skill, and `kask add` notes each renamed folder and warns when two folders declare the same name.\n"
+    filename: 2026-12-10-skill-folder-names.md
+    v: 0.0.0
+core:packages:
+  - id: npm:kask-workspace
+    updated: false
+  - id: npm:kask-docs
+    updated: false
+  - changelogIds:
+      - 2026-12-10-add-skill-prompt.md
+      - 2026-12-10-cli-output.md
+      - 2026-12-10-collapse-identical-skills.md
+      - 2026-12-10-self-update.md
+      - 2026-12-10-skill-folder-names.md
+    id: npm:@chocockc/kask
+    updated: true
+npm:packages:
+  - id: npm:kask-workspace
+  - id: npm:kask-docs
+  - id: npm:@chocockc/kask
