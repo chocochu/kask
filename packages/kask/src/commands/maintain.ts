@@ -9,6 +9,7 @@ import { readVaultLock } from "../vault/catalog";
 import { checkVaultUpdates, removeFromVault, restoreVault, updateVault } from "../vault/maintain";
 import { upgradeCommand } from "./activate";
 import { buildVaultTargetChoices, canGuide, isJsonOutput } from "./interactive";
+import { displayRepo, withSpinner } from "./output";
 
 function shortDigest(digest: string) {
   return digest.startsWith("sha256:") ? digest.slice(0, 19) : digest.slice(0, 12);
@@ -29,7 +30,11 @@ export const outdatedCommand = defineCommand(
       })
       .output(declareOutput<Record<string, unknown>>())
       .action(async ({ args, flags, ctx, stdout }) => {
-        const results = await checkVaultUpdates(args.repo);
+        const results = await withSpinner(
+          flags,
+          { running: "Checking upstream for updates", done: "Checked upstream for updates" },
+          () => checkVaultUpdates(args.repo),
+        );
 
         if (results.length === 0) {
           stdout(dim("No repositories in vault."));
@@ -38,16 +43,21 @@ export const outdatedCommand = defineCommand(
         }
 
         const rows = results.map((r) => [
-          r.repoKey,
+          displayRepo(r.repoKey),
           r.ref,
-          r.status,
-          r.currentShas.map((s) => s.slice(0, 10)).join(","),
-          r.latestSha ? r.latestSha.slice(0, 10) : "-",
+          r.status === "update-available"
+            ? yellow("update available")
+            : r.status === "up-to-date"
+              ? green("up to date")
+              : dim(r.status),
+          dim(
+            r.status === "update-available" && r.latestSha
+              ? `${r.currentShas.map((s) => s.slice(0, 7)).join(", ")} → ${r.latestSha.slice(0, 7)}`
+              : r.currentShas.map((s) => s.slice(0, 7)).join(", "),
+          ),
         ]);
 
-        stdout(
-          table(["Repository", "Ref", "Status", "Pinned", "Upstream"], rows, { border: false }),
-        );
+        stdout(table(["Repository", "Ref", "Status", "Commit"], rows, { border: false }));
 
         if (!isJsonOutput(flags) && results.some((r) => r.status === "update-available")) {
           const steps = await ctx.nextSteps;
@@ -95,11 +105,16 @@ export const updateCommand = defineCommand(
       })
       .output(declareOutput<Record<string, unknown>>())
       .action(async ({ args, flags, ctx, stdout, stderr }) => {
-        const result = await updateVault(args.repo, {
-          diff: flags.diff,
-          dryRun: flags["dry-run"],
-          allowUntrusted: flags["allow-untrusted"],
-        });
+        const result = await withSpinner(
+          flags,
+          { running: "Updating vault from upstream", done: "Fetched upstream changes" },
+          () =>
+            updateVault(args.repo, {
+              diff: flags.diff,
+              dryRun: flags["dry-run"],
+              allowUntrusted: flags["allow-untrusted"],
+            }),
+        );
 
         for (const warning of result.warnings) {
           stderr(yellow(`warning: ${warning}`));
@@ -301,8 +316,12 @@ export const vaultCommand = defineCommand(
         description: "Re-hydrate vault store trees and symlinks from vault-lock.json",
       },
       (sub) =>
-        sub.output(declareOutput<Record<string, unknown>>()).action(async ({ stdout }) => {
-          const result = await restoreVault();
+        sub.output(declareOutput<Record<string, unknown>>()).action(async ({ flags, stdout }) => {
+          const result = await withSpinner(
+            flags,
+            { running: "Restoring vault store", done: "Restored vault store" },
+            () => restoreVault(),
+          );
 
           stdout(
             `${green("Vault restored")}: ${result.restored.length} fetched, ${result.alreadyPresent.length} already present.`,

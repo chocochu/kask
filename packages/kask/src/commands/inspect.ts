@@ -1,18 +1,13 @@
 import { declareOutput, defineCommand } from "@crustjs/core";
 import { nextSteps } from "@crustjs/extensions";
-import { bold, dim, green, red, table, yellow } from "@crustjs/style";
+import { bold, cyan, dim, green, red, table, yellow } from "@crustjs/style";
 import { runDoctor } from "../project/doctor";
 import { getProjectStatus } from "../project/status";
 import { installFromLockfile } from "../project/sync";
 import { upgradeCommand, useCommand } from "./activate";
 import { suggestCommand } from "./integrations";
 import { isJsonOutput } from "./interactive";
-
-function shortDigest(digest?: string) {
-  if (!digest) return "-";
-
-  return digest.startsWith("sha256:") ? digest.slice(0, 19) : digest.slice(0, 12);
-}
+import { agentName, displayRepo, homePath, plural, withSpinner } from "./output";
 
 export const installCommand = defineCommand(
   "install",
@@ -45,12 +40,17 @@ export const installCommand = defineCommand(
       })
       .output(declareOutput<Record<string, unknown>>())
       .action(async ({ flags, stdout, stderr }) => {
-        const result = await installFromLockfile({
-          projectDir: flags.project,
-          global: flags.global,
-          frozen: flags.frozen,
-          force: flags.force,
-        });
+        const result = await withSpinner(
+          flags,
+          { running: "Restoring skills from lockfile", done: "Restored skills from lockfile" },
+          () =>
+            installFromLockfile({
+              projectDir: flags.project,
+              global: flags.global,
+              frozen: flags.frozen,
+              force: flags.force,
+            }),
+        );
 
         for (const warning of result.warnings) {
           stderr(yellow(`warning: ${warning}`));
@@ -61,7 +61,7 @@ export const installCommand = defineCommand(
         );
 
         if (result.adapters.length > 0) {
-          stdout(dim(`  Adapters linked: ${result.adapters.join(", ")}`));
+          stdout(dim(`Also linked for ${result.adapters.map(agentName).join(", ")}`));
         }
 
         return result;
@@ -95,37 +95,43 @@ export const statusCommand = defineCommand(
           global: flags.global,
         });
 
-        stdout(`${bold("Scope:")} ${report.global ? "~/.agents (global)" : report.scopeRoot}`);
-
         stdout(
-          `${bold("Adapters:")} ${report.adapters.length > 0 ? report.adapters.join(", ") : "none (universal .agents/skills/ only)"}`,
+          report.global
+            ? `${bold("Global")} ${dim("~/.agents/skills")}`
+            : `${bold("Project")} ${dim(homePath(report.scopeRoot))}`,
         );
 
+        if (report.adapters.length > 0) {
+          stdout(dim(`Also linked for ${report.adapters.map(agentName).join(", ")}`));
+        }
+
         if (report.entries.length === 0) {
-          stdout(dim("No kask-managed skills. Activate skills with `kask use <skill>`."));
+          stdout(dim("No kask-managed skills yet."));
         } else {
           const rows = report.entries.map((e) => [
-            e.publicName,
-            e.kind,
-            `${e.mode}/${e.delivery}`,
+            cyan(e.publicName),
+            [
+              e.kind === "pack" ? "router pack" : e.kind,
+              e.mode === "manual" ? "manual only" : "",
+              e.delivery === "copy" ? "copied" : "",
+            ]
+              .filter(Boolean)
+              .join(" · "),
             e.drift === "in-sync"
-              ? green(e.drift)
+              ? green("in sync")
               : e.drift === "behind-vault"
-                ? yellow(e.drift)
-                : dim(e.drift),
-            shortDigest(e.treeDigest ?? e.projectionDigest),
+                ? yellow("behind vault")
+                : dim("not in vault"),
             e.members
-              ? `${e.members.length} members (${e.members.filter((m) => m.promoted).length} promoted)`
-              : e.id,
+              ? dim(
+                  `${plural(e.members.length, "skill")}, ${e.members.filter((m) => m.promoted).length} promoted`,
+                )
+              : dim(displayRepo(e.id)),
           ]);
 
           stdout("");
 
-          stdout(
-            table(["Name", "Kind", "Mode", "Vault Sync", "Digest", "Source / Details"], rows, {
-              border: false,
-            }),
-          );
+          stdout(table(["Name", "Type", "Status", "Source"], rows, { border: false }));
         }
 
         if (report.external.length > 0) {
@@ -140,16 +146,6 @@ export const statusCommand = defineCommand(
                 : "directory";
 
             stdout(`  - ${ext.name} (${dim(detail)})`);
-          }
-        }
-
-        if (report.detectedAgents.length > 0 && report.entries.length > 0) {
-          stdout("");
-
-          stdout(dim("Agent discovery notes:"));
-
-          for (const a of report.detectedAgents) {
-            stdout(dim(`  - ${a.name} (${a.id}): ${a.discoveryBehavior}`));
           }
         }
 

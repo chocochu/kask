@@ -20,6 +20,7 @@ In an interactive terminal (TTY without `--json`), commands with omitted targets
 - Fuzzy pickers and wizards open when targets are omitted on `use`, `unuse`, `inspect`, `remove`, `search`, `setup`, `migrate`, `add` (missing `<source>` or `--pick`), `preset set|remove`, and `agents --configure`.
 - Confirmation-enabled commands (`setup`, `migrate`, `remove`, `gc`, `upgrade`, `preset remove`) preview planned changes and ask before mutating; pass `-y` / `--yes` to skip confirmation.
 - Human runs also print contextual `Next steps:` command hints to `stderr` (suppressed under `--json`).
+- Network-bound commands (`add`, `update`, `outdated`, `install`, `vault restore`) show a progress spinner on `stderr`; it never appears in pipes, CI, or `--json` runs.
 
 In scripts, CI, pipes, or `--json` runs, every command stays **strictly non-interactive**—there are no confirmation hangs, and `git` subprocesses run with `GIT_TERMINAL_PROMPT=0` and explicit timeouts:
 
@@ -166,7 +167,7 @@ Restore project skills cleanly from `.agents/skills-lock.json` (works even with 
 
 ### `kask status`
 
-Show active skills, activation modes, linked adapters, prompt pickers, and drift relative to the vault.
+Show active skills and router packs, how they're activated, linked adapters, and drift relative to the vault. The per-agent discovery notes are only included in `--json` output.
 
 | Option | Description |
 | --- | --- |

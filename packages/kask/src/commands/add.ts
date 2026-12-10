@@ -2,18 +2,15 @@ import { declareOutput, defineCommand } from "@crustjs/core";
 import { nextSteps } from "@crustjs/extensions";
 import { canPrompt, multifilter } from "@crustjs/prompts";
 import type {} from "@crustjs/prompts/extension";
-import { bold, cyan, dim, green, yellow } from "@crustjs/style";
+import { bold, cyan, green, yellow } from "@crustjs/style";
 import { KaskError } from "../core/errors";
 import { useTargets } from "../project/use";
 import { addToVault } from "../vault/add";
 import { useCommand } from "./activate";
 import { inspectCommand } from "./browse";
 import { isJsonOutput, truncateHint } from "./interactive";
+import { displayRepo, formatRows, plural, printActivation, startSpinner } from "./output";
 import type { RouterStrategy } from "../types";
-
-function shortDigest(digest: string) {
-  return digest.startsWith("sha256:") ? digest.slice(0, 19) : digest.slice(0, 12);
-}
 
 export const addCommand = defineCommand(
   "add",
@@ -141,36 +138,57 @@ export const addCommand = defineCommand(
           }
         }
 
-        const result = await addToVault(args.source, {
-          skills: flags.skill,
-          all: flags.all,
-          allowUntrusted: flags["allow-untrusted"],
-          pickSkills: flags.pick
-            ? async (available) =>
-                multifilter({
-                  message: `Select skills to add from ${args.source}`,
-                  placeholder: "Type to filter skills...",
-                  choices: available.map((s) => ({
-                    label: s.name,
-                    value: s.name,
-                    hint: truncateHint(s.description),
-                  })),
-                  required: true,
-                })
-            : undefined,
-        });
+        const fetching = startSpinner(flags, `Fetching ${args.source}`);
+        const fetched = `Fetched ${args.source}`;
+
+        let result: Awaited<ReturnType<typeof addToVault>>;
+
+        try {
+          result = await addToVault(args.source, {
+            skills: flags.skill,
+            all: flags.all,
+            allowUntrusted: flags["allow-untrusted"],
+            pickSkills: flags.pick
+              ? async (available) => {
+                  fetching?.stop("success", fetched);
+
+                  return multifilter({
+                    message: `Select skills to add from ${args.source}`,
+                    placeholder: "Type to filter skills...",
+                    choices: available.map((s) => ({
+                      label: s.name,
+                      value: s.name,
+                      hint: truncateHint(s.description),
+                    })),
+                    required: true,
+                  });
+                }
+              : undefined,
+          });
+        } catch (error) {
+          fetching?.stop("error");
+
+          throw error;
+        }
+
+        fetching?.stop("success", fetched);
 
         for (const warning of result.warnings) {
           stderr(yellow(`warning: ${warning}`));
         }
 
         stdout(
-          `${green("Added")} ${bold(result.repoKey)} (${result.addedSkills.length} skill${result.addedSkills.length === 1 ? "" : "s"}, selection: ${Array.isArray(result.selection) ? result.selection.join(", ") : result.selection})`,
+          `${green("Added")} ${plural(result.addedSkills.length, "skill")} from ${bold(displayRepo(result.repoKey))}`,
         );
 
-        for (const s of result.addedSkills) {
-          stdout(`  ${cyan(s.name)} ${dim(shortDigest(s.treeDigest))} — ${s.description}`);
-        }
+        stdout(
+          formatRows(
+            result.addedSkills.map((s) => [
+              s.hasScripts ? `${cyan(s.name)} ${yellow("scripts")}` : cyan(s.name),
+              s.description,
+            ]),
+          ),
+        );
 
         let activation: Awaited<ReturnType<typeof useTargets>> | undefined;
 
@@ -201,9 +219,7 @@ export const addCommand = defineCommand(
             stderr(yellow(`warning: ${warning}`));
           }
 
-          stdout(
-            `${green("Activated")} ${activation.activated.length} entr${activation.activated.length === 1 ? "y" : "ies"} in ${activation.global ? "~/.agents/skills" : activation.scopeRoot}`,
-          );
+          printActivation(activation, stdout);
         } else if (!isJsonOutput(flags)) {
           const steps = await ctx.nextSteps;
 

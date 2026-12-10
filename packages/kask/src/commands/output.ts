@@ -1,0 +1,181 @@
+import { dirname, isAbsolute, relative, sep } from "node:path";
+import { spinner } from "@crustjs/progress";
+import { bold, cyan, dim, green, padEnd, stringWidth } from "@crustjs/style";
+import { AGENT_CAPABILITIES } from "../agents/capabilities";
+import { getHomeDir } from "../core/paths";
+import { canGuide } from "./interactive";
+import type { useTargets } from "../project/use";
+
+const NON_TTY_WIDTH = 120;
+const MIN_DETAIL_WIDTH = 24;
+
+function terminalWidth() {
+  return process.stdout.columns || NON_TTY_WIDTH;
+}
+
+function isInside(path: string, root: string) {
+  const rel = relative(root, path);
+
+  return !rel.startsWith("..") && !isAbsolute(rel);
+}
+
+function truncate(text: string, width: number) {
+  const singleLine = text.replace(/\s+/g, " ").trim();
+
+  if (stringWidth(singleLine) <= width) return singleLine;
+
+  let out = "";
+  let used = 0;
+
+  for (const char of singleLine) {
+    const charWidth = stringWidth(char);
+
+    if (used + charWidth > width - 1) break;
+
+    out += char;
+
+    used += charWidth;
+  }
+
+  return `${out.trimEnd()}…`;
+}
+
+export function formatRows(
+  rows: ReadonlyArray<readonly [label: string, detail: string]>,
+  indent = 2,
+) {
+  const pad = " ".repeat(indent);
+  const labelWidth = Math.max(0, ...rows.map(([label]) => stringWidth(label)));
+  const detailWidth = Math.max(MIN_DETAIL_WIDTH, terminalWidth() - indent - labelWidth - 2);
+
+  return rows
+    .map(([label, detail]) =>
+      detail
+        ? `${pad}${padEnd(label, labelWidth)}  ${dim(truncate(detail, detailWidth))}`
+        : `${pad}${label}`,
+    )
+    .join("\n");
+}
+
+export function homePath(path: string) {
+  const home = getHomeDir();
+
+  if (path === home) return "~";
+
+  if (isInside(path, home)) return `~${sep}${relative(home, path)}`;
+
+  return path;
+}
+
+export function displayPath(path: string) {
+  const cwd = process.cwd();
+
+  if (path !== cwd && isInside(path, cwd)) return relative(cwd, path);
+
+  return homePath(path);
+}
+
+export function displayRepo(repoKey: string) {
+  return repoKey.startsWith("github.com/") ? repoKey.slice("github.com/".length) : repoKey;
+}
+
+export function agentName(id: string) {
+  return AGENT_CAPABILITIES.find((cap) => cap.id === id)?.name ?? id;
+}
+
+export function plural(count: number, singular: string, pluralForm = `${singular}s`) {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
+}
+
+export function startSpinner(flags: object, message: string) {
+  if (!canGuide(flags) || !process.stderr.isTTY) return undefined;
+
+  const handle = spinner({ message });
+
+  handle.start();
+
+  return handle;
+}
+
+export async function withSpinner<T>(
+  flags: object,
+  messages: { running: string; done: string },
+  task: () => Promise<T>,
+) {
+  const handle = startSpinner(flags, messages.running);
+
+  try {
+    const result = await task();
+
+    handle?.stop("success", messages.done);
+
+    return result;
+  } catch (error) {
+    handle?.stop("error");
+
+    throw error;
+  }
+}
+
+export function printActivation(
+  result: Awaited<ReturnType<typeof useTargets>>,
+  writeLine: (line: string) => void,
+) {
+  const triggers = result.agentNotes.flatMap((note) => note.triggers);
+  const pickerCounts = Map.groupBy(triggers, (t) => t.picker);
+
+  const mainPicker = [...pickerCounts].sort((a, b) => b[1].length - a[1].length)[0]?.[0];
+
+  const dirs = new Set(result.activated.map((item) => dirname(item.path)));
+  const [onlyDir] = dirs;
+
+  const location =
+    dirs.size === 1 && onlyDir
+      ? displayPath(onlyDir)
+      : result.global
+        ? "~/.agents/skills"
+        : displayPath(result.scopeRoot);
+
+  const packs = result.activated.filter((item) => item.mode === "router").length;
+  const skills = result.activated.length - packs;
+
+  const counts = [
+    skills > 0 ? plural(skills, "skill") : "",
+    packs > 0 ? plural(packs, "router pack") : "",
+  ].filter(Boolean);
+
+  writeLine(`${green("Activated")} ${counts.join(" and ")} in ${bold(location)}`);
+
+  writeLine(
+    formatRows(
+      result.activated.map((item) => {
+        const details = [
+          item.mode === "router" ? "router pack" : item.mode === "manual" ? "manual only" : "",
+          item.delivery === "copy" ? "copied" : "",
+          mainPicker ? `${mainPicker}${item.publicName}` : "",
+          item.promotedMembers?.length ? `promotes ${item.promotedMembers.join(", ")}` : "",
+        ].filter(Boolean);
+
+        return [cyan(item.publicName), details.join(" · ")];
+      }),
+    ),
+  );
+
+  const footer = [
+    result.adapters.length > 0
+      ? `Also linked for ${result.adapters.map(agentName).join(", ")}.`
+      : "",
+    ...[...pickerCounts]
+      .filter(([picker]) => picker !== mainPicker)
+      .map(
+        ([picker, items]) =>
+          `${[...new Set(items.map((t) => agentName(t.agent)))].join(", ")}: use ${picker} instead of ${mainPicker}.`,
+      ),
+  ].filter(Boolean);
+
+  if (footer.length > 0) writeLine(dim(footer.join(" ")));
+
+  for (const line of new Set(result.agentNotes.flatMap((note) => note.notes))) {
+    writeLine(dim(line));
+  }
+}

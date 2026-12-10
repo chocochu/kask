@@ -1,15 +1,12 @@
 import { declareOutput, defineCommand } from "@crustjs/core";
 import { filter, input } from "@crustjs/prompts";
-import { bold, dim, table, yellow } from "@crustjs/style";
+import { bold, cyan, dim, yellow } from "@crustjs/style";
 import { resolveVaultRef } from "../core/addressing";
 import { KaskError } from "../core/errors";
 import { readVaultLock } from "../vault/catalog";
 import { flattenVaultSkills, inspectVaultSkill, searchVaultSkills } from "../vault/query";
 import { canGuide, truncateHint } from "./interactive";
-
-function shortDigest(digest: string) {
-  return digest.startsWith("sha256:") ? digest.slice(0, 19) : digest.slice(0, 12);
-}
+import { displayPath, displayRepo, formatRows, plural } from "./output";
 
 export const listCommand = defineCommand(
   "list",
@@ -36,14 +33,23 @@ export const listCommand = defineCommand(
           return { count: 0, repos: Object.keys(vault.repos).sort(), skills: [] };
         }
 
-        const rows = skills.map((s) => [
-          s.id,
-          shortDigest(s.treeDigest),
-          s.hasScripts ? "scripts" : "-",
-          s.description.length > 68 ? `${s.description.slice(0, 65)}...` : s.description,
-        ]);
+        const byRepo = Map.groupBy(skills, (s) => s.repoKey);
 
-        stdout(table(["Skill", "Digest", "Flags", "Description"], rows, { border: false }));
+        stdout(
+          [...byRepo]
+            .map(([repoKey, repoSkills]) =>
+              [
+                `${bold(displayRepo(repoKey))} ${dim(plural(repoSkills.length, "skill"))}`,
+                formatRows(
+                  repoSkills.map((s) => [
+                    s.hasScripts ? `${cyan(s.name)} ${yellow("scripts")}` : cyan(s.name),
+                    s.description,
+                  ]),
+                ),
+              ].join("\n"),
+            )
+            .join("\n\n"),
+        );
 
         return {
           count: skills.length,
@@ -109,14 +115,17 @@ export const searchCommand = defineCommand(
           return { query, count: 0, matches: [] };
         }
 
-        const rows = matches.map((m) => [
-          m.id,
-          String(m.score),
-          m.matchedFields.join(","),
-          m.description.length > 64 ? `${m.description.slice(0, 61)}...` : m.description,
-        ]);
+        const nameWidth = Math.max(...matches.map((m) => m.name.length));
 
-        stdout(table(["Skill", "Score", "Matched", "Description"], rows, { border: false }));
+        stdout(
+          formatRows(
+            matches.map((m) => [
+              `${cyan(m.name.padEnd(nameWidth))}  ${dim(displayRepo(m.repoKey))}`,
+              m.description,
+            ]),
+            0,
+          ),
+        );
 
         return { query, count: matches.length, matches };
       }),
@@ -237,7 +246,7 @@ export const inspectCommand = defineCommand(
 
         stdout(`  Source:      ${info.source} (${info.ref}, path: ${info.sourcePath})`);
 
-        stdout(`  Store path:  ${info.treeDir}`);
+        stdout(`  Store path:  ${displayPath(info.treeDir)}`);
 
         if (info.hasScripts) {
           stdout(`  ${yellow("Scripts:")}     ${info.directories.scripts.join(", ")}`);

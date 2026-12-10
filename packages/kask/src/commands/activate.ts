@@ -16,6 +16,7 @@ import {
   promptVaultTargetPick,
   promptWholeRepoActivationMode,
 } from "./interactive";
+import { displayPath, displayRepo, printActivation } from "./output";
 import type { RouterStrategy } from "../types";
 
 function shortDigest(digest?: string) {
@@ -211,40 +212,7 @@ export const useCommand = defineCommand(
           stderr(yellow(`warning: ${warning}`));
         }
 
-        stdout(
-          `${green("Installed")} ${result.activated.length} entr${result.activated.length === 1 ? "y" : "ies"} in ${result.global ? "~/.agents/skills" : result.scopeRoot}:`,
-        );
-
-        for (const item of result.activated) {
-          const extras =
-            item.promotedMembers && item.promotedMembers.length > 0
-              ? ` (promoted: ${item.promotedMembers.join(", ")})`
-              : "";
-
-          stdout(
-            `  ${cyan(item.publicName)} [${item.mode}/${item.delivery}] -> ${dim(item.path)}${extras}`,
-          );
-        }
-
-        if (result.adapters.length > 0) {
-          stdout(`  Adapters linked: ${result.adapters.join(", ")}`);
-        } else {
-          stdout(dim("  Adapters linked: none (universal .agents/skills/ only)"));
-        }
-
-        for (const note of result.agentNotes) {
-          if (note.triggers.length > 0) {
-            stdout(
-              dim(
-                `  Prompt pickers: ${note.triggers.map((t) => `${t.agent} (${t.trigger})`).join(", ")}`,
-              ),
-            );
-          }
-
-          for (const line of note.notes) {
-            stdout(dim(`  Note: ${line}`));
-          }
-        }
+        printActivation(result, stdout);
 
         return result;
       }),
@@ -346,7 +314,7 @@ export const unuseCommand = defineCommand(
           if (choices.length === 0) {
             stdout(
               dim(
-                `No matching kask-managed skills active in ${status.global ? "~/.agents/skills" : status.scopeRoot}.`,
+                `No matching kask-managed skills active in ${status.global ? "~/.agents/skills" : displayPath(status.scopeRoot)}.`,
               ),
             );
 
@@ -374,10 +342,10 @@ export const unuseCommand = defineCommand(
           force: flags.force,
         });
 
-        stdout(`${green("Deactivated")}: ${result.deactivated.join(", ")}`);
+        stdout(`${green("Deactivated")} ${result.deactivated.map(displayRepo).join(", ")}`);
 
         if (result.removedPaths.length > 0) {
-          stdout(dim(`  Removed paths: ${result.removedPaths.join(", ")}`));
+          stdout(dim(`  Removed ${result.removedPaths.map(displayPath).join(", ")}`));
         }
 
         return result;
@@ -440,7 +408,7 @@ export const upgradeCommand = defineCommand(
           const ask = await ctx.confirm;
 
           await ask(
-            `Upgrade ${preview.changes.length} pinned skill${preview.changes.length === 1 ? "" : "s"} in ${flags.global ? "~/.agents/skills" : preview.scopeRoot}?`,
+            `Upgrade ${preview.changes.length} pinned skill${preview.changes.length === 1 ? "" : "s"} in ${flags.global ? "~/.agents/skills" : displayPath(preview.scopeRoot)}?`,
           );
         }
 
