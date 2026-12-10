@@ -54,3 +54,4 @@ Versioning, changelogs, and npm/GitHub releases are managed with [Tegami](https:
 - Add pending release notes as `.tegami/YYYY-MM-DD-<slug>.md` with YAML frontmatter (`packages: { "@chocockc/kask": patch | minor | major }`) and at least one `#` / `##` / `###` heading with user-facing notes, or run `bun run release` interactively.
 - Never edit `.tegami/publish-lock.yaml` or `packages/kask/CHANGELOG.md` directly.
 - Never run raw `npm publish` inside `packages/kask/`; publish through `bun run release` / `.github/workflows/publish.yml`.
+- `publish.yml` pushes and opens the version PR with the `RELEASE_TOKEN` secret (a fine-grained PAT with Contents and Pull requests write on this repo) so the PR's CI runs without manual approval; it falls back to `GITHUB_TOKEN`, whose PRs need "Approve workflows to run".
