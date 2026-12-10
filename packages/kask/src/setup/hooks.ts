@@ -194,7 +194,7 @@ export async function setupHooks(
   const launch = await resolveCliLaunch(options.env);
 
   const ephemeralNote = launch.ephemeralCache
-    ? "kask is not on PATH; hook runs via `npx -y kask`. Install globally (`npm i -g kask`) for instant hook execution."
+    ? "kask is not on PATH; hook runs via `npx -y @chocockc/kask`. Install globally (`npm i -g @chocockc/kask`) for instant hook execution."
     : undefined;
 
   if (detectedIds.has("claude-code")) {

@@ -23,16 +23,16 @@ Requires `git` and [Node.js](https://nodejs.org) >= 24 (or [Bun](https://bun.sh)
 
 ```sh
 # npm
-npm install -g kask
+npm install -g @chocockc/kask
 
 # pnpm
-pnpm add -g kask
+pnpm add -g @chocockc/kask
 
 # bun
-bun add -g kask
+bun add -g @chocockc/kask
 
 # or run on demand
-npx kask --help
+npx @chocockc/kask --help
 ```
 
 To build or link from source:

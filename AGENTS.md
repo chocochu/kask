@@ -51,6 +51,6 @@ Preserve these contracts whenever changing `packages/kask`:
 
 Versioning, changelogs, and npm/GitHub releases are managed with [Tegami](https://tegami.fuma-nama.dev) via `tegami.config.mts` (which builds and publishes `packages/kask/.crust/root` through `crust publish`).
 
-- Add pending release notes as `.tegami/YYYY-MM-DD-<slug>.md` with YAML frontmatter (`packages: { "kask": patch | minor | major }`) and at least one `#` / `##` / `###` heading with user-facing notes, or run `bun run release` interactively.
+- Add pending release notes as `.tegami/YYYY-MM-DD-<slug>.md` with YAML frontmatter (`packages: { "@chocockc/kask": patch | minor | major }`) and at least one `#` / `##` / `###` heading with user-facing notes, or run `bun run release` interactively.
 - Never edit `.tegami/publish-lock.yaml` or `packages/kask/CHANGELOG.md` directly.
 - Never run raw `npm publish` inside `packages/kask/`; publish through `bun run release` / `.github/workflows/publish.yml`.

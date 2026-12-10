@@ -38,7 +38,7 @@ describe("resolveCliLaunch", () => {
       const launch = await resolveCliLaunch({ HOME: root, PATH: npxBinDir });
 
       expect(launch.command).toBe("npx");
-      expect(launch.baseArgs).toEqual(["-y", "kask"]);
+      expect(launch.baseArgs).toEqual(["-y", "@chocockc/kask"]);
       expect(launch.ephemeralCache).toBe(true);
 
       const pnpmDlxBin = join(
@@ -51,8 +51,9 @@ describe("resolveCliLaunch", () => {
         "1",
         "node_modules",
         ".pnpm",
-        "kask@0.1.0",
+        "@chocockc+kask@0.1.0",
         "node_modules",
+        "@chocockc",
         "kask",
         "bin",
         "kask.js",
@@ -67,7 +68,7 @@ describe("resolveCliLaunch", () => {
       const pnpmLaunch = await resolveCliLaunch({ HOME: root, PATH: "" });
 
       expect(pnpmLaunch.command).toBe("npx");
-      expect(pnpmLaunch.baseArgs).toEqual(["-y", "kask"]);
+      expect(pnpmLaunch.baseArgs).toEqual(["-y", "@chocockc/kask"]);
       expect(pnpmLaunch.ephemeralCache).toBe(true);
     } finally {
       process.argv[1] = origArgv1!;

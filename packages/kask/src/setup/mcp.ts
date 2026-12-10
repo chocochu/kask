@@ -24,8 +24,10 @@ const CODEX_MCP_MARKER_END = "# <<< kask mcp";
 const EPHEMERAL_CACHE_RE =
   /(?:^|[\\/])(?:_npx|bunx-[^\\/]*|pnpm-dlx[^\\/]*|pnpm[\\/]dlx)(?:[\\/]|$)/i;
 
+const KASK_NPM_PACKAGE = "@chocockc/kask";
+
 const PACKAGED_KASK_ENTRY_RE =
-  /(?:^|[\\/])node_modules[\\/]kask[\\/]|(?:^|[\\/])\.pnpm[\\/].*kask/i;
+  /(?:^|[\\/])node_modules[\\/](?:@chocockc[\\/])?kask[\\/]|(?:^|[\\/])\.pnpm[\\/].*kask/i;
 
 interface ResolvedCliLaunch {
   command: string;
@@ -94,6 +96,7 @@ async function isInstalledOnPath(entry: string, env: RuntimeEnv) {
     const shimDir = dirname(realOnPath);
 
     return (
+      realEntry.startsWith(join(shimDir, "node_modules", "@chocockc", "kask")) ||
       realEntry.startsWith(join(shimDir, "node_modules", "kask")) ||
       realEntry.startsWith(join(shimDir, "global"))
     );
@@ -116,7 +119,7 @@ export async function resolveCliLaunch(env: RuntimeEnv = process.env) {
   if (entry && isEphemeralCachePath(entry)) {
     return {
       command: "npx",
-      baseArgs: ["-y", "kask"],
+      baseArgs: ["-y", KASK_NPM_PACKAGE],
       ephemeralCache: true,
     } satisfies ResolvedCliLaunch;
   }
@@ -254,7 +257,7 @@ export async function setupMcpConfigs(
   const launch = await resolveMcpLaunch(options.env);
 
   const ephemeralNote = launch.ephemeralCache
-    ? "kask is not installed globally on PATH; configured via `npx -y kask`. Install globally (`npm i -g kask`) for faster startup."
+    ? `kask is not installed globally on PATH; configured via \`npx -y ${KASK_NPM_PACKAGE}\`. Install globally (\`npm i -g ${KASK_NPM_PACKAGE}\`) for faster startup.`
     : undefined;
 
   const mcpArgs = [...launch.args];

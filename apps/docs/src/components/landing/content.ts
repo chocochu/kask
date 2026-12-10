@@ -1,7 +1,7 @@
 export const installCommands = {
-  npm: "npm install -g kask",
-  pnpm: "pnpm add -g kask",
-  bun: "bun add -g kask",
+  npm: "npm install -g @chocockc/kask",
+  pnpm: "pnpm add -g @chocockc/kask",
+  bun: "bun add -g @chocockc/kask",
 } as const;
 
 export type PackageManager = keyof typeof installCommands;
@@ -28,7 +28,7 @@ export const quickstart = [
 ] as const;
 
 export const agentSetupParagraphs = [
-  "Read https://kask.chocology.dev/llms.txt (full docs at https://kask.chocology.dev/llms-full.txt) and set up kask on my machine. If `kask` isn't installed yet, install it globally with my preferred package manager (npm, pnpm, or bun).",
+  "Read https://kask.chocology.dev/llms.txt (full docs at https://kask.chocology.dev/llms-full.txt) and set up kask on my machine. If `kask` isn't installed yet, install `@chocockc/kask` globally with my preferred package manager (npm, pnpm, or bun).",
   "Then run `kask agents --json`, `kask migrate --dry-run --json`, and `kask setup --all --allow-root <my-workspace-dir> --dry-run --json` to check which coding agents, existing skills, and setup changes apply here. Summarize the dry-run output and wait for my confirmation before applying any migration or config writes. Always pass explicit targets and non-interactive flags (`--json`, `-s`, `--all`, `-y`) and never `--pick` or `--configure`.",
 ] as const;
 
