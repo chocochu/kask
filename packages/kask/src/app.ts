@@ -25,6 +25,7 @@ import {
   updateCommand,
   vaultCommand,
 } from "./commands/maintain";
+import { createSelfUpdateCommand } from "./commands/self-update";
 import { hookRerouteCommand, setupCommand } from "./commands/setup";
 import pkg from "../package.json" with { type: "json" };
 
@@ -82,7 +83,9 @@ export function createApp() {
       g.add(migrateCommand, setupCommand, createMcpCommand(KASK_VERSION)),
     )
     .add(hookRerouteCommand)
-    .group("Configuration", (g) => g.add(agentsCommand, presetCommand));
+    .group("Configuration", (g) =>
+      g.add(agentsCommand, presetCommand, createSelfUpdateCommand(KASK_VERSION)),
+    );
 
   const originalExecute = app.execute.bind(app);
 

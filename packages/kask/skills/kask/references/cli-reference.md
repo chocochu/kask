@@ -42,9 +42,10 @@ When running in a non-interactive shell or agent tool call, pass explicit positi
 | `preset list` (`ls`) | `kask preset list` | Lists named `@presets` in `~/.kask/config.json`. |
 | `preset set` | `kask preset set <name> [targets...]` | Missing `<name>` prompts via `prompts()`; missing targets opens fuzzy `multifilter` over vault. |
 | `preset remove` (`rm`) | `kask preset remove [name] [-y\|--yes]` | Missing `<name>` opens preset `select`; confirms deletion on TTY unless `-y`. |
+| `self-update` | `kask self-update [--dry-run]` | Updates kask via the package manager it was globally installed with (npm, pnpm, bun, yarn); no prompts. |
 | `completion` | `kask completion <bash\|zsh\|fish\|powershell>` | Generates shell tab-completion scripts. |
 | `skills` | `kask skills [install\|repair\|uninstall] [--scope <project\|global>] [--all] [--agent <id>...] [--skill <name>...]` | CrustJS packaged skill link manager (for non-interactive setup, prefer `kask setup --skills`). |
 
 ## Error Codes (`--json` stderr)
 
-`INVALID_REF`, `AMBIGUOUS_REF`, `NOT_FOUND`, `SPEC_INVALID`, `SECURITY_VIOLATION`, `TRUST_DENIED`, `OWNERSHIP_CONFLICT`, `COLLISION`, `FROZEN_LOCKFILE`, `DIGEST_MISMATCH`, `LOCK_TIMEOUT`, `FETCH_FAILED`, `BOUNDARY_VIOLATION`, `INVALID_ARGS`, `INVALID_SCHEMA`, `CONFIRMATION_REQUIRED`.
+`INVALID_REF`, `AMBIGUOUS_REF`, `NOT_FOUND`, `SPEC_INVALID`, `SECURITY_VIOLATION`, `TRUST_DENIED`, `OWNERSHIP_CONFLICT`, `COLLISION`, `FROZEN_LOCKFILE`, `DIGEST_MISMATCH`, `LOCK_TIMEOUT`, `FETCH_FAILED`, `BOUNDARY_VIOLATION`, `INVALID_ARGS`, `INVALID_SCHEMA`, `SELF_UPDATE_FAILED`, `CONFIRMATION_REQUIRED`.

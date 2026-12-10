@@ -37,6 +37,20 @@ Or run on demand without installing globally:
 npx @chocockc/kask --help
 ```
 
+## Updating
+
+Update `kask` itself with:
+
+```sh
+kask self-update
+```
+
+`kask self-update` checks npm for the latest version and, if yours is older, re-runs the global install with the package manager you originally used (`npm install -g`, `pnpm add -g`, `bun add -g`, or `yarn global add`). It works this out from where the running `kask` lives on disk. Pass `--dry-run` to see what it detected and the exact command without running it.
+
+It can't update a `kask` started through `npx`/`bunx`/`pnpm dlx` (use `npx @chocockc/kask@latest` instead), a source checkout (use `git pull`), or a copy installed as a project dependency (update it with that project's package manager). In those cases it exits with `SELF_UPDATE_FAILED` and tells you what to run.
+
+This updates the CLI only. To refresh skills in your vault, use [`kask update`](/docs/reference/commands#kask-update-repo).
+
 ## Install from Source
 
 Clone the repository and install workspace dependencies:

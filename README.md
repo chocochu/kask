@@ -35,6 +35,8 @@ bun add -g @chocockc/kask
 npx @chocockc/kask --help
 ```
 
+Update later with `kask self-update`, which uses whichever package manager you installed with.
+
 To build or link from source:
 
 ```sh
@@ -181,7 +183,7 @@ Prefix any command with `KASK_BYPASS=1` to bypass hooks or shell shims intention
 | **Vault** | `add`, `list` (`ls`), `search`, `inspect`, `outdated`, `update`, `remove` (`rm`), `vault restore`, `gc` |
 | **Project** | `use`, `unuse`, `upgrade`, `install` (`i`), `status`, `suggest`, `doctor` |
 | **Integration & Migration** | `migrate`, `setup`, `mcp` (`mcp config`) |
-| **Configuration** | `agents`, `preset` (`list`, `set`, `remove`) |
+| **Configuration** | `agents`, `preset` (`list`, `set`, `remove`), `self-update` |
 | **Utilities** | `help`, `completion`, `skills` |
 
 ## Filesystem Layout

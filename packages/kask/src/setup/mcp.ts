@@ -24,7 +24,7 @@ const CODEX_MCP_MARKER_END = "# <<< kask mcp";
 const EPHEMERAL_CACHE_RE =
   /(?:^|[\\/])(?:_npx|bunx-[^\\/]*|pnpm-dlx[^\\/]*|pnpm[\\/]dlx)(?:[\\/]|$)/i;
 
-const KASK_NPM_PACKAGE = "@chocockc/kask";
+export const KASK_NPM_PACKAGE = "@chocockc/kask";
 
 const PACKAGED_KASK_ENTRY_RE =
   /(?:^|[\\/])node_modules[\\/](?:@chocockc[\\/])?kask[\\/]|(?:^|[\\/])\.pnpm[\\/].*kask/i;
@@ -45,7 +45,7 @@ function isPackagedKaskEntry(entryPath: string) {
   return normalized.endsWith("/bin/kask.js") && !normalized.includes("/.crust/");
 }
 
-function isEphemeralCachePath(entryPath: string) {
+export function isEphemeralCachePath(entryPath: string) {
   return EPHEMERAL_CACHE_RE.test(entryPath);
 }
 

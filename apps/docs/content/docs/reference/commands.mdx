@@ -254,6 +254,14 @@ Manage named `@presets` in `~/.kask/config.json`:
 | `kask preset set <name> [targets...]` | Create or update a preset (prompts for `<name>` and opens a fuzzy vault picker for targets if omitted in a TTY) |
 | `kask preset remove [name]` (`rm`) | Remove a preset (opens a picker if omitted in a TTY; accepts `-y` / `--yes`) |
 
+### `kask self-update`
+
+Update `kask` itself to the latest npm release with the package manager it was installed with (npm, pnpm, Bun, or Yarn global installs). It detects the install from the running CLI's real path and skips the update when you're already on the latest version. Installs it can't update in place (`npx`/`bunx`/`pnpm dlx` runs, source checkouts, project dependencies) fail with `SELF_UPDATE_FAILED` and a hint on what to run instead. Package manager output goes to `stderr`, so `--json` output stays parseable.
+
+| Option | Description |
+| --- | --- |
+| `--dry-run` | Show the detected install method and update command without running it |
+
 ### Utilities
 
 | Command | Description |

@@ -33,6 +33,8 @@ bun add -g @chocockc/kask
 npx @chocockc/kask --help
 ```
 
+Update later with `kask self-update`, which uses whichever package manager you installed with.
+
 ## Quick Start
 
 ```sh
