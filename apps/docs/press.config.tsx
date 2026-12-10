@@ -78,7 +78,7 @@ export default app.config({
       tag: "link",
       attrs: {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..600&display=swap",
       },
     },
   ],

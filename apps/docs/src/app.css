@@ -1,11 +1,12 @@
 @import "tailwindcss";
+@import "allo-font/friendly";
 @import "fumadocs-ui/css/generated/glass.css";
 @import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
 @import "fumapress/css/preset.css";
 
 @theme {
-  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: "Allo", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --default-font-family: var(--font-sans);
   --default-mono-font-family: var(--font-mono);
@@ -15,10 +16,10 @@
 
   --text-display: clamp(2.625rem, 1.35rem + 4.6vw, 5rem);
   --text-display--line-height: 1;
-  --text-display--letter-spacing: -0.045em;
+  --text-display--letter-spacing: -0.025em;
   --text-headline: clamp(1.875rem, 1.35rem + 1.7vw, 2.75rem);
   --text-headline--line-height: 1.08;
-  --text-headline--letter-spacing: -0.035em;
+  --text-headline--letter-spacing: -0.02em;
   --text-lede: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
   --text-lede--line-height: 1.6;
   --text-lede--letter-spacing: -0.008em;
@@ -129,7 +130,7 @@
 #nd-page h1:not(.prose h1) {
   font-size: clamp(1.875rem, 1.6rem + 0.9vw, 2.25rem);
   line-height: 1.1;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.018em;
   text-wrap: balance;
 }
 
