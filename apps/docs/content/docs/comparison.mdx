@@ -20,8 +20,7 @@ icon: scale
 | Local symlinks hidden via `.git/info/exclude` (never edits `.gitignore`) | <Yes /> | <No /> |
 | Self-contained git-trackable copies (`--copy`) | <Yes /> | <Yes /> |
 | Guided interactive TTY flows + non-interactive scripts & `--json` on every command | <Yes /> | <Partial label="Flags vary" /> |
-| Built-in MCP server (search, inspect, suggest, same-turn activation) | <Yes /> | <No /> |
-| Stack-aware skill suggestions (`kask suggest`) | <Yes /> | <No /> |
+| Built-in MCP server (full-text search, inspect, same-turn activation) | <Yes /> | <No /> |
 | Reroute hooks and shell shim for `npx skills` workflows | <Yes /> | <No /> |
 
 ## Where You Feel the Difference
@@ -40,7 +39,7 @@ When a repository ships 10 or 20 skills, exposing all of them top-level crowds `
 
 ### On-demand discovery over MCP
 
-Instead of pre-loading skills you rarely need, `kask mcp` lets coding agents search `~/.kask/` (`vault_list`, `vault_search`, `vault_inspect`), get stack-based suggestions (`project_suggest`), and activate skills inside allowed roots (`project_use` with `includeContent: true`) so the agent can use a newly linked skill in the same reply.
+Instead of pre-loading skills you rarely need, `kask mcp` lets coding agents search `~/.kask/` (`vault_list`, `vault_search` over names, descriptions, and `SKILL.md` bodies, `vault_inspect`), and activate skills inside allowed roots (`project_use` with `includeContent: true`) so the agent can use a newly linked skill in the same reply.
 
 ## Ready to Switch?
 

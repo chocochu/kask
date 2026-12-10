@@ -13,7 +13,7 @@ Local-first skill package manager and MCP server for AI coding agents, built wit
 - **Reproducible lockfiles** — `.agents/skills-lock.json` is self-sufficient for `kask install --frozen` on CI or a clean machine with an empty vault.
 - **Zero phantom tool folders** — 15 universal agents (`codex`, `opencode`, `gemini-cli`, `cursor`, `github-copilot`, `antigravity`, `amp`, `windsurf`, `kiro-cli`, `zed`, `goose`, `openhands`, `qwen-code`, `junie`, `augment`) read `.agents/skills/` directly. The 4 non-universal adapters (`.claude/skills`, `.cline/skills`, `.trae/skills`, `.continue/skills`) are linked only when detected or explicitly pinned.
 - **Strict ownership & atomic writes** — Managed paths are tracked in git-excluded `.agents/.kask-state.json` and added as exact entries to `.git/info/exclude` (never mutating `.gitignore`). Unowned or locally modified files are never overwritten unless `--force` is passed.
-- **Direct 7-tool MCP server** — Agents can list, search, inspect, suggest, activate (with `includeContent: true` for same-turn use), and remove skills inside explicit `--allow-root` boundaries.
+- **Direct 6-tool MCP server** — Agents can list, search (including `SKILL.md` bodies), inspect, activate (with `includeContent: true` for same-turn use), and remove skills inside explicit `--allow-root` boundaries.
 
 ## Requirements & Install
 
@@ -50,9 +50,9 @@ kask use anthropics/skills --pack                           # multi-skill repo a
 kask use anthropics/skills#pdf --manual                     # explicit-invocation wrapper (disable-model-invocation)
 kask use vercel-labs/agent-skills#web-design-guidelines --copy # self-contained git-trackable copy
 
-# 3. Inspect status, suggestions, and health
+# 3. Search the vault, inspect status and health
+kask search react animation motion
 kask status
-kask suggest
 kask doctor
 
 # 4. Update the vault without mutating pinned projects, then upgrade per project
@@ -68,7 +68,7 @@ Every command supports `--json` for machine-readable output. In an interactive t
 
 ## MCP Server
 
-`kask mcp` serves 7 direct tools over stdio (`vault_list`, `vault_search`, `vault_inspect`, `project_suggest`, `project_status`, `project_use`, `project_unuse`) and enforces canonical `realpath` checks against `--allow-root` (repeatable, or `KASK_MCP_ALLOWED_ROOTS`, defaulting to the server's launch `cwd`):
+`kask mcp` serves 6 direct tools over stdio (`vault_list`, `vault_search`, `vault_inspect`, `project_status`, `project_use`, `project_unuse`) and enforces canonical `realpath` checks against `--allow-root` (repeatable, or `KASK_MCP_ALLOWED_ROOTS`, defaulting to the server's launch `cwd`):
 
 ```sh
 kask mcp --allow-root ~/workspace

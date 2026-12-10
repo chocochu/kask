@@ -45,7 +45,7 @@ const indicatorTransition = { type: "spring", bounce: 0, duration: 0.45 } as con
 const pacing = {
   start: 600,
   text: 450,
-  tool: { project_suggest: 1100, vault_search: 900, vault_inspect: 700, project_use: 1000 },
+  tool: { Read: 600, vault_search: 1000, vault_inspect: 700, project_use: 1000 },
 } as const;
 
 const fade = "transition-[opacity,visibility] duration-300";
@@ -308,9 +308,9 @@ function RepoState({ project, progress }: { project: DiscoveryProject; progress:
 
     return idx !== -1 && progress > idx;
   };
-  const scanned = finished("project_suggest");
+  const read = finished("Read");
+  const searched = finished("vault_search");
   const linked = finished("project_use");
-  const matched = new Set(project.candidates.flatMap((candidate) => candidate.signals ?? []));
   const linkedNames = linkedSkills(project);
 
   return (
@@ -324,25 +324,18 @@ function RepoState({ project, progress }: { project: DiscoveryProject; progress:
         <Stage
           icon={<Icon paths={icons.file} />}
           title={project.manifest}
-          meta={`${project.signals.length} signals`}
+          meta={`${project.dependencies.length} dependencies`}
         >
           <ul
-            aria-label={`Signals in ${project.manifest}`}
+            aria-label={`Dependencies in ${project.manifest}`}
             className={cn(
               "flex flex-wrap gap-x-2.5 gap-y-1 font-mono text-xs leading-5 text-fd-muted-foreground transition-opacity duration-500",
-              !scanned && "opacity-40",
+              !read && "opacity-40",
             )}
           >
-            {project.signals.map((signal) =>
-              matched.has(signal) && scanned ? (
-                <li key={signal}>
-                  <Matched>{signal}</Matched>
-                  <span className="sr-only"> (matched a saved skill)</span>
-                </li>
-              ) : (
-                <li key={signal}>{signal}</li>
-              ),
-            )}
+            {project.dependencies.map((dependency) => (
+              <li key={dependency}>{dependency}</li>
+            ))}
           </ul>
         </Stage>
 
@@ -351,12 +344,21 @@ function RepoState({ project, progress }: { project: DiscoveryProject; progress:
           title="~/.kask/"
           meta={`${shelfSize} saved skills, ${project.candidates.length} matched`}
         >
+          <p
+            className={cn(
+              "mb-3 font-mono text-xs leading-5 text-fd-muted-foreground [overflow-wrap:anywhere]",
+              fade,
+              !searched && hidden,
+            )}
+          >
+            vault_search &ldquo;{project.query}&rdquo;
+          </p>
           <ul className="space-y-2">
             {project.candidates.map((candidate) => (
               <CandidateRow
                 key={`${project.id}:${candidate.skill}`}
                 candidate={candidate}
-                found={finished(candidate.query ? "vault_search" : "project_suggest")}
+                found={searched}
               />
             ))}
           </ul>
@@ -473,17 +475,13 @@ function CandidateRow({ candidate, found }: { candidate: Candidate; found: boole
             <span className="sr-only">Skipped: </span>
             {candidate.skipped}
           </>
-        ) : candidate.query ? (
-          <>
-            Found by <span className="font-mono">vault_search</span> &ldquo;{candidate.query}&rdquo;
-          </>
         ) : (
           <>
             Matched{" "}
-            {candidate.signals?.map((signal, index) => (
-              <span key={signal}>
+            {candidate.terms.map((term, index) => (
+              <span key={term}>
                 {index > 0 ? ", " : ""}
-                <Matched>{signal}</Matched>
+                <Matched>{term}</Matched>
               </span>
             ))}
           </>

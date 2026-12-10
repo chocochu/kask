@@ -4,7 +4,7 @@ description: Let coding agents search ~/.kask/, inspect skills, and activate the
 icon: plug
 ---
 
-`kask mcp` runs a stdio [Model Context Protocol](https://modelcontextprotocol.io) server with **7 tools** so coding agents can search `~/.kask/`, inspect skill files, get suggestions for the current project, and activate skills on demand.
+`kask mcp` runs a stdio [Model Context Protocol](https://modelcontextprotocol.io) server with **6 tools** so coding agents can search `~/.kask/` (including `SKILL.md` bodies), inspect skill files, and activate skills on demand.
 
 <McpBoundaryDiagram />
 
@@ -59,7 +59,7 @@ Or print ready-to-paste JSON for a specific client (`--agent` defaults to `claud
 
 ## Tool Reference
 
-All 7 tools are exposed directly in `tools/list` with MCP annotations (`openWorldHint: false` on all tools): the 5 read-only tools set `readOnlyHint: true`, `project_use` sets `readOnlyHint: false`, `idempotentHint: true`, and `destructiveHint: false`, and `project_unuse` sets `readOnlyHint: false`, `idempotentHint: true`, and `destructiveHint: true` because it removes managed links or copies from the project.
+All 6 tools are exposed directly in `tools/list` with MCP annotations (`openWorldHint: false` on all tools): the 4 read-only tools set `readOnlyHint: true`, `project_use` sets `readOnlyHint: false`, `idempotentHint: true`, and `destructiveHint: false`, and `project_unuse` sets `readOnlyHint: false`, `idempotentHint: true`, and `destructiveHint: true` because it removes managed links or copies from the project.
 
 ### Vault Tools (Read-Only)
 
@@ -78,19 +78,25 @@ List skills stored in the local vault with compact summaries and tree digests (`
 
 #### `vault_search`
 
-Search vault skills by name, description, repository, or tags (`readOnlyHint: true`).
+Search vault skills by name, tags, description, repository, and `SKILL.md` body (`readOnlyHint: true`). Terms are OR-combined and ranked, so agents should pass every synonym and technology in one query (for example `react motion animation framer spring`). Metadata matches allow prefixes and small typos; body matches are exact terms with a lower weight.
+
+Each match includes `matchedFields`, `matchedTerms`, and, when the body matched, a one-line `snippet` from `SKILL.md`. When `projectDir` is passed (and inside an allowed root), each match also carries `active` for skills already activated in that project.
 
 <TypeTable
   type={{
     query: {
       type: "string",
       required: true,
-      description: "Search keywords matched against skill metadata.",
+      description: "Search terms, OR-combined. Include synonyms and related technologies.",
     },
     limit: {
       type: "number",
       default: "20",
       description: "Maximum results to return (1–100).",
+    },
+    projectDir: {
+      type: "string",
+      description: "Project path inside an allowed root whose active skills are flagged.",
     },
   }}
 />
@@ -126,25 +132,6 @@ Return active skills, modes, linked adapters, prompt pickers, and vault drift (`
       type: "string",
       default: "first --allow-root",
       description: "Target project path inside an allowed root.",
-    },
-  }}
-/>
-
-#### `project_suggest`
-
-Scan project manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, configs) and match local vault skills (`readOnlyHint: true`).
-
-<TypeTable
-  type={{
-    projectDir: {
-      type: "string",
-      default: "first --allow-root",
-      description: "Target project path inside an allowed root.",
-    },
-    limit: {
-      type: "number",
-      default: "10",
-      description: "Maximum suggestions to return (1–50).",
     },
   }}
 />

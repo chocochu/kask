@@ -84,7 +84,7 @@ describe("Phase 2: Live stdio MCP server", () => {
     }
   });
 
-  test("exposes 7 direct tools, enforces --allow-root realpath boundary, and emits zero stdout pollution", async () => {
+  test("exposes 6 direct tools, enforces --allow-root realpath boundary, and emits zero stdout pollution", async () => {
     const initRes = await client.request("initialize", {
       protocolVersion: "2025-11-25",
       capabilities: {},
@@ -112,7 +112,6 @@ describe("Phase 2: Live stdio MCP server", () => {
 
     expect(names).toEqual([
       "project_status",
-      "project_suggest",
       "project_unuse",
       "project_use",
       "vault_inspect",
@@ -122,13 +121,7 @@ describe("Phase 2: Live stdio MCP server", () => {
 
     const byName = new Map(tools.map((t) => [String(t.name), t]));
 
-    for (const ro of [
-      "vault_list",
-      "vault_search",
-      "vault_inspect",
-      "project_status",
-      "project_suggest",
-    ]) {
+    for (const ro of ["vault_list", "vault_search", "vault_inspect", "project_status"]) {
       const ann = byName.get(ro)?.annotations as Record<string, unknown> | undefined;
 
       expect(ann?.readOnlyHint).toBe(true);
@@ -173,19 +166,6 @@ describe("Phase 2: Live stdio MCP server", () => {
     expect(vInspectRes.structuredContent.name).toBe("react-motion");
     expect(vInspectRes.structuredContent.body).toContain("Use springs");
 
-    const sugCall = await client.request("tools/call", {
-      name: "project_suggest",
-      arguments: { projectDir: allowedProj },
-    });
-
-    const sugRes = sugCall.result as {
-      isError?: boolean;
-      structuredContent: { suggestions: Array<{ name: string }> };
-    };
-
-    expect(sugRes.isError).toBeUndefined();
-    expect(sugRes.structuredContent.suggestions[0]?.name).toBe("react-motion");
-
     const useCall = await client.request("tools/call", {
       name: "project_use",
       arguments: {
@@ -207,6 +187,29 @@ describe("Phase 2: Live stdio MCP server", () => {
     expect(useRes.structuredContent.filesystem.installed[0]?.publicName).toBe("react-motion");
     expect(useRes.structuredContent.contents["react-motion"]).toContain("Use springs");
 
+    const bodySearch = await client.request("tools/call", {
+      name: "vault_search",
+      arguments: { query: "interactive", projectDir: allowedProj },
+    });
+
+    const bodySearchRes = bodySearch.result as {
+      isError?: boolean;
+      structuredContent: {
+        matches: Array<{ name: string; active: boolean; matchedFields: string[]; snippet: string }>;
+      };
+    };
+
+    expect(bodySearchRes.isError).toBeUndefined();
+
+    expect(bodySearchRes.structuredContent.matches).toEqual([
+      expect.objectContaining({
+        name: "react-motion",
+        active: true,
+        matchedFields: ["body"],
+        snippet: "Use springs for interactive transitions.",
+      }),
+    ]);
+
     const pList = await client.request("tools/call", {
       name: "project_status",
       arguments: { projectDir: allowedProj },
@@ -225,11 +228,13 @@ describe("Phase 2: Live stdio MCP server", () => {
 
     expect((pRemove.result as { isError?: boolean }).isError).toBeUndefined();
 
-    for (const badDir of [outsideProj, escapeSymlink, join(escapeSymlink, "new-sub-proj")]) {
-      const denied = await client.request("tools/call", {
-        name: "project_status",
-        arguments: { projectDir: badDir },
-      });
+    for (const [name, args] of [
+      ["project_status", { projectDir: outsideProj }],
+      ["project_status", { projectDir: escapeSymlink }],
+      ["project_status", { projectDir: join(escapeSymlink, "new-sub-proj") }],
+      ["vault_search", { query: "tokio", projectDir: outsideProj }],
+    ] as const) {
+      const denied = await client.request("tools/call", { name, arguments: args });
 
       const deniedRes = denied.result as {
         isError?: boolean;

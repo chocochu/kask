@@ -1,10 +1,17 @@
+import { resolve } from "node:path";
 import { declareOutput, defineCommand } from "@crustjs/core";
 import { filter, input } from "@crustjs/prompts";
-import { bold, cyan, dim, yellow } from "@crustjs/style";
+import { bold, cyan, dim, green, yellow } from "@crustjs/style";
 import { resolveVaultRef } from "../core/addressing";
 import { KaskError } from "../core/errors";
+import { readProjectLock } from "../project/io";
 import { readVaultLock } from "../vault/catalog";
-import { flattenVaultSkills, inspectVaultSkill, searchVaultSkills } from "../vault/query";
+import {
+  activeSkillIds,
+  flattenVaultSkills,
+  inspectVaultSkill,
+  searchVaultSkills,
+} from "../vault/query";
 import { canGuide, truncateHint } from "./interactive";
 import { displayPath, displayRepo, formatRows, plural } from "./output";
 
@@ -94,7 +101,8 @@ export const listCommand = defineCommand(
 export const searchCommand = defineCommand(
   "search",
   {
-    description: "Search skills in the local vault by name, description, repo, or tags",
+    description:
+      "Search skills in the local vault by name, tags, description, repo, or SKILL.md body",
   },
   (cmd) =>
     cmd
@@ -111,6 +119,10 @@ export const searchCommand = defineCommand(
           max: 100,
           default: 20,
           description: "Maximum number of results to return",
+        },
+        project: {
+          type: "path",
+          description: "Project whose active skills are marked (defaults to current directory)",
         },
       })
       .output(declareOutput<Record<string, unknown>>())
@@ -139,8 +151,17 @@ export const searchCommand = defineCommand(
 
         const vault = await readVaultLock();
 
-        const ranked = searchVaultSkills(vault, query);
-        const matches = ranked.slice(0, flags.limit);
+        const ranked = await searchVaultSkills(vault, query);
+
+        const activeIds = activeSkillIds(
+          flags.project
+            ? await readProjectLock(resolve(flags.project))
+            : await readProjectLock(process.cwd()).catch(() => null),
+        );
+
+        const matches = ranked
+          .slice(0, flags.limit)
+          .map((m) => ({ ...m, active: activeIds.has(m.id) }));
 
         if (matches.length === 0) {
           stdout(dim(`No vault skills matched "${query}".`));
@@ -152,11 +173,17 @@ export const searchCommand = defineCommand(
         const shown = ranked.filter(identicalSkills.isFirst).slice(0, flags.limit);
         const nameWidth = Math.max(...shown.map((m) => m.name.length));
 
+        const activeDigests = new Set(
+          ranked.filter((m) => activeIds.has(m.id)).map((m) => m.treeDigest),
+        );
+
         stdout(
           formatRows(
             shown.map((m) => [
-              `${cyan(m.name.padEnd(nameWidth))}  ${dim(displayRepo(m.repoKey))}`,
-              identicalSkills.describe(m),
+              `${cyan(m.name.padEnd(nameWidth))}  ${dim(displayRepo(m.repoKey))}${activeDigests.has(m.treeDigest) ? `  ${green("active")}` : ""}`,
+              m.snippet && m.matchedFields.every((f) => f === "body")
+                ? m.snippet
+                : identicalSkills.describe(m),
             ]),
             0,
           ),

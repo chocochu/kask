@@ -2,12 +2,10 @@ import { declareOutput, defineCommand } from "@crustjs/core";
 import { confirmation, nextSteps } from "@crustjs/extensions";
 import { MCP_CLIENTS, renderClaudeAddCommand, renderClientConfig } from "@crustjs/mcp";
 import { multiselect } from "@crustjs/prompts";
-import { bold, cyan, dim, green, table, yellow } from "@crustjs/style";
+import { bold, dim, green, table, yellow } from "@crustjs/style";
 import { serveKaskMcpStdio } from "../mcp/index";
 import { runMigrate, type MigrateReport } from "../migrate/index";
 import { resolveMcpLaunch } from "../setup/mcp";
-import { suggestSkillsForProject } from "../suggest/index";
-import { useCommand } from "./activate";
 import { canGuide, isJsonOutput } from "./interactive";
 
 type MigrateChoice = "apply" | "clean-links";
@@ -111,79 +109,6 @@ function printMigrateReport(report: MigrateReport, writeLine: (line: string) => 
     );
   }
 }
-
-export const suggestCommand = defineCommand(
-  "suggest",
-  {
-    description: "Scan project manifests and suggest matching skills from the local vault",
-  },
-  (cmd) =>
-    cmd
-      .use(nextSteps)
-      .flags({
-        project: {
-          type: "path",
-          description: "Target project directory (defaults to current working directory)",
-        },
-        limit: {
-          type: "integer",
-          min: 1,
-          max: 50,
-          default: 10,
-          description: "Maximum number of suggestions to display",
-        },
-      })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ flags, ctx, stdout }) => {
-        const report = await suggestSkillsForProject({
-          projectDir: flags.project,
-          limit: flags.limit,
-        });
-
-        stdout(
-          `${bold("Detected stack signals:")} ${report.signals.length > 0 ? report.signals.map((s) => s.signal).join(", ") : dim("(none)")}`,
-        );
-
-        if (report.suggestions.length === 0) {
-          stdout(dim("No matching skills found in the local vault."));
-
-          return report;
-        }
-
-        const rows = report.suggestions.map((s) => [
-          s.id,
-          String(s.score),
-          s.alreadyActive ? green("active") : cyan("suggested"),
-          s.matchedSignals.join(", "),
-          s.description.length > 52 ? `${s.description.slice(0, 49)}...` : s.description,
-        ]);
-
-        stdout("");
-
-        stdout(
-          table(["Skill", "Score", "State", "Matched Signals", "Description"], rows, {
-            border: false,
-          }),
-        );
-
-        const topSuggested = report.suggestions.find((s) => !s.alreadyActive);
-
-        if (!isJsonOutput(flags) && topSuggested) {
-          const steps = await ctx.nextSteps;
-
-          steps.add(
-            useCommand,
-            {
-              args: { targets: [topSuggested.id] },
-              ...(flags.project ? { flags: { project: flags.project } } : {}),
-            },
-            "Activate the top suggested skill in this project",
-          );
-        }
-
-        return report;
-      }),
-);
 
 export const migrateCommand = defineCommand(
   "migrate",
@@ -354,7 +279,7 @@ export function createMcpCommand(version: string) {
   return defineCommand(
     "mcp",
     {
-      description: "Serve kask's 7 direct MCP tools over stdio",
+      description: "Serve kask's 6 direct MCP tools over stdio",
       examples: ["kask mcp", "kask mcp --allow-root ~/workspace", "kask mcp config --agent claude"],
     },
     (cmd) =>

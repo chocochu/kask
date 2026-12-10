@@ -39,7 +39,6 @@ const mcpTools = [
   "vault_search",
   "vault_inspect",
   "project_status",
-  "project_suggest",
   "project_use",
   "project_unuse",
 ] as const;
@@ -65,7 +64,7 @@ export const invariants = [
   },
   {
     title: "Search and activate over MCP",
-    body: "Run `kask mcp --allow-root ~/code` so agents can search `~/.kask/`, read a skill, get suggestions for the current repo, and activate what they need mid-task—only inside directories you allow.",
+    body: "Run `kask mcp --allow-root ~/code` so agents can search `~/.kask/` by name, tags, description, or `SKILL.md` body, read a skill, and activate what they need mid-task—only inside directories you allow.",
     href: "/docs/guides/mcp-server",
     linkLabel: "MCP server",
     tools: mcpTools,

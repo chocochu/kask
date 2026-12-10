@@ -5,7 +5,7 @@ import { runDoctor } from "../project/doctor";
 import { getProjectStatus } from "../project/status";
 import { installFromLockfile } from "../project/sync";
 import { upgradeCommand, useCommand } from "./activate";
-import { suggestCommand } from "./integrations";
+import { searchCommand } from "./browse";
 import { isJsonOutput } from "./interactive";
 import { agentName, displayRepo, homePath, plural, withSpinner } from "./output";
 
@@ -167,11 +167,7 @@ export const statusCommand = defineCommand(
               "Review and upgrade skills that are behind the vault",
             );
           } else if (report.entries.length === 0 && !flags.global) {
-            steps.add(
-              suggestCommand,
-              flags.project ? { flags: { project: flags.project } } : undefined,
-              "Find local vault skills matching this project",
-            );
+            steps.add(searchCommand, undefined, "Search the local vault for relevant skills");
 
             steps.add(
               useCommand,

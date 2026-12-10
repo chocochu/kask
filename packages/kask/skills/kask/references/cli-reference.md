@@ -10,7 +10,7 @@ When running in a non-interactive shell or agent tool call, pass explicit positi
 | --- | --- | --- |
 | `add` | `kask add <source> [-s <skill>...] [--all] [--pick] [-u\|--use] [-g\|--global] [--copy] [--flat] [--pack\|--pack=generate\|--pack=upstream] [--manual] [--name <name>] [--project <dir>] [--allow-untrusted] [--force]` | Missing `<source>` prompts for repo/path; a multi-skill repo without `-s`/`#skill`/`--all` asks "add all" vs "choose skills"; `--pick` jumps straight to the fuzzy `multifilter`. Non-TTY/`--json` adds all skills. |
 | `list` (`ls`) | `kask list [group]` | Read-only table of local vault skills. |
-| `search` | `kask search [query...] [--limit <1..100>]` | Missing query prompts for search input. |
+| `search` | `kask search [query...] [--limit <1..100>] [--project <dir>]` | Searches names, tags, descriptions, repos, and `SKILL.md` bodies; marks skills active in the project. Missing query prompts for search input. |
 | `inspect` | `kask inspect [ref] [--body\|--full]` | Missing `<ref>` or multi-skill repo ref opens fuzzy `filter` picker. |
 | `outdated` | `kask outdated [repo]` | Read-only upstream check via `git ls-remote`. |
 | `update` | `kask update [repo] [--diff] [--dry-run] [--allow-untrusted]` | Refreshes vault snapshots only; never mutates projects. |
@@ -27,7 +27,6 @@ When running in a non-interactive shell or agent tool call, pass explicit positi
 | `upgrade` | `kask upgrade [--diff] [--dry-run] [-g\|--global] [--project <dir>] [--force] [-y\|--yes]` | Previews pending pin upgrades and confirms on TTY unless `-y`. |
 | `install` (`i`) | `kask install [--frozen] [-g\|--global] [--project <dir>] [--force]` | Restores exact pinned trees from `.agents/skills-lock.json` even with an empty vault. `--frozen` fails on missing lockfile or digest mismatch. |
 | `status` | `kask status [-g\|--global] [--project <dir>]` | Shows managed entries, linked adapters, drift vs. vault, and external unmanaged entries. |
-| `suggest` | `kask suggest [--project <dir>] [--limit <1..50>]` | Scans `package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, and configs to rank local vault skills. |
 | `doctor` | `kask doctor [-g\|--global] [--project <dir>]` | Exits `0` when clean or warnings-only; exits `1` on spec, link, or ownership errors. |
 
 ## Integration, Migration & Configuration Commands
@@ -36,7 +35,7 @@ When running in a non-interactive shell or agent tool call, pass explicit positi
 | --- | --- | --- |
 | `setup` | `kask setup [--skills] [--mcp] [--hooks] [--shell <auto\|zsh\|bash\|fish>] [--write] [--all] [--allow-root <dir>...] [--dry-run] [--force] [-y\|--yes]` | Bare `kask setup` shows detected agents, lets you pick components (skills, MCP + allow-roots, hooks, shell shim), shows dry-run paths, and confirms before writing. |
 | `migrate` | `kask migrate [--dry-run] [--apply] [--clean-links] [--include-external] [--project <dir>] [-y\|--yes]` | Bare `kask migrate` scans first, lets you choose import and/or clean-links, and confirms before applying. |
-| `mcp` | `kask mcp [--allow-root <dir>...]` | Serves 7 direct MCP tools over stdio (never pollutes stdout). |
+| `mcp` | `kask mcp [--allow-root <dir>...]` | Serves 6 direct MCP tools over stdio (never pollutes stdout). |
 | `mcp config` | `kask mcp config [--agent <claude\|cursor\|vscode>] [--allow-root <dir>...]` | Prints client MCP JSON (and `claude mcp add` hint on stderr for Claude). |
 | `agents` | `kask agents [--configure] [--pin <id>...] [--unpin <id>...] [--disable <id>...] [--enable <id>...] [--mode <auto\|pinned>] [--all]` | `--configure` walks through adapter mode, pinned adapters, and disabled adapters interactively. |
 | `preset list` (`ls`) | `kask preset list` | Lists named `@presets` in `~/.kask/config.json`. |

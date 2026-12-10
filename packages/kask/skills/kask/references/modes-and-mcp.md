@@ -57,9 +57,8 @@ Server flags: `kask mcp --allow-root <dir>` (repeatable; or env `KASK_MCP_ALLOWE
 | Tool | Input Parameters | Returns / Behavior |
 | --- | --- | --- |
 | `vault_list` | `group?: string` | Compact summary of vault skills (`id`, `name`, `repoKey`, `description`, `treeDigest`, `hasScripts`, `hasNativeInvocationFeatures`). |
-| `vault_search` | `query: string`, `limit?: number` (1–100, default 20) | MiniSearch-ranked matches across names, descriptions, repos, and tags. |
+| `vault_search` | `query: string`, `limit?: number` (1–100, default 20), `projectDir?: string` | Ranked matches across names, tags, descriptions, repos, and `SKILL.md` bodies (terms OR-combined; metadata matches are prefix/fuzzy, body matches exact). Each match has `matchedFields`, `matchedTerms`, an optional body `snippet`, and `active` when `projectDir` is passed. |
 | `vault_inspect` | `ref: string`, `includeBody?: boolean` (default `false`) | Metadata, `treeDigest`, `commitSha`, file inventory (`scripts`, `references`, `assets`), and optional `SKILL.md` body. |
-| `project_suggest` | `projectDir?: string`, `limit?: number` (1–50, default 10) | Detected stack signals and ranked matching vault skills (`alreadyActive` flag included). |
 | `project_status` | `projectDir?: string` | Active managed entries, drift, linked adapters, external unmanaged entries, and host prompt picker triggers. |
 | `project_use` | `targets: string[]`, `projectDir?: string`, `mode?: "auto"\|"flat"\|"pack"\|"manual"`, `packStrategy?: "generate"\|"upstream"`, `copy?: boolean`, `noPromote?: boolean`, `intoPack?: boolean`, `name?: string`, `includeContent?: boolean` | Activates targets and returns `filesystem`, `agentPromptPickers`, `warnings`, and (when `includeContent: true`) `contents` map of `SKILL.md` text for immediate same-turn use. |
 | `project_unuse` | `targets: string[]`, `projectDir?: string`, `unpromote?: boolean`, `fromPack?: boolean` | Deactivates targets and returns `deactivated` and `removedPaths`. |

@@ -15,10 +15,10 @@ description: "Manage Agent Skills with kask — fetch skill repos into the passi
 
 ### 1. When `kask` MCP tools are available (preferred for discovery & project activation)
 
-Use the 7 direct MCP tools instead of shelling out for vault inspection or project activation:
+Use the 6 direct MCP tools instead of shelling out for vault inspection or project activation:
 
-1. Check what is active or recommended: `project_status` and `project_suggest`.
-2. Find a skill without loading full bodies up front: `vault_search` (or `vault_list` with optional `group`).
+1. Check what is already active: `project_status`.
+2. Read the project's manifests and the task yourself, then find candidates with `vault_search`. Terms are OR-combined across names, tags, descriptions, repos, and `SKILL.md` bodies, so put every synonym and technology into one query (e.g. `react motion animation framer spring`). Use `matchedTerms` and `snippet` to judge relevance; pass `projectDir` to flag skills already `active`. `vault_list` (optional `group`) browses everything.
 3. Inspect metadata, scripts, and files before activating: `vault_inspect` (`includeBody: false` first; set `includeBody: true` only when you need the full `SKILL.md`).
 4. Activate in the project: `project_use` — pass `includeContent: true` if you need to follow the newly activated skill in the same turn (host prompt pickers update separately).
 5. Deactivate with `project_unuse`.
@@ -95,4 +95,4 @@ Choose the default that fits the target instead of combining conflicting flags:
 Load these on demand rather than upfront:
 
 - Read `references/cli-reference.md` when looking up exact flags, aliases, exit behavior, or guided interactive options for a specific `kask` command.
-- Read `references/modes-and-mcp.md` when editing router pack membership (`--into-pack`, `--unpromote`, `--from-pack`, `--no-promote`), configuring non-universal adapters (`kask agents`), checking file/lockfile contracts, or calling the 7 MCP tools.
+- Read `references/modes-and-mcp.md` when editing router pack membership (`--into-pack`, `--unpromote`, `--from-pack`, `--no-promote`), configuring non-universal adapters (`kask agents`), checking file/lockfile contracts, or calling the 6 MCP tools.

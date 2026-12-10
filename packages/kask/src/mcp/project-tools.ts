@@ -4,7 +4,6 @@ import { declareOutput, defineCommand } from "@crustjs/core";
 import { getProjectStatus } from "../project/status";
 import { unuseTargets } from "../project/unuse";
 import { useTargets } from "../project/use";
-import { suggestSkillsForProject } from "../suggest/index";
 import { assertAllowedProjectDir } from "./boundary";
 import type { RouterStrategy, RuntimeEnv } from "../types";
 
@@ -237,45 +236,5 @@ export function createProjectMcpTools(allowedRoots: ReadonlyArray<string>, env: 
         }),
   );
 
-  const projectSuggestTool = defineCommand(
-    "project_suggest",
-    {
-      description:
-        "Scan project manifests (package.json, Cargo.toml, pyproject.toml, go.mod, configs) and recommend matching local vault skills",
-      mcp: {
-        title: "Suggest Project Skills",
-        readOnlyHint: true,
-        openWorldHint: false,
-      },
-    },
-    (cmd) =>
-      cmd
-        .flags({
-          projectDir: {
-            type: "string",
-            description: "Target project directory (must be within --allow-root)",
-          },
-          limit: {
-            type: "integer",
-            min: 1,
-            max: 50,
-            default: 10,
-            description: "Maximum number of skill suggestions to return",
-          },
-        })
-        .output(declareOutput<Record<string, unknown>>())
-        .action(async ({ flags }) => {
-          const canonicalDir = await assertAllowedProjectDir(flags.projectDir, allowedRoots, env);
-
-          const report = await suggestSkillsForProject({
-            projectDir: canonicalDir,
-            limit: flags.limit,
-            env,
-          });
-
-          return report;
-        }),
-  );
-
-  return [projectStatusTool, projectUseTool, projectUnuseTool, projectSuggestTool] as const;
+  return [projectStatusTool, projectUseTool, projectUnuseTool] as const;
 }

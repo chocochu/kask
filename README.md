@@ -15,7 +15,7 @@ Local-first skill package manager and MCP server for AI coding agents, built wit
 - **Reproducible lockfiles** — `.agents/skills-lock.json` is self-sufficient for `kask install --frozen` on CI or a clean machine with an empty vault.
 - **Zero phantom tool folders** — Universal agents (Codex, OpenCode, Gemini CLI, Cursor, GitHub Copilot, Zed, and more) read `.agents/skills/` directly. Non-universal adapters (`.claude/skills`, `.cline/skills`, etc.) are linked only when detected or explicitly pinned.
 - **Strict ownership & atomic writes** — Managed paths are tracked in git-excluded `.agents/.kask-state.json` and added as exact entries to `.git/info/exclude` (never mutating `.gitignore`). Unowned or locally modified files are never overwritten unless `--force` is passed.
-- **Direct 7-tool MCP server** — Agents can list, search, inspect, suggest, activate (with `includeContent: true` for same-turn use), and remove skills inside explicit `--allow-root` boundaries.
+- **Direct 6-tool MCP server** — Agents can list, search (including `SKILL.md` bodies), inspect, activate (with `includeContent: true` for same-turn use), and remove skills inside explicit `--allow-root` boundaries.
 
 ## Requirements & Install
 
@@ -60,9 +60,9 @@ kask use anthropics/skills --pack                           # multi-skill repo a
 kask use anthropics/skills#pdf --manual                     # explicit-invocation wrapper (disable-model-invocation)
 kask use vercel-labs/agent-skills#web-design-guidelines --copy # self-contained git-trackable copy
 
-# 3. Inspect status, suggestions, and health
+# 3. Search the vault, inspect status and health
+kask search react animation motion
 kask status
-kask suggest
 kask doctor
 
 # 4. Update the vault without mutating pinned projects, then upgrade per project
@@ -136,14 +136,13 @@ Run `kask agents` (or `kask agents --all`) to inspect detection on your machine,
 
 ## MCP Server
 
-`kask mcp` serves 7 direct tools over stdio and enforces canonical `realpath` checks against `--allow-root` (repeatable, or `KASK_MCP_ALLOWED_ROOTS`, defaulting to the server's launch `cwd`):
+`kask mcp` serves 6 direct tools over stdio and enforces canonical `realpath` checks against `--allow-root` (repeatable, or `KASK_MCP_ALLOWED_ROOTS`, defaulting to the server's launch `cwd`):
 
 | Tool | Purpose |
 | --- | --- |
 | `vault_list` | List skills stored in the local vault |
-| `vault_search` | Search vault skills by name, description, repo, or tags |
+| `vault_search` | Search vault skills by name, tags, description, repo, and `SKILL.md` body (OR-combined terms, matched terms, body snippet, optional `active` flag for a project) |
 | `vault_inspect` | Inspect metadata, files, digest, and optional `SKILL.md` body |
-| `project_suggest` | Scan project manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, configs) and match local vault skills |
 | `project_status` | Show active skills, linked adapters, prompt pickers, and vault drift |
 | `project_use` | Activate skills/repos/`@presets` in an allowed project (`includeContent: true` returns `SKILL.md` for same-turn use) |
 | `project_unuse` | Deactivate skills or router packs from an allowed project |
@@ -181,7 +180,7 @@ Prefix any command with `KASK_BYPASS=1` to bypass hooks or shell shims intention
 | Group | Commands |
 | --- | --- |
 | **Vault** | `add`, `list` (`ls`), `search`, `inspect`, `outdated`, `update`, `remove` (`rm`), `vault restore`, `gc` |
-| **Project** | `use`, `unuse`, `upgrade`, `install` (`i`), `status`, `suggest`, `doctor` |
+| **Project** | `use`, `unuse`, `upgrade`, `install` (`i`), `status`, `doctor` |
 | **Integration & Migration** | `migrate`, `setup`, `mcp` (`mcp config`) |
 | **Configuration** | `agents`, `preset` (`list`, `set`, `remove`), `self-update` |
 | **Utilities** | `help`, `completion`, `skills` |

@@ -1,8 +1,15 @@
 import { declareOutput, defineCommand } from "@crustjs/core";
 import { resolveVaultRef } from "../core/addressing";
 import { KaskError } from "../core/errors";
+import { readProjectLock } from "../project/io";
 import { readVaultLock } from "../vault/catalog";
-import { flattenVaultSkills, inspectVaultSkill, searchVaultSkills } from "../vault/query";
+import {
+  activeSkillIds,
+  flattenVaultSkills,
+  inspectVaultSkill,
+  searchVaultSkills,
+} from "../vault/query";
+import { assertAllowedProjectDir } from "./boundary";
 import type { RuntimeEnv } from "../types";
 
 export function createVaultMcpTools(allowedRoots: ReadonlyArray<string>, env: RuntimeEnv) {
@@ -50,7 +57,7 @@ export function createVaultMcpTools(allowedRoots: ReadonlyArray<string>, env: Ru
     "vault_search",
     {
       description:
-        "Search skills in the local kask vault by name, description, repository, or tags",
+        "Search local kask vault skills by name, tags, description, repository, and SKILL.md body. Terms are OR-combined and ranked, so pass every synonym and technology you care about in one query (e.g. `react motion animation framer spring`). Results include matched terms and a body snippet; pass `projectDir` to flag skills already active in that project.",
       mcp: {
         title: "Search Vault Skills",
         readOnlyHint: true,
@@ -63,7 +70,12 @@ export function createVaultMcpTools(allowedRoots: ReadonlyArray<string>, env: Ru
           query: {
             type: "string",
             required: true,
-            description: "Search query terms",
+            description: "Search terms (OR-combined; include synonyms and related technologies)",
+          },
+          projectDir: {
+            type: "string",
+            description:
+              "Project directory (within --allow-root) whose active skills are flagged in results",
           },
           limit: {
             type: "integer",
@@ -75,9 +87,20 @@ export function createVaultMcpTools(allowedRoots: ReadonlyArray<string>, env: Ru
         })
         .output(declareOutput<Record<string, unknown>>())
         .action(async ({ flags }) => {
+          const activeIds = flags.projectDir
+            ? activeSkillIds(
+                await readProjectLock(
+                  await assertAllowedProjectDir(flags.projectDir, allowedRoots, env),
+                ),
+              )
+            : new Set<string>();
+
           const vault = await readVaultLock(env);
 
-          const matches = searchVaultSkills(vault, flags.query, { limit: flags.limit });
+          const matches = await searchVaultSkills(vault, flags.query, {
+            limit: flags.limit,
+            env,
+          });
 
           return {
             query: flags.query,
@@ -89,6 +112,9 @@ export function createVaultMcpTools(allowedRoots: ReadonlyArray<string>, env: Ru
               description: m.description,
               score: m.score,
               matchedFields: m.matchedFields,
+              matchedTerms: m.matchedTerms,
+              ...(m.snippet ? { snippet: m.snippet } : {}),
+              ...(flags.projectDir ? { active: activeIds.has(m.id) } : {}),
               hasScripts: m.hasScripts,
             })),
           };

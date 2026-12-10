@@ -65,7 +65,11 @@ const shelfRepos = listFormat.format(shelf.map((group) => code(group.repo)));
 const discoveryRows = discoveryProjects
   .map((project) => {
     const tools = [
-      ...new Set(project.parts.flatMap((part) => (part.kind === "tool" ? [code(part.tool)] : []))),
+      ...new Set(
+        project.parts.flatMap((part) =>
+          part.kind === "tool" && part.tool !== "Read" ? [code(part.tool)] : [],
+        ),
+      ),
     ].join(", ");
     const linked = linkedSkills(project)
       .map((name) => code(skillRef(name)))
@@ -112,7 +116,7 @@ Agent-readable docs live at [\`/llms.txt\`](https://kask.chocology.dev/llms.txt)
 
 Every project draws from the same \`~/.kask/\`. With the kask MCP server registered (\`kask setup --mcp --allow-root ~/code\`), a coding agent picks skills for whichever project it's working in, without you naming them:
 
-1. \`project_suggest\` reads the project's manifests (\`package.json\`, \`Cargo.toml\`, \`pyproject.toml\`, \`go.mod\`) and scores saved skills against the signals it finds. When none fit the task, \`vault_search\` finds skills by keyword.
+1. The agent reads the project itself (\`package.json\`, \`pyproject.toml\`, the task at hand), then calls \`vault_search\` with several terms at once—synonyms and technologies. Terms are OR-combined across names, tags, descriptions, and \`SKILL.md\` bodies, and each match reports its matched terms and a body snippet.
 2. \`vault_inspect\` returns a skill's description, file list, and whether it ships scripts, before anything is linked.
 3. \`project_use\` with \`includeContent: true\` links the skill into \`.agents/skills/\`, records it in \`.agents/skills-lock.json\`, links adapter folders for agents that are installed or pinned, such as \`.claude/skills/\`, and returns \`SKILL.md\` so the agent applies it in the same turn.
 

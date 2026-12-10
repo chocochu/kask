@@ -17,7 +17,7 @@ import { addCommand } from "./commands/add";
 import { inspectCommand, listCommand, searchCommand } from "./commands/browse";
 import { agentsCommand, presetCommand } from "./commands/config";
 import { doctorCommand, installCommand, statusCommand } from "./commands/inspect";
-import { createMcpCommand, migrateCommand, suggestCommand } from "./commands/integrations";
+import { createMcpCommand, migrateCommand } from "./commands/integrations";
 import {
   gcCommand,
   outdatedCommand,
@@ -69,15 +69,7 @@ export function createApp() {
       ),
     )
     .group("Project", (g) =>
-      g.add(
-        useCommand,
-        unuseCommand,
-        upgradeCommand,
-        installCommand,
-        statusCommand,
-        suggestCommand,
-        doctorCommand,
-      ),
+      g.add(useCommand, unuseCommand, upgradeCommand, installCommand, statusCommand, doctorCommand),
     )
     .group("Integration & Migration", (g) =>
       g.add(migrateCommand, setupCommand, createMcpCommand(KASK_VERSION)),

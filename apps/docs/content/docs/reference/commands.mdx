@@ -59,11 +59,12 @@ List repositories and skills stored in the local vault, optionally filtered by o
 
 ### `kask search [query...]`
 
-Search local vault skills by name, description, repository, or tags. Prompts for a query if omitted in an interactive terminal.
+Search local vault skills by name, tags, description, repository, and `SKILL.md` body. Terms are OR-combined and ranked; skills already active in the project are marked `active`, and body-only hits show the matching line. Prompts for a query if omitted in an interactive terminal.
 
 | Option | Description |
 | --- | --- |
 | `--limit <int>` | Maximum results to return (`1`–`100`, default `20`) |
+| `--project <path>` | Project whose active skills are marked (defaults to `cwd`) |
 
 ### `kask inspect [ref]`
 
@@ -174,15 +175,6 @@ Show active skills and router packs, how they're activated, linked adapters, and
 | `-g, --global` | Show global scope status |
 | `--project <path>` | Target project directory |
 
-### `kask suggest`
-
-Scan project manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, configs) and recommend matching skills from the local vault.
-
-| Option | Description |
-| --- | --- |
-| `--project <path>` | Target project directory (defaults to `cwd`) |
-| `--limit <int>` | Maximum suggestions to show (`1`–`50`, default `10`) |
-
 ### `kask doctor`
 
 Read-only diagnostic checking Agent Skills spec compliance, dangling symlinks, ownership conflicts, and lockfile/projection drift.
@@ -226,7 +218,7 @@ Install `kask`'s bundled skills, MCP server config, agent hooks, or shell shim. 
 
 ### `kask mcp` & `kask mcp config`
 
-Serve the 7 direct MCP tools over stdio, or print JSON config snippets.
+Serve the 6 direct MCP tools over stdio, or print JSON config snippets.
 
 | Option | Description |
 | --- | --- |

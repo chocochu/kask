@@ -26,65 +26,7 @@ afterEach(async () => {
   }
 });
 
-describe("Phase 2: Stack suggest and inventory-first migrate", () => {
-  test("stack suggest scans package.json, Cargo.toml, pyproject.toml, go.mod and ranks local vault skills", async () => {
-    const sb = await makeSandbox();
-
-    const fixture = await createBareGitSkillRepo(sb.root, "stack-skills", [
-      {
-        path: "skills/fastapi-guide/SKILL.md",
-        content: makeSkillMd("fastapi-guide", "Python FastAPI and Pydantic API design"),
-      },
-      {
-        path: "skills/axum-rust/SKILL.md",
-        content: makeSkillMd("axum-rust", "Rust Axum and Tokio backend services"),
-      },
-      {
-        path: "skills/docker-ops/SKILL.md",
-        content: makeSkillMd("docker-ops", "Containerize apps with Docker multi-stage builds"),
-      },
-    ]);
-
-    expect((await sb.runCli(["add", fixture.bareDir])).exitCode).toBe(0);
-
-    const proj = await sb.makeProject("polyglot-proj");
-
-    await writeFile(
-      join(proj, "Cargo.toml"),
-      '[package]\nname = "svc"\n# serde = "1"\n[dependencies]\naxum = "0.8"\ntokio = { version = "1", features = ["full"] }\n',
-    );
-
-    await writeFile(join(proj, "Dockerfile"), "FROM rust:1.85\n");
-
-    const sugRes = await sb.runCli(["suggest", "--json"], { cwd: proj });
-
-    expect(sugRes.exitCode).toBe(0);
-
-    const data = JSON.parse(sugRes.stdout) as {
-      signals: Array<{ signal: string }>;
-      suggestions: Array<{ name: string; alreadyActive: boolean; matchedSignals: string[] }>;
-    };
-
-    const sigNames = data.signals.map((s) => s.signal);
-
-    expect(sigNames).toContain("rust");
-    expect(sigNames).toContain("axum");
-    expect(sigNames).toContain("docker");
-    expect(sigNames).not.toContain("serde");
-    expect(data.suggestions.map((s) => s.name)).toEqual(["axum-rust", "docker-ops"]);
-    expect(data.suggestions[0]?.alreadyActive).toBe(false);
-
-    expect((await sb.runCli(["use", "axum-rust"], { cwd: proj })).exitCode).toBe(0);
-
-    const sugAfter = JSON.parse((await sb.runCli(["suggest", "--json"], { cwd: proj })).stdout) as {
-      suggestions: Array<{ name: string; alreadyActive: boolean }>;
-    };
-
-    const axumEntry = sugAfter.suggestions.find((s) => s.name === "axum-rust");
-
-    expect(axumEntry?.alreadyActive).toBe(true);
-  });
-
+describe("Phase 2: Inventory-first migrate", () => {
   test("inventory-first migrate discovers Vercel & Sentry lockfiles, imports unmanaged bytes as _local without guessing provenance, is idempotent, and cleans dangling links only on --clean-links", async () => {
     const sb = await makeSandbox();
 

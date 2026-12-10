@@ -1,4 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { makeSkillMd } from "../../test/sandbox.test-utils";
+import { getTreeDir } from "../core/paths";
 import type { VaultLock } from "../types";
 import { searchVaultSkills } from "./query";
 
@@ -54,30 +59,65 @@ const sampleVault: VaultLock = {
   },
 };
 
+let kaskHome = "";
+
+beforeAll(async () => {
+  kaskHome = await mkdtemp(join(tmpdir(), "kask-query-test-"));
+
+  const treeDir = getTreeDir("sha256:222", { KASK_HOME: kaskHome });
+
+  await mkdir(treeDir, { recursive: true });
+
+  await writeFile(
+    join(treeDir, "SKILL.md"),
+    makeSkillMd(
+      "rust-async",
+      "Asynchronous Rust services with Tokio runtime patterns",
+      "# Rust Async\n\n## Shutdown\n\n- Drain tasks with a `CancellationToken` before exit.\n",
+    ),
+  );
+});
+
+afterAll(async () => {
+  await rm(kaskHome, { recursive: true, force: true });
+});
+
 describe("Vault MiniSearch ranking", () => {
-  test("matches prefix, fuzzy typos, tags, and field boosts", () => {
-    const prefix = searchVaultSkills(sampleVault, "anim");
+  test("matches prefix, fuzzy typos, tags, field boosts, and exact SKILL.md body terms", async () => {
+    const search = (query: string) =>
+      searchVaultSkills(sampleVault, query, { env: { KASK_HOME: kaskHome } });
+
+    const prefix = await search("anim");
 
     expect(prefix[0]?.name).toBe("animate");
     expect(prefix[0]?.matchedFields).toContain("name");
 
-    const typo = searchVaultSkills(sampleVault, "tokoo");
+    const typo = await search("tokoo");
 
     expect(typo[0]?.name).toBe("rust-async");
 
-    const animTypo = searchVaultSkills(sampleVault, "animaton");
+    const animTypo = await search("animaton");
 
     expect(animTypo[0]?.name).toBe("animate");
 
-    expect(searchVaultSkills(sampleVault, "zxywv")).toEqual([]);
+    expect(await search("zxywv")).toEqual([]);
 
-    const tagHit = searchVaultSkills(sampleVault, "concurrency");
+    const tagHit = await search("concurrency");
 
     expect(tagHit[0]?.name).toBe("rust-async");
     expect(tagHit[0]?.matchedFields).toContain("tags");
 
-    const all = searchVaultSkills(sampleVault, "");
+    expect(await search("cancellationtoken")).toEqual([
+      expect.objectContaining({
+        name: "rust-async",
+        matchedFields: ["body"],
+        matchedTerms: ["cancellationtoken"],
+        snippet: "Drain tasks with a `CancellationToken` before exit.",
+      }),
+    ]);
 
-    expect(all.length).toBe(2);
+    expect(await search("cancellationtokn")).toEqual([]);
+
+    expect((await search("")).length).toBe(2);
   });
 });

@@ -404,7 +404,7 @@ export function McpBoundaryDiagram() {
         }
       />
       <Connector brand direction="both" label="stdio JSON-RPC" />
-      <Node accent title={<Mono>kask mcp</Mono>} meta="7 tools">
+      <Node accent title={<Mono>kask mcp</Mono>} meta="6 tools">
         <Entries
           items={[
             {
@@ -428,7 +428,7 @@ export function McpBoundaryDiagram() {
           <Tokens items={["vault_list", "vault_search", "vault_inspect"]} />
         </Node>
         <Node title="Project tools" meta="root-checked">
-          <Tokens items={["project_status", "project_suggest", "project_use", "project_unuse"]} />
+          <Tokens items={["project_status", "project_use", "project_unuse"]} />
           <p className="mt-2 text-[12.5px] leading-5 text-fd-muted-foreground">
             Outside a root: <Mono>BOUNDARY_VIOLATION</Mono>
           </p>
