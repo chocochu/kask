@@ -8,6 +8,32 @@ import { flattenVaultSkills, inspectVaultSkill, searchVaultSkills } from "../vau
 import { canGuide, truncateHint } from "./interactive";
 import { displayPath, displayRepo, formatRows, plural } from "./output";
 
+function groupIdenticalSkills(
+  skills: ReadonlyArray<{ id: string; repoKey: string; treeDigest: string; description: string }>,
+) {
+  const firstIdByDigest = new Map<string, string>();
+  const alsoIn = new Map<string, string[]>();
+
+  for (const s of skills) {
+    const firstId = firstIdByDigest.get(s.treeDigest);
+
+    if (firstId === undefined) {
+      firstIdByDigest.set(s.treeDigest, s.id);
+    } else {
+      alsoIn.set(firstId, [...(alsoIn.get(firstId) ?? []), displayRepo(s.repoKey)]);
+    }
+  }
+
+  return {
+    isFirst: (s: { id: string; treeDigest: string }) => firstIdByDigest.get(s.treeDigest) === s.id,
+    describe: (s: { id: string; description: string }) => {
+      const sources = alsoIn.get(s.id);
+
+      return sources ? `also in ${sources.join(", ")} · ${s.description}` : s.description;
+    },
+  };
+}
+
 export const listCommand = defineCommand(
   "list",
   {
@@ -33,21 +59,27 @@ export const listCommand = defineCommand(
           return { count: 0, repos: Object.keys(vault.repos).sort(), skills: [] };
         }
 
+        const identicalSkills = groupIdenticalSkills(skills);
         const byRepo = Map.groupBy(skills, (s) => s.repoKey);
 
         stdout(
           [...byRepo]
-            .map(([repoKey, repoSkills]) =>
-              [
-                `${bold(displayRepo(repoKey))} ${dim(plural(repoSkills.length, "skill"))}`,
-                formatRows(
-                  repoSkills.map((s) => [
+            .map(([repoKey, repoSkills]) => {
+              const shown = repoSkills.filter(identicalSkills.isFirst);
+              const identical = repoSkills.length - shown.length;
+
+              const header = `${bold(displayRepo(repoKey))} ${dim(plural(repoSkills.length, "skill"))}${identical > 0 ? dim(` · ${identical} already listed above`) : ""}`;
+
+              const rows = shown.map(
+                (s) =>
+                  [
                     s.hasScripts ? `${cyan(s.name)} ${yellow("scripts")}` : cyan(s.name),
-                    s.description,
-                  ]),
-                ),
-              ].join("\n"),
-            )
+                    identicalSkills.describe(s),
+                  ] as const,
+              );
+
+              return rows.length > 0 ? `${header}\n${formatRows(rows)}` : header;
+            })
             .join("\n\n"),
         );
 
@@ -107,7 +139,8 @@ export const searchCommand = defineCommand(
 
         const vault = await readVaultLock();
 
-        const matches = searchVaultSkills(vault, query, { limit: flags.limit });
+        const ranked = searchVaultSkills(vault, query);
+        const matches = ranked.slice(0, flags.limit);
 
         if (matches.length === 0) {
           stdout(dim(`No vault skills matched "${query}".`));
@@ -115,13 +148,15 @@ export const searchCommand = defineCommand(
           return { query, count: 0, matches: [] };
         }
 
-        const nameWidth = Math.max(...matches.map((m) => m.name.length));
+        const identicalSkills = groupIdenticalSkills(ranked);
+        const shown = ranked.filter(identicalSkills.isFirst).slice(0, flags.limit);
+        const nameWidth = Math.max(...shown.map((m) => m.name.length));
 
         stdout(
           formatRows(
-            matches.map((m) => [
+            shown.map((m) => [
               `${cyan(m.name.padEnd(nameWidth))}  ${dim(displayRepo(m.repoKey))}`,
-              m.description,
+              identicalSkills.describe(m),
             ]),
             0,
           ),
