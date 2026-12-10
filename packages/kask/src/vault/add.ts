@@ -104,6 +104,8 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
       );
     }
 
+    warnings.push(...fetched.discoveryWarnings);
+
     const requestedSkills = new Set<string>(options.skills ?? []);
 
     if (parsed.skillName) {

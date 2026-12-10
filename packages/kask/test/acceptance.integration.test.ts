@@ -155,7 +155,7 @@ describe("Phase 1 Acceptance Gate", () => {
         content: binaryAsset,
       },
       {
-        path: "skills/beta/SKILL.md",
+        path: "skills/legacy-beta/SKILL.md",
         content: makeSkillMd("beta", "Beta skill", "# Beta v1\n"),
       },
     ]);

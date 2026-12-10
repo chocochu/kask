@@ -70,7 +70,8 @@ const SKIP_SCAN_DIRS = new Set([".git", "node_modules", ".crust", "dist", "targe
 async function discoverSkillsInDirectory(rootDir: string) {
   const skills: DiscoveredSkill[] = [];
   const invalid: Array<{ path: string; errors: string[] }> = [];
-  const seenNames = new Set<string>();
+  const warnings: string[] = [];
+  const seenPaths = new Map<string, string>();
 
   async function scan(dir: string, depth: number) {
     if (depth > 5) return;
@@ -83,15 +84,23 @@ async function discoverSkillsInDirectory(rootDir: string) {
 
     if (hasSkillMd) {
       const relPath = toPosixPath(relative(rootDir, dir)) || ".";
-      const checkDirNameMatch = relPath !== ".";
 
-      const validation = await validateSkillDirectory(dir, { checkDirNameMatch });
+      const validation = await validateSkillDirectory(dir, { checkDirNameMatch: false });
 
       if (validation.valid && validation.parsed) {
         const name = validation.parsed.frontmatter.name;
+        const firstPath = seenPaths.get(name);
 
-        if (!seenNames.has(name)) {
-          seenNames.add(name);
+        if (firstPath !== undefined) {
+          warnings.push(
+            `Skipped "${relPath}": skill name "${name}" is already used by "${firstPath}".`,
+          );
+        } else {
+          seenPaths.set(name, relPath);
+
+          if (relPath !== "." && basename(dir) !== name) {
+            warnings.push(`Added "${relPath}" as "${name}", the name its SKILL.md declares.`);
+          }
 
           skills.push({
             name,
@@ -140,7 +149,7 @@ async function discoverSkillsInDirectory(rootDir: string) {
 
   skills.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
-  return { skills, invalid };
+  return { skills, invalid, warnings };
 }
 
 function detectUpstreamRouterSkill(skills: ReadonlyArray<DiscoveredSkill>, owner?: string) {
@@ -197,6 +206,7 @@ interface FetchedRepoResult {
   commitSha: string;
   skills: DiscoveredSkill[];
   invalidSkills: Array<{ path: string; errors: string[] }>;
+  discoveryWarnings: string[];
   detectedRouter: string | null;
   cleanup: () => Promise<void>;
 }
@@ -226,7 +236,7 @@ export async function fetchSource(
 
       const cloned = await cloneGitRepoToTemp(absPath, refOpt, options?.sparsePaths, env);
 
-      const { skills, invalid } = await discoverSkillsInDirectory(cloned.dir);
+      const { skills, invalid, warnings } = await discoverSkillsInDirectory(cloned.dir);
 
       const detectedRouter = detectUpstreamRouterSkill(skills, parsed.owner);
 
@@ -241,12 +251,13 @@ export async function fetchSource(
         commitSha: cloned.commitSha,
         skills,
         invalidSkills: invalid,
+        discoveryWarnings: warnings,
         detectedRouter,
         cleanup: cloned.cleanup,
       } satisfies FetchedRepoResult;
     }
 
-    const { skills, invalid } = await discoverSkillsInDirectory(absPath);
+    const { skills, invalid, warnings } = await discoverSkillsInDirectory(absPath);
 
     const detectedRouter = detectUpstreamRouterSkill(skills, parsed.owner);
 
@@ -261,6 +272,7 @@ export async function fetchSource(
       commitSha: "local",
       skills,
       invalidSkills: invalid,
+      discoveryWarnings: warnings,
       detectedRouter,
       cleanup: async () => {},
     } satisfies FetchedRepoResult;
@@ -268,7 +280,7 @@ export async function fetchSource(
 
   const cloned = await cloneGitRepoToTemp(parsed.locator, parsed.ref, options?.sparsePaths, env);
 
-  const { skills, invalid } = await discoverSkillsInDirectory(cloned.dir);
+  const { skills, invalid, warnings } = await discoverSkillsInDirectory(cloned.dir);
 
   const detectedRouter = detectUpstreamRouterSkill(skills, parsed.owner);
 
@@ -283,6 +295,7 @@ export async function fetchSource(
     commitSha: cloned.commitSha,
     skills,
     invalidSkills: invalid,
+    discoveryWarnings: warnings,
     detectedRouter,
     cleanup: cloned.cleanup,
   } satisfies FetchedRepoResult;
