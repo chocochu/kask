@@ -442,7 +442,11 @@ describe("Pre-launch security, ownership, and setup hardening", () => {
 
     await mkdir(join(sb.home, ".config", "opencode"), { recursive: true });
 
+    await writeFile(join(sb.home, ".config", "opencode", "opencode.json"), "{}\n");
+
     await mkdir(join(sb.home, ".cursor"), { recursive: true });
+
+    await writeFile(join(sb.home, ".cursor", "cli-config.json"), "{}\n");
 
     expect((await sb.runCli(["setup", "--hooks", "--json"])).exitCode).toBe(0);
 
