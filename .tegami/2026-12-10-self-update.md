@@ -1,6 +1,6 @@
 ---
 packages:
-  "@chocockc/kask": minor
+  "@chocockc/kask": patch
 ---
 
 ## Add `kask self-update`

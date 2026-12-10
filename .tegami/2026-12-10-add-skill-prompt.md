@@ -1,6 +1,6 @@
 ---
 packages:
-  "@chocockc/kask": minor
+  "@chocockc/kask": patch
 ---
 
 ## `kask add` asks which skills to add
