@@ -166,12 +166,12 @@ kask migrate --apply           # import observed bytes into the immutable store 
 kask migrate --clean-links     # remove dangling legacy agent symlinks
 ```
 
-Install `kask`'s bundled skills (`kask` and `kask-migrate-and-reroute`), MCP config, agent hooks (Claude Code, Cursor, Codex, Gemini CLI, OpenCode), and shell shim (`npx|pnpx|bunx skills` → `kask`):
+Install `kask`'s bundled skills (`kask` and `kask-migrate-and-reroute`), MCP config, agent hooks (Claude Code, Cursor, Codex, Gemini CLI, OpenCode), and a zsh, bash, or fish shell shim (`npx|pnpx|bunx skills` → `kask`):
 
 ```sh
 kask setup                           # guided interactive setup wizard in a terminal
 kask setup --all                     # --skills, --mcp, and --hooks for detected agents
-kask setup --shell zsh               # print shell shim (or add --write to update rc file)
+kask setup --shell <zsh|bash|fish>   # print shell shim (or add --write to update rc file)
 ```
 
 Prefix any command with `KASK_BYPASS=1` to bypass hooks or shell shims intentionally.

@@ -165,8 +165,8 @@ export const setupCommand = defineCommand(
       "kask setup",
       "kask setup --skills",
       "kask setup --mcp --hooks",
-      "kask setup --shell zsh",
-      "kask setup --shell zsh --write",
+      "kask setup --shell",
+      "kask setup --shell fish --write",
     ],
   },
   (cmd) =>

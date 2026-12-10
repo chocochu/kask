@@ -45,7 +45,7 @@ Preview exact config files before writing:
 ```sh
 kask setup --all --dry-run                       # preview bundled skills, MCP, and hooks
 kask setup --all --allow-root <workspace-dir>    # apply for detected agents only
-kask setup --shell zsh                           # print shell shim (add --write to edit rc file)
+kask setup --shell <zsh|bash|fish>               # print shell shim (add --write to edit rc file)
 ```
 
 In an interactive terminal, bare `kask setup` walks through selecting components, shows the dry-run file list, and asks for confirmation before modifying disk.
