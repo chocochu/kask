@@ -1,0 +1,165 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { KaskError } from "../core/errors";
+import { putTree } from "../core/store";
+import {
+  type AssertUrl,
+  errorMessage,
+  fetchBytes,
+  isHttpUrl,
+  LEGACY_VERSION,
+  loadWellKnownIndex,
+  MAX_INDEX_BYTES,
+  materializeWellKnownSkill,
+  parseIndex,
+  SHA256_RE,
+  type WellKnownEntry,
+} from "./well-known";
+import type { RuntimeEnv, VaultRepoRecord } from "../types";
+
+export function parseWellKnownOrigin(locator: string) {
+  const url = URL.parse(locator);
+
+  if (!url || !isHttpUrl(url) || url.origin !== locator) {
+    throw new KaskError(
+      "SECURITY_VIOLATION",
+      `Invalid well-known source locator "${locator}": expected an http(s) origin.`,
+      { details: { locator } },
+    );
+  }
+
+  return url;
+}
+
+function isLegacySourcePath(sourcePath: string) {
+  return sourcePath.includes("#");
+}
+
+function invalidPin(sourcePath: string, commitSha: string) {
+  return new KaskError(
+    "SECURITY_VIOLATION",
+    `Invalid pinned well-known artifact "${sourcePath}" (${commitSha}).`,
+    { details: { sourcePath, commitSha } },
+  );
+}
+
+async function resolvePinnedEntry(
+  source: { commitSha: string; sourcePath: string },
+  assertUrl: AssertUrl | undefined,
+) {
+  const [base = "", name = ""] = source.sourcePath.split("#");
+  const url = URL.parse(base);
+
+  if (!url || !isHttpUrl(url) || !SHA256_RE.test(source.commitSha)) {
+    throw invalidPin(source.sourcePath, source.commitSha);
+  }
+
+  if (!isLegacySourcePath(source.sourcePath)) {
+    return {
+      name: url.href,
+      description: "",
+      url: url.href,
+      pin: url.href,
+      digest: source.commitSha,
+    } satisfies WellKnownEntry;
+  }
+
+  const fetched = await fetchBytes(url.href, MAX_INDEX_BYTES, assertUrl);
+
+  const index = parseIndex(fetched.bytes, fetched.url);
+  const entry = index.version === LEGACY_VERSION && index.entries.find((e) => e.name === name);
+
+  if (!entry) {
+    throw new KaskError(
+      "NOT_FOUND",
+      `Pinned skill "${name}" is no longer listed in ${index.indexUrl}.`,
+      { details: { sourcePath: source.sourcePath } },
+    );
+  }
+
+  return entry;
+}
+
+export async function fetchPinnedWellKnownTree(
+  source: { locator: string; commitSha: string; sourcePath: string },
+  expectedDigest: string | undefined,
+  env: RuntimeEnv,
+  options?: { repair?: boolean; assertUrl?: AssertUrl },
+) {
+  parseWellKnownOrigin(source.locator);
+
+  const entry = await resolvePinnedEntry(source, options?.assertUrl);
+
+  const workDir = await mkdtemp(join(tmpdir(), "kask-well-known-"));
+
+  try {
+    const skillDir = join(workDir, "skill");
+
+    await materializeWellKnownSkill(entry, skillDir, options?.assertUrl);
+
+    return await putTree(skillDir, env, {
+      ...(expectedDigest ? { expectedDigest } : {}),
+      ...(options?.repair ? { repair: true } : {}),
+    });
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
+}
+
+async function latestLegacyDigests(entries: WellKnownEntry[], names: string[]) {
+  const workDir = await mkdtemp(join(tmpdir(), "kask-well-known-"));
+
+  try {
+    const digests = new Map<string, string>();
+
+    for (const entry of entries.filter((e) => names.includes(e.name))) {
+      digests.set(entry.name, await materializeWellKnownSkill(entry, join(workDir, entry.name)));
+    }
+
+    return digests;
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
+}
+
+export async function checkWellKnownUpstream(repoRec: VaultRepoRecord) {
+  try {
+    const index = await loadWellKnownIndex(parseWellKnownOrigin(repoRec.source).origin);
+
+    const installed = Object.values(repoRec.skills);
+    const pins = new Map(index.entries.map((e) => [e.name, e.pin]));
+
+    const latest =
+      index.version === LEGACY_VERSION
+        ? await latestLegacyDigests(
+            index.entries,
+            installed.map((s) => s.name),
+          )
+        : new Map(index.entries.map((e) => [e.name, e.digest ?? ""]));
+
+    const excluded = new Set(repoRec.excludedSkills ?? []);
+
+    const unseen =
+      repoRec.selection === "all" &&
+      index.entries.some((e) => !repoRec.skills[e.name] && !excluded.has(e.name));
+
+    const upToDate =
+      !unseen &&
+      index.version === repoRec.ref &&
+      installed.every(
+        (s) => latest.get(s.name) === s.commitSha && pins.get(s.name) === s.sourcePath,
+      );
+
+    return {
+      latestSha: null as string | null,
+      status: upToDate ? ("up-to-date" as const) : ("update-available" as const),
+    };
+  } catch (err) {
+    return {
+      latestSha: null as string | null,
+      status: "error" as const,
+      error: errorMessage(err),
+    };
+  }
+}

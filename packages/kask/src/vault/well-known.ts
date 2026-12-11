@@ -1,30 +1,28 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { computeTreeDigest } from "../core/digest";
 import { KaskError } from "../core/errors";
 import { isValidSpecSkillName } from "../core/spec";
-import { putTree } from "../core/store";
 import { extractSkillArchive, MAX_UNPACKED_BYTES, sniffArchiveFormat } from "./archive";
-import type { RuntimeEnv, VaultRepoRecord } from "../types";
 
 const DISCOVERY_SCHEMA_V2 = "https://schemas.agentskills.io/discovery/0.2.0/schema.json";
 export const WELL_KNOWN_COMMIT = "well-known";
 
-const LEGACY_VERSION = "0.1.0";
+export const LEGACY_VERSION = "0.1.0";
 const CURRENT_VERSION = "0.2.0";
 const INDEX_PATHS = ["/.well-known/agent-skills/index.json", "/.well-known/skills/index.json"];
-const MAX_INDEX_BYTES = 5 * 1024 * 1024;
+export const MAX_INDEX_BYTES = 5 * 1024 * 1024;
 const MAX_ARTIFACT_BYTES = 50 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 60_000;
-const SHA256_RE = /^sha256:[0-9a-f]{64}$/;
+export const SHA256_RE = /^sha256:[0-9a-f]{64}$/;
 
 export interface WellKnownEntry {
   name: string;
   description: string;
   url: string;
+  pin: string;
   type?: "skill-md" | "archive";
   digest?: string;
   files?: string[];
@@ -49,15 +47,17 @@ const LegacyEntrySchema = z.object({
   files: z.array(z.string()).min(1).max(10_000),
 });
 
-function errorMessage(err: unknown) {
+export type AssertUrl = (url: string) => void;
+
+export function errorMessage(err: unknown) {
   return err instanceof Error ? err.message : String(err);
 }
 
-function isHttpUrl(url: URL) {
+export function isHttpUrl(url: URL) {
   return url.protocol === "https:" || url.protocol === "http:";
 }
 
-async function fetchBytes(url: string, maxBytes: number) {
+export async function fetchBytes(url: string, maxBytes: number, assertUrl?: AssertUrl) {
   let res: Response;
 
   try {
@@ -67,6 +67,16 @@ async function fetchBytes(url: string, maxBytes: number) {
       cause: err,
       details: { url },
     });
+  }
+
+  if (assertUrl && res.url && res.url !== url) {
+    try {
+      assertUrl(res.url);
+    } catch (err) {
+      await res.body?.cancel();
+
+      throw err;
+    }
   }
 
   if (!res.ok) {
@@ -151,11 +161,14 @@ function parseCurrentEntry(raw: unknown, indexUrl: string) {
     return { error: [`url "${url}" is not an http(s) URL`] };
   }
 
+  resolved.hash = "";
+
   return {
     entry: {
       name,
       description,
       url: resolved.href,
+      pin: resolved.href,
       type: parsed.data.type === "archive" ? "archive" : "skill-md",
       digest,
     } satisfies WellKnownEntry,
@@ -182,10 +195,12 @@ function parseLegacyEntry(raw: unknown, indexUrl: string) {
 
   const url = new URL(`${encodeURIComponent(name)}/`, indexUrl).href;
 
-  return { entry: { name, description, url, files } satisfies WellKnownEntry };
+  return {
+    entry: { name, description, url, pin: `${indexUrl}#${name}`, files } satisfies WellKnownEntry,
+  };
 }
 
-function parseIndex(bytes: Uint8Array, indexUrl: string) {
+export function parseIndex(bytes: Uint8Array, indexUrl: string) {
   let json: unknown;
 
   try {
@@ -271,12 +286,12 @@ function isMissingIndex(err: unknown) {
   );
 }
 
-export async function loadWellKnownIndex(origin: string) {
+export async function loadWellKnownIndex(origin: string, assertUrl?: AssertUrl) {
   const misses: string[] = [];
 
   for (const path of INDEX_PATHS) {
     try {
-      const fetched = await fetchBytes(`${origin}${path}`, MAX_INDEX_BYTES);
+      const fetched = await fetchBytes(`${origin}${path}`, MAX_INDEX_BYTES, assertUrl);
 
       const index = parseIndex(fetched.bytes, fetched.url);
 
@@ -301,11 +316,15 @@ export async function loadWellKnownIndex(origin: string) {
   );
 }
 
-export async function materializeWellKnownSkill(entry: WellKnownEntry, destDir: string) {
+export async function materializeWellKnownSkill(
+  entry: WellKnownEntry,
+  destDir: string,
+  assertUrl?: AssertUrl,
+) {
   await mkdir(destDir, { recursive: true });
 
   if (entry.digest) {
-    const { bytes } = await fetchBytes(entry.url, MAX_ARTIFACT_BYTES);
+    const { bytes } = await fetchBytes(entry.url, MAX_ARTIFACT_BYTES, assertUrl);
 
     const actual = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 
@@ -338,7 +357,7 @@ export async function materializeWellKnownSkill(entry: WellKnownEntry, destDir: 
       throw new KaskError("SECURITY_VIOLATION", `Legacy skill file "${file}" leaves ${entry.url}.`);
     }
 
-    const { bytes } = await fetchBytes(fileUrl.href, budget);
+    const { bytes } = await fetchBytes(fileUrl.href, budget, assertUrl);
 
     total += bytes.byteLength;
 
@@ -350,141 +369,4 @@ export async function materializeWellKnownSkill(entry: WellKnownEntry, destDir: 
   }
 
   return computeTreeDigest(destDir);
-}
-
-export function parseWellKnownOrigin(locator: string) {
-  const url = URL.parse(locator);
-
-  if (!url || !isHttpUrl(url) || url.origin !== locator) {
-    throw new KaskError(
-      "SECURITY_VIOLATION",
-      `Invalid well-known source locator "${locator}": expected an http(s) origin.`,
-      { details: { locator } },
-    );
-  }
-
-  return url;
-}
-
-export function isLegacySourcePath(sourcePath: string) {
-  return sourcePath.endsWith("/");
-}
-
-async function resolvePinnedEntry(source: {
-  locator: string;
-  commitSha: string;
-  sourcePath: string;
-}) {
-  if (!isLegacySourcePath(source.sourcePath)) {
-    const url = URL.parse(source.sourcePath);
-
-    if (!url || !isHttpUrl(url) || !SHA256_RE.test(source.commitSha)) {
-      throw new KaskError(
-        "SECURITY_VIOLATION",
-        `Invalid pinned well-known artifact "${source.sourcePath}" (${source.commitSha}).`,
-        { details: { sourcePath: source.sourcePath, commitSha: source.commitSha } },
-      );
-    }
-
-    return {
-      name: source.sourcePath,
-      description: "",
-      url: url.href,
-      digest: source.commitSha,
-    } satisfies WellKnownEntry;
-  }
-
-  const index = await loadWellKnownIndex(source.locator);
-
-  const entry = index.entries.find((e) => e.url === source.sourcePath);
-
-  if (!entry) {
-    throw new KaskError(
-      "NOT_FOUND",
-      `Pinned skill at ${source.sourcePath} is no longer listed in ${index.indexUrl}.`,
-      { details: { sourcePath: source.sourcePath } },
-    );
-  }
-
-  return entry;
-}
-
-export async function fetchPinnedWellKnownTree(
-  source: { locator: string; commitSha: string; sourcePath: string },
-  expectedDigest: string | undefined,
-  env: RuntimeEnv,
-  options?: { repair?: boolean },
-) {
-  parseWellKnownOrigin(source.locator);
-
-  const entry = await resolvePinnedEntry(source);
-
-  const workDir = await mkdtemp(join(tmpdir(), "kask-well-known-"));
-
-  try {
-    const skillDir = join(workDir, "skill");
-
-    await materializeWellKnownSkill(entry, skillDir);
-
-    return await putTree(skillDir, env, {
-      ...(expectedDigest ? { expectedDigest } : {}),
-      ...(options?.repair ? { repair: true } : {}),
-    });
-  } finally {
-    await rm(workDir, { recursive: true, force: true });
-  }
-}
-
-async function latestLegacyDigests(entries: WellKnownEntry[], names: string[]) {
-  const workDir = await mkdtemp(join(tmpdir(), "kask-well-known-"));
-
-  try {
-    const digests = new Map<string, string>();
-
-    for (const entry of entries.filter((e) => names.includes(e.name))) {
-      digests.set(entry.name, await materializeWellKnownSkill(entry, join(workDir, entry.name)));
-    }
-
-    return digests;
-  } finally {
-    await rm(workDir, { recursive: true, force: true });
-  }
-}
-
-export async function checkWellKnownUpstream(repoRec: VaultRepoRecord) {
-  try {
-    const index = await loadWellKnownIndex(parseWellKnownOrigin(repoRec.source).origin);
-
-    const installed = Object.values(repoRec.skills);
-
-    const latest =
-      index.version === LEGACY_VERSION
-        ? await latestLegacyDigests(
-            index.entries,
-            installed.map((s) => s.name),
-          )
-        : new Map(index.entries.map((e) => [e.name, e.digest ?? ""]));
-
-    const excluded = new Set(repoRec.excludedSkills ?? []);
-
-    const unseen =
-      repoRec.selection === "all" &&
-      index.entries.some((e) => !repoRec.skills[e.name] && !excluded.has(e.name));
-
-    const upToDate =
-      !unseen &&
-      index.version === repoRec.ref &&
-      installed.every((s) => latest.get(s.name) === s.commitSha);
-
-    return {
-      latestSha: null as string | null,
-      status: upToDate ? ("up-to-date" as const) : ("update-available" as const),
-    };
-  } catch (err) {
-    return {
-      latestSha: null as string | null,
-      status: "error" as const,
-      error: errorMessage(err),
-    };
-  }
 }

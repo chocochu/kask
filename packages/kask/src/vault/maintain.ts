@@ -226,7 +226,9 @@ export async function updateVault(
         env,
         ...(options?.allowUntrusted ? {} : { config }),
         known: repoRec.skills,
-        ...(repoRec.selection === "all" ? {} : { only: repoRec.selection }),
+        ...(repoRec.selection === "all"
+          ? { exclude: repoRec.excludedSkills ?? [] }
+          : { only: repoRec.selection }),
       });
 
       try {

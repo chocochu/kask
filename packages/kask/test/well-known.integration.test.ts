@@ -44,6 +44,7 @@ async function startPublisher() {
     requests: [] as string[],
     schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
     serveCurrentIndex: true,
+    redirectTo: "",
   };
 
   const legacyFiles = new Map([
@@ -58,6 +59,10 @@ async function startPublisher() {
       const { pathname } = new URL(req.url);
 
       state.requests.push(pathname);
+
+      if (pathname.startsWith("/r/")) {
+        return Response.redirect(`${state.redirectTo}${pathname.slice(2)}`, 302);
+      }
 
       if (pathname === "/.well-known/skills/index.json") {
         return Response.json({
@@ -237,10 +242,17 @@ describe("well-known Agent Skills discovery sources", () => {
 
     await mkdir(join(clean, ".agents"), { recursive: true });
 
-    await writeFile(
-      join(clean, ".agents/skills-lock.json"),
-      await readFile(join(proj, ".agents/skills-lock.json")),
+    const legacyLock = await readFile(join(proj, ".agents/skills-lock.json"), "utf8");
+
+    expect(JSON.parse(legacyLock).entries[0].source.sourcePath).toBe(
+      `${origin}/.well-known/skills/index.json#legacy`,
     );
+
+    await writeFile(join(clean, ".agents/skills-lock.json"), legacyLock);
+
+    state.schema = "https://schemas.agentskills.io/discovery/0.2.0/schema.json";
+
+    state.serveCurrentIndex = true;
 
     const reproduced = await sb.runCli(["install", "--frozen"], {
       cwd: clean,
@@ -305,6 +317,17 @@ describe("well-known Agent Skills discovery sources", () => {
     expect(forged.exitCode).not.toBe(0);
 
     expect(forged.stderr).toContain("not in trust allowlist (mode: strict)");
+
+    trusted.state.redirectTo = untrusted.origin;
+
+    const redirected = await installWith(
+      `${trusted.origin}/r/.well-known/agent-skills/alpha/SKILL.md`,
+      "redirected",
+    );
+
+    expect(redirected.exitCode).not.toBe(0);
+
+    expect(redirected.stderr).toContain("not in trust allowlist (mode: strict)");
 
     const genuine = await installWith(
       `${trusted.origin}/.well-known/agent-skills/alpha/SKILL.md`,

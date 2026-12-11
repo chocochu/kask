@@ -3,7 +3,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { parseAddress } from "../core/addressing";
 import { WELL_KNOWN_OWNER, WELL_KNOWN_REPO } from "../core/well-known-address";
 import { KaskError } from "../core/errors";
-import { isLegacySourcePath, parseWellKnownOrigin } from "./well-known";
+import { parseWellKnownOrigin } from "./site-pins";
 import type { KaskConfig } from "../types";
 
 export async function isGitRepositoryPath(absPath: string) {
@@ -172,8 +172,8 @@ export async function assertValidPinnedLocator(
       locator: source.locator,
     });
 
-    if (source.sourcePath && !isLegacySourcePath(source.sourcePath)) {
-      assertWellKnownArtifactTrusted(config, host, source.sourcePath);
+    if (source.sourcePath) {
+      assertWellKnownArtifactTrusted(config, host, source.sourcePath.split("#")[0] ?? "");
     }
 
     return;

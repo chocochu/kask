@@ -95,7 +95,8 @@ export async function syncProject(options?: {
 
         if (
           vaultSkill.treeDigest !== entry.treeDigest ||
-          vaultSkill.commitSha !== entry.source.commitSha
+          vaultSkill.commitSha !== entry.source.commitSha ||
+          vaultSkill.sourcePath !== entry.source.sourcePath
         ) {
           const fileDiff = options?.diff
             ? await diffTreeFiles(entry.treeDigest, vaultSkill.treeDigest, env)
@@ -129,7 +130,8 @@ export async function syncProject(options?: {
 
           if (
             vaultSkill.treeDigest !== member.treeDigest ||
-            vaultSkill.commitSha !== member.commitSha
+            vaultSkill.commitSha !== member.commitSha ||
+            vaultSkill.sourcePath !== member.sourcePath
           ) {
             const fileDiff = options?.diff
               ? await diffTreeFiles(member.treeDigest, vaultSkill.treeDigest, env)

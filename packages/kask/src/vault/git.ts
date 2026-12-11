@@ -7,10 +7,15 @@ import { putTree } from "../core/store";
 import {
   assertSafeSourcePath,
   assertValidPinnedLocator,
+  assertWellKnownArtifactTrusted,
   isGitRepositoryPath,
   resolveContainedSkillDir,
 } from "./pinned";
-import { checkWellKnownUpstream, fetchPinnedWellKnownTree } from "./well-known";
+import {
+  checkWellKnownUpstream,
+  fetchPinnedWellKnownTree,
+  parseWellKnownOrigin,
+} from "./site-pins";
 import type { KaskConfig, RuntimeEnv, VaultRepoRecord } from "../types";
 
 async function execQuiet(
@@ -293,7 +298,12 @@ export async function fetchPinnedSkillToStore(
   await assertValidPinnedLocator(source, options?.config);
 
   if (source.type === "well-known") {
-    return fetchPinnedWellKnownTree(source, expectedDigest, env, options);
+    const siteHost = parseWellKnownOrigin(source.locator).host;
+
+    return fetchPinnedWellKnownTree(source, expectedDigest, env, {
+      ...(options?.repair ? { repair: true } : {}),
+      assertUrl: (url) => assertWellKnownArtifactTrusted(options?.config, siteHost, url),
+    });
   }
 
   assertSafeSourcePath(source.sourcePath);

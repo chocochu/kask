@@ -392,7 +392,11 @@ export async function useTargets(
             !(e.kind === "pack" && e.id === resolved.repoKey),
         );
 
-        const existingNames = new Set(lock.entries.map((e) => e.publicName));
+        const existingNames = new Set([
+          ...lock.entries.map((e) => e.publicName),
+          ...previouslyPromotedNames,
+        ]);
+
         let publicName: string;
 
         if (options.name) {

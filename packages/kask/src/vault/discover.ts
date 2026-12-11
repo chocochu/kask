@@ -12,6 +12,7 @@ import {
   loadWellKnownIndex,
   materializeWellKnownSkill,
   WELL_KNOWN_COMMIT,
+  type AssertUrl,
   type WellKnownEntry,
 } from "./well-known";
 import type { KaskConfig, RuntimeEnv, SpecValidationResult, VaultSkillRecord } from "../types";
@@ -235,6 +236,7 @@ interface FetchSourceOptions {
   known?: Record<string, VaultSkillRecord>;
   config?: KaskConfig;
   skipFailedSkills?: boolean;
+  exclude?: string[];
 }
 
 async function loadWellKnownSkill(
@@ -242,6 +244,7 @@ async function loadWellKnownSkill(
   workDir: string,
   cachedByDigest: Map<string, VaultSkillRecord>,
   env: RuntimeEnv,
+  assertUrl: AssertUrl,
 ) {
   const cached = entry.digest ? cachedByDigest.get(entry.digest) : undefined;
 
@@ -250,7 +253,9 @@ async function loadWellKnownSkill(
 
   const absDir = reuse ? getTreeDir(cached.treeDigest, env) : join(workDir, entry.name);
 
-  const version = reuse ? cached.commitSha : await materializeWellKnownSkill(entry, absDir);
+  const version = reuse
+    ? cached.commitSha
+    : await materializeWellKnownSkill(entry, absDir, assertUrl);
 
   const validation = await validateSkillDirectory(absDir, { checkDirNameMatch: false });
 
@@ -267,7 +272,7 @@ async function loadWellKnownSkill(
   }
 
   return {
-    skill: { ...toDiscoveredSkill(validation.parsed, validation, entry.url, absDir), version },
+    skill: { ...toDiscoveredSkill(validation.parsed, validation, entry.pin, absDir), version },
   };
 }
 
@@ -277,10 +282,15 @@ async function fetchWellKnownSource(
 ) {
   const env = options.env ?? process.env;
 
-  const index = await loadWellKnownIndex(parsed.locator);
+  const assertUrl = (url: string) =>
+    assertWellKnownArtifactTrusted(options.config, parsed.host, url);
+
+  const index = await loadWellKnownIndex(parsed.locator, assertUrl);
+
+  const excluded = new Set(options.exclude ?? []);
 
   const only = options.only ? new Set(options.only) : null;
-  const wanted = index.entries.filter((e) => !only || only.has(e.name));
+  const wanted = index.entries.filter((e) => (!only || only.has(e.name)) && !excluded.has(e.name));
   const cachedByDigest = new Map(Object.values(options.known ?? {}).map((s) => [s.commitSha, s]));
 
   const workDir = await mkdtemp(join(tmpdir(), "kask-well-known-"));
@@ -295,8 +305,8 @@ async function fetchWellKnownSource(
 
     for (const entry of wanted) {
       const loaded = await Promise.resolve()
-        .then(() => assertWellKnownArtifactTrusted(options.config, parsed.host, entry.url))
-        .then(() => loadWellKnownSkill(entry, workDir, cachedByDigest, env))
+        .then(() => assertUrl(entry.url))
+        .then(() => loadWellKnownSkill(entry, workDir, cachedByDigest, env, assertUrl))
         .catch((err: unknown) => {
           if (!options.skipFailedSkills) throw err;
 
