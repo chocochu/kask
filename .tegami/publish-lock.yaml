@@ -1,6 +1,6 @@
 core:changelogs:
-  - content: "---\npackages:\n  \"@chocockc/kask\":\n    type: minor\n---\n\n## Search replaces suggest\n\n- **Breaking:** removed `kask suggest` and the `project_suggest` MCP tool. Its manifest heuristics were less accurate than an agent reading the project itself; agents should read the project, then call `vault_search` with several terms. `kask mcp` now serves 6 tools.\n- `kask search` and `vault_search` now also search `SKILL.md` bodies (exact terms, weighted below names, tags, and descriptions).\n- Search results include `matchedTerms` and, for body hits, a one-line `snippet`. `kask search` shows the snippet for body-only hits.\n- Skills already active in a project are flagged: `vault_search` takes an optional `projectDir` and returns `active`; `kask search` marks active skills in the current project (or `--project <dir>`).\n"
-    filename: 2026-12-10-search-over-suggest.md
+  - content: "---\npackages:\n  \"@chocockc/kask\":\n    type: minor\n---\n\n## Add skills from well-known discovery sites\n\n`kask add <domain>` (or `https://<domain>`) installs skills that sites publish at `/.well-known/agent-skills/index.json`, following the [Agent Skills Discovery RFC](https://github.com/cloudflare/agent-skills-discovery-rfc) v0.2.0.\n\n- Downloads only the selected skills and rejects artifacts whose SHA-256 differs from the index digest.\n- Unpacks `.tar.gz` and `.zip` skill archives, refusing path traversal, escaping symlinks, hard links, and oversized payloads.\n- Pins skills by their published digest; `skills-lock.json` records the artifact URL so `kask install --frozen` works on a clean machine.\n- `kask outdated` and `kask update` compare index digests and reuse unchanged skills without downloading them again.\n- Falls back to legacy v0.1.0 indexes at `/.well-known/skills/` with a warning.\n"
+    filename: 2026-12-11-well-known-discovery.md
     v: 0.0.0
 core:packages:
   - id: npm:kask-workspace
@@ -8,7 +8,7 @@ core:packages:
   - id: npm:kask-docs
     updated: false
   - changelogIds:
-      - 2026-12-10-search-over-suggest.md
+      - 2026-12-11-well-known-discovery.md
     id: npm:@chocockc/kask
     updated: true
 npm:packages:
