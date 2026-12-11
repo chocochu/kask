@@ -102,10 +102,12 @@ export async function resolveContainedSkillDir(rootDir: string, sourcePath: stri
 
 export function isTrustAllowlisted(
   trust: KaskConfig["trust"],
-  source: { host: string; owner: string; repoKey: string },
+  source: { host: string; owner: string; repoKey: string; locator?: string | undefined },
 ) {
   const host = source.host.toLowerCase();
-  const hosts = [...new Set([host, URL.parse(`https://${host}`)?.hostname ?? host])];
+  const authority = (source.locator && URL.parse(source.locator)?.host.toLowerCase()) || host;
+
+  const hosts = [...new Set([host, authority, URL.parse(`https://${host}`)?.hostname ?? host])];
   const repoKey = source.repoKey.toLowerCase();
   const repoPath = repoKey.startsWith(`${host}/`) ? repoKey.slice(host.length) : null;
   const owner = source.owner.toLowerCase();

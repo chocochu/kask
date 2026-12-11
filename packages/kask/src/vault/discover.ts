@@ -26,7 +26,9 @@ interface TrustDecision {
 }
 
 export function evaluateTrust(
-  source: Pick<FetchableSource, "kind" | "host" | "owner" | "repo" | "repoKey">,
+  source: Pick<FetchableSource, "kind" | "host" | "owner" | "repo" | "repoKey"> & {
+    locator?: string | undefined;
+  },
   config: KaskConfig,
 ) {
   if (source.kind === "local" || source.host === "local") {

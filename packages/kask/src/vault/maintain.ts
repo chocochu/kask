@@ -179,6 +179,7 @@ export async function updateVault(
           owner: repoRec.owner,
           repo: repoRec.repo,
           repoKey,
+          locator: repoRec.source,
         },
         config,
       );

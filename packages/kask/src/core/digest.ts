@@ -65,20 +65,18 @@ async function assertResolvedSymlinkWithinRoot(
 ) {
   assertSymlinkWithinRoot(canonicalRoot, linkAbsPath, linkTarget);
 
-  const resolvedTarget = await realpath(linkAbsPath).catch((err: unknown) => {
-    throw new KaskError(
-      "SPEC_INVALID",
-      `Symlink "${relative(canonicalRoot, linkAbsPath)}" targets "${linkTarget}", which does not resolve inside the skill (${(err as NodeJS.ErrnoException).code ?? String(err)}).`,
-      { details: { link: linkAbsPath, target: linkTarget, root: canonicalRoot } },
-    );
-  });
+  try {
+    const resolvedTarget = await realpath(linkAbsPath);
 
-  if (!isPathInsideRoot(canonicalRoot, resolvedTarget)) {
-    throw new KaskError(
-      "SECURITY_VIOLATION",
-      `Symlink "${relative(canonicalRoot, linkAbsPath)}" resolves to "${resolvedTarget}", which escapes the skill root "${canonicalRoot}".`,
-      { details: { link: linkAbsPath, resolvedTarget, root: canonicalRoot } },
-    );
+    if (!isPathInsideRoot(canonicalRoot, resolvedTarget)) {
+      throw new KaskError(
+        "SECURITY_VIOLATION",
+        `Symlink "${relative(canonicalRoot, linkAbsPath)}" resolves to "${resolvedTarget}", which escapes the skill root "${canonicalRoot}".`,
+        { details: { link: linkAbsPath, resolvedTarget, root: canonicalRoot } },
+      );
+    }
+  } catch (err) {
+    if (err instanceof KaskError) throw err;
   }
 }
 

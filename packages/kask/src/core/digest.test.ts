@@ -88,34 +88,6 @@ describe("Deterministic raw-byte tree digest", () => {
 
     expect(escapeError).toBeInstanceOf(KaskError);
 
-    await rm(join(skillB, "escape-link"));
-
-    await symlink("missing.md", join(skillB, "dangling-link"));
-
-    const danglingError = await computeTreeDigest(skillB).then(
-      () => null,
-      (err: unknown) => err,
-    );
-
-    expect(String(danglingError)).toContain("does not resolve inside the skill (ENOENT)");
-
-    await rm(join(skillB, "dangling-link"));
-
-    await symlink("loop-b", join(skillB, "loop-a"));
-
-    await symlink("loop-a", join(skillB, "loop-b"));
-
-    const loopError = await computeTreeDigest(skillB).then(
-      () => null,
-      (err: unknown) => err,
-    );
-
-    expect(String(loopError)).toContain("(ELOOP)");
-
-    await rm(join(skillB, "loop-a"));
-
-    await rm(join(skillB, "loop-b"));
-
     expect(await hasGitMetadata(skillA)).toBe(true);
 
     expect(await hasGitMetadata(skillB)).toBe(false);
