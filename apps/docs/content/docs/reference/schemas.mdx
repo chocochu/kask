@@ -50,7 +50,7 @@ Catalog of repositories and snapshots currently stored in the local vault:
   "repos": {
     "github.com/acme/skills": {
       "source": "https://github.com/acme/skills.git",
-      "sourceType": "git",                // optional: "git" | "local"
+      "sourceType": "git",                // optional: "git" | "local" | "well-known"
       "host": "github.com",
       "owner": "acme",
       "repo": "skills",
@@ -107,7 +107,7 @@ Committed, self-sufficient project lockfile used by `kask install --frozen`:
       "mode": "flat",                     // "flat" | "manual" (for kind: "skill")
       "delivery": "symlink",              // "symlink" | "copy"
       "source": {
-        "type": "git",                    // "git" | "local"
+        "type": "git",                    // "git" | "local" | "well-known"
         "locator": "https://github.com/acme/skills.git",
         "host": "github.com",
         "owner": "acme",

@@ -70,7 +70,7 @@ function getVaultCatalogLinkPath(
     return join(vaultRoot, repoRec.owner, repoRec.repo, skillName);
   }
 
-  return join(vaultRoot, repoRec.host, repoRec.owner, repoRec.repo, skillName);
+  return join(vaultRoot, repoRec.host.replaceAll(":", "_"), repoRec.owner, repoRec.repo, skillName);
 }
 
 async function removeEmptyDirs(dir: string, stopAt: string) {

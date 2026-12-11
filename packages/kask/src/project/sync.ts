@@ -95,7 +95,8 @@ export async function syncProject(options?: {
 
         if (
           vaultSkill.treeDigest !== entry.treeDigest ||
-          vaultSkill.commitSha !== entry.source.commitSha
+          vaultSkill.commitSha !== entry.source.commitSha ||
+          vaultSkill.sourcePath !== entry.source.sourcePath
         ) {
           const fileDiff = options?.diff
             ? await diffTreeFiles(entry.treeDigest, vaultSkill.treeDigest, env)
@@ -115,6 +116,7 @@ export async function syncProject(options?: {
 
           entry.source.commitSha = vaultSkill.commitSha;
           entry.source.sourcePath = vaultSkill.sourcePath;
+          entry.source.ref = vault.repos[repoKey ?? ""]?.ref ?? entry.source.ref;
         }
       } else if (entry.kind === "pack") {
         const repoRec = vault.repos[entry.id];
@@ -128,7 +130,8 @@ export async function syncProject(options?: {
 
           if (
             vaultSkill.treeDigest !== member.treeDigest ||
-            vaultSkill.commitSha !== member.commitSha
+            vaultSkill.commitSha !== member.commitSha ||
+            vaultSkill.sourcePath !== member.sourcePath
           ) {
             const fileDiff = options?.diff
               ? await diffTreeFiles(member.treeDigest, vaultSkill.treeDigest, env)
@@ -143,6 +146,8 @@ export async function syncProject(options?: {
               toCommit: vaultSkill.commitSha,
               ...(fileDiff ? { fileDiff } : {}),
             });
+
+            entry.source.ref = repoRec.ref;
 
             member.treeDigest = vaultSkill.treeDigest;
             member.commitSha = vaultSkill.commitSha;
@@ -207,7 +212,7 @@ export async function installFromLockfile(options?: {
 
     async function ensureTreeInStore(
       source: {
-        type: "git" | "local";
+        type: "git" | "local" | "well-known";
         locator: string;
         host?: string;
         owner?: string;

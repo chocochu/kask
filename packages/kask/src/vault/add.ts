@@ -5,6 +5,7 @@ import { readConfig } from "../core/config";
 import { KaskError } from "../core/errors";
 import { readVaultLock, withVaultLock, writeVaultLock } from "./catalog";
 import { evaluateTrust, fetchSource, storeDiscoveredSkills } from "./discover";
+import { loadWellKnownIndex } from "./well-known";
 import type { RuntimeEnv, VaultLock, VaultRepoRecord, VaultSkillRecord } from "../types";
 
 export function resolveLocalRepoIdentity(
@@ -63,10 +64,10 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
   const cwd = options.cwd ?? process.cwd();
   const parsed = parseAddress(rawSource, { cwd, env });
 
-  if (parsed.kind !== "git" && parsed.kind !== "local") {
+  if (parsed.kind === "preset" || parsed.kind === "shorthand") {
     throw new KaskError(
       "INVALID_REF",
-      `Cannot add "${rawSource}": specify a repository (<owner>/<repo>, git URL, or local path).`,
+      `Cannot add "${rawSource}": specify a repository (<owner>/<repo>, git URL, or local path) or a website publishing /.well-known/agent-skills/ (<domain> or https://<domain>).`,
     );
   }
 
@@ -83,9 +84,59 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
     warnings.push(trust.reason);
   }
 
-  const fetched = await fetchSource(parsed, { env });
+  const requestedSkills = new Set<string>(options.skills ?? []);
+
+  if (parsed.skillName) {
+    requestedSkills.add(parsed.skillName);
+  }
+
+  let wholeRepoRequested = options.all === true;
+
+  if (parsed.kind === "well-known" && !wholeRepoRequested && requestedSkills.size === 0) {
+    const index = await loadWellKnownIndex(parsed.locator);
+
+    const picked =
+      options.pickSkills && index.entries.length > 1
+        ? await options.pickSkills(
+            index.entries.map(({ name, description }) => ({ name, description })),
+          )
+        : "all";
+
+    if (picked !== "all" && picked.length === 0) {
+      throw new KaskError("INVALID_ARGS", "No skills selected.");
+    }
+
+    wholeRepoRequested = picked === "all";
+
+    for (const name of picked === "all" ? [] : picked) requestedSkills.add(name);
+  }
+
+  const fetched = await fetchSource(parsed, {
+    env,
+    skipFailedSkills: true,
+    ...(options.allowUntrusted ? {} : { config }),
+    ...(!wholeRepoRequested && requestedSkills.size > 0 ? { only: [...requestedSkills] } : {}),
+  });
 
   try {
+    for (const req of wholeRepoRequested ? [] : requestedSkills) {
+      const failure = fetched.invalidSkills.find((x) => x.name === req);
+
+      if (failure) {
+        throw new KaskError(
+          "SPEC_INVALID",
+          `Skill "${req}" from "${fetched.repoKey}" could not be added: ${failure.errors.join("; ")}`,
+        );
+      }
+
+      if (!fetched.availableSkills.includes(req)) {
+        throw new KaskError(
+          "NOT_FOUND",
+          `Skill "${req}" not found in "${fetched.repoKey}". Available: ${fetched.availableSkills.join(", ")}.`,
+        );
+      }
+    }
+
     if (fetched.skills.length === 0) {
       const invalidDetail =
         fetched.invalidSkills.length > 0
@@ -100,22 +151,18 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
 
     for (const bad of fetched.invalidSkills) {
       warnings.push(
-        `Skipped invalid SKILL.md at "${bad.path}" in "${fetched.repoKey}": ${bad.errors.join("; ")}`,
+        bad.name
+          ? `Skipped "${bad.name}" (${bad.path}) in "${fetched.repoKey}": ${bad.errors.join("; ")}`
+          : `Skipped invalid SKILL.md at "${bad.path}" in "${fetched.repoKey}": ${bad.errors.join("; ")}`,
       );
     }
 
     warnings.push(...fetched.discoveryWarnings);
 
-    const requestedSkills = new Set<string>(options.skills ?? []);
-
-    if (parsed.skillName) {
-      requestedSkills.add(parsed.skillName);
-    }
-
     let targetSkillNames: string[];
     let isWholeRepoRequest = false;
 
-    if (options.all) {
+    if (wholeRepoRequested) {
       targetSkillNames = fetched.skills.map((s) => s.name);
 
       isWholeRepoRequest = true;
@@ -126,7 +173,7 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
         if (!availableSet.has(req)) {
           throw new KaskError(
             "NOT_FOUND",
-            `Skill "${req}" not found in "${fetched.repoKey}". Available: ${[...availableSet].sort().join(", ")}.`,
+            `Skill "${req}" not found in "${fetched.repoKey}". Available: ${fetched.availableSkills.join(", ")}.`,
           );
         }
       }
@@ -202,7 +249,7 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
           if (
             !targetSkillNames.includes(name) &&
             prevSkill.commitSha !== fetched.commitSha &&
-            fetched.commitSha !== "local"
+            fetched.sourceType === "git"
           ) {
             movedExisting.push(name);
           }
@@ -228,6 +275,11 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
         (name) => !targetSkillNames.includes(name),
       );
 
+      const detectedRouter =
+        fetched.detectedRouter === undefined
+          ? (existingRepo?.detectedRouter ?? null)
+          : fetched.detectedRouter;
+
       const nextRepoRec: VaultRepoRecord = {
         source: fetched.locator,
         sourceType: fetched.sourceType,
@@ -237,8 +289,8 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
         ref: fetched.ref,
         selection: nextSelection,
         ...(remainingExcluded.length > 0 ? { excludedSkills: remainingExcluded } : {}),
-        detectedRouter: fetched.detectedRouter,
-        availableSkills: fetched.skills.map((s) => s.name),
+        detectedRouter,
+        availableSkills: fetched.availableSkills,
         skills: mergedSkills,
       };
 
@@ -255,7 +307,7 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
           .map((n) => mergedSkills[n])
           .filter((s): s is VaultSkillRecord => s !== undefined),
         selection: nextSelection,
-        detectedRouter: fetched.detectedRouter,
+        detectedRouter,
         warnings,
       } satisfies AddToVaultResult;
     }, env);

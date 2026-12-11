@@ -124,7 +124,7 @@ const VaultSkillRecordSchema = z.object({
 
 const VaultRepoRecordSchema = z.object({
   source: z.string(),
-  sourceType: z.enum(["git", "local"]).exactOptional(),
+  sourceType: z.enum(["git", "local", "well-known"]).exactOptional(),
   host: SafeSingleSegmentSchema,
   owner: SafeOwnerPathSchema,
   repo: SafeSingleSegmentSchema,
@@ -142,7 +142,7 @@ export const VaultLockSchema = z.object({
 });
 
 const SkillSourceMetaSchema = z.object({
-  type: z.enum(["git", "local"]),
+  type: z.enum(["git", "local", "well-known"]),
   locator: z.string(),
   host: z.string(),
   owner: z.string(),

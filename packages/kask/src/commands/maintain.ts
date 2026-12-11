@@ -15,6 +15,10 @@ function shortDigest(digest: string) {
   return digest.startsWith("sha256:") ? digest.slice(0, 19) : digest.slice(0, 12);
 }
 
+function shortCommit(commit: string) {
+  return commit.replace(/^sha256:/, "").slice(0, 7);
+}
+
 export const outdatedCommand = defineCommand(
   "outdated",
   {
@@ -52,8 +56,8 @@ export const outdatedCommand = defineCommand(
               : dim(r.status),
           dim(
             r.status === "update-available" && r.latestSha
-              ? `${r.currentShas.map((s) => s.slice(0, 7)).join(", ")} → ${r.latestSha.slice(0, 7)}`
-              : r.currentShas.map((s) => s.slice(0, 7)).join(", "),
+              ? `${r.currentShas.map(shortCommit).join(", ")} → ${shortCommit(r.latestSha)}`
+              : r.currentShas.map(shortCommit).join(", "),
           ),
         ]);
 

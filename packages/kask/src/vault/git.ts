@@ -7,9 +7,15 @@ import { putTree } from "../core/store";
 import {
   assertSafeSourcePath,
   assertValidPinnedLocator,
+  assertWellKnownArtifactTrusted,
   isGitRepositoryPath,
   resolveContainedSkillDir,
 } from "./pinned";
+import {
+  checkWellKnownUpstream,
+  fetchPinnedWellKnownTree,
+  parseWellKnownOrigin,
+} from "./site-pins";
 import type { KaskConfig, RuntimeEnv, VaultRepoRecord } from "../types";
 
 async function execQuiet(
@@ -276,7 +282,7 @@ export async function cloneGitRepoToTemp(
 
 export async function fetchPinnedSkillToStore(
   source: {
-    type: "git" | "local";
+    type: "git" | "local" | "well-known";
     locator: string;
     host?: string;
     owner?: string;
@@ -290,6 +296,15 @@ export async function fetchPinnedSkillToStore(
   options?: { config?: KaskConfig; repair?: boolean },
 ) {
   await assertValidPinnedLocator(source, options?.config);
+
+  if (source.type === "well-known") {
+    const siteHost = parseWellKnownOrigin(source.locator).host;
+
+    return fetchPinnedWellKnownTree(source, expectedDigest, env, {
+      ...(options?.repair ? { repair: true } : {}),
+      assertUrl: (url) => assertWellKnownArtifactTrusted(options?.config, siteHost, url),
+    });
+  }
 
   assertSafeSourcePath(source.sourcePath);
 
@@ -323,6 +338,10 @@ export async function fetchPinnedSkillToStore(
 }
 
 export async function checkUpstreamHead(repoRec: VaultRepoRecord, env: RuntimeEnv = process.env) {
+  if (repoRec.sourceType === "well-known") {
+    return checkWellKnownUpstream(repoRec);
+  }
+
   if (
     repoRec.sourceType === "local" ||
     (repoRec.host === "local" && !(await isGitRepositoryPath(repoRec.source)))

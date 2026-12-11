@@ -1,13 +1,23 @@
-import { lstat, readdir, stat } from "node:fs/promises";
+import { lstat, mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
 import type { ParsedSource } from "../core/addressing";
 import { KaskError } from "../core/errors";
-import { toPosixPath } from "../core/paths";
+import { getTreeDir, toPosixPath } from "../core/paths";
 import { extractSkillTags, validateSkillDirectory } from "../core/spec";
-import { putTree } from "../core/store";
+import { putTree, verifyTree } from "../core/store";
 import { cloneGitRepoToTemp } from "./git";
-import { isGitRepositoryPath } from "./pinned";
-import type { KaskConfig, RuntimeEnv, VaultSkillRecord } from "../types";
+import { assertWellKnownArtifactTrusted, isGitRepositoryPath } from "./pinned";
+import {
+  loadWellKnownIndex,
+  materializeWellKnownSkill,
+  WELL_KNOWN_COMMIT,
+  type AssertUrl,
+  type WellKnownEntry,
+} from "./well-known";
+import type { KaskConfig, RuntimeEnv, SpecValidationResult, VaultSkillRecord } from "../types";
+
+type FetchableSource = Extract<ParsedSource, { kind: "git" | "local" | "well-known" }>;
 
 interface TrustDecision {
   trusted: boolean;
@@ -16,10 +26,7 @@ interface TrustDecision {
 }
 
 export function evaluateTrust(
-  source: Pick<
-    ParsedSource & { kind: "git" | "local" },
-    "kind" | "host" | "owner" | "repo" | "repoKey"
-  >,
+  source: Pick<FetchableSource, "kind" | "host" | "owner" | "repo" | "repoKey">,
   config: KaskConfig,
 ) {
   if (source.kind === "local" || source.host === "local") {
@@ -63,13 +70,34 @@ export interface DiscoveredSkill {
   tags: string[];
   body: string;
   warnings: string[];
+  version?: string;
+}
+
+function toDiscoveredSkill(
+  parsed: NonNullable<SpecValidationResult["parsed"]>,
+  validation: SpecValidationResult,
+  sourcePath: string,
+  absDir: string,
+) {
+  return {
+    name: parsed.frontmatter.name,
+    sourcePath,
+    absDir,
+    description: parsed.frontmatter.description,
+    hasScripts: validation.hasScripts,
+    hasNativeInvocationFeatures: parsed.hasNativeInvocationFeatures,
+    nativeInvocationReasons: parsed.nativeInvocationReasons,
+    tags: extractSkillTags(parsed.frontmatter),
+    body: parsed.body,
+    warnings: validation.warnings,
+  } satisfies DiscoveredSkill;
 }
 
 const SKIP_SCAN_DIRS = new Set([".git", "node_modules", ".crust", "dist", "target", "__pycache__"]);
 
 async function discoverSkillsInDirectory(rootDir: string) {
   const skills: DiscoveredSkill[] = [];
-  const invalid: Array<{ path: string; errors: string[] }> = [];
+  const invalid: Array<{ path: string; errors: string[]; name?: string }> = [];
   const warnings: string[] = [];
   const seenPaths = new Map<string, string>();
 
@@ -102,18 +130,7 @@ async function discoverSkillsInDirectory(rootDir: string) {
             warnings.push(`Added "${relPath}" as "${name}", the name its SKILL.md declares.`);
           }
 
-          skills.push({
-            name,
-            sourcePath: relPath,
-            absDir: dir,
-            description: validation.parsed.frontmatter.description,
-            hasScripts: validation.hasScripts,
-            hasNativeInvocationFeatures: validation.parsed.hasNativeInvocationFeatures,
-            nativeInvocationReasons: validation.parsed.nativeInvocationReasons,
-            tags: extractSkillTags(validation.parsed.frontmatter),
-            body: validation.parsed.body,
-            warnings: validation.warnings,
-          });
+          skills.push(toDiscoveredSkill(validation.parsed, validation, relPath, dir));
         }
       } else {
         invalid.push({ path: relPath, errors: validation.errors });
@@ -197,7 +214,7 @@ function detectUpstreamRouterSkill(skills: ReadonlyArray<DiscoveredSkill>, owner
 
 interface FetchedRepoResult {
   repoKey: string;
-  sourceType: "git" | "local";
+  sourceType: "git" | "local" | "well-known";
   locator: string;
   host: string;
   owner: string;
@@ -205,17 +222,133 @@ interface FetchedRepoResult {
   ref: string;
   commitSha: string;
   skills: DiscoveredSkill[];
-  invalidSkills: Array<{ path: string; errors: string[] }>;
+  availableSkills: string[];
+  invalidSkills: Array<{ path: string; errors: string[]; name?: string }>;
   discoveryWarnings: string[];
-  detectedRouter: string | null;
+  detectedRouter: string | null | undefined;
   cleanup: () => Promise<void>;
 }
 
-export async function fetchSource(
-  parsed: Extract<ParsedSource, { kind: "git" | "local" }>,
-  options?: { sparsePaths?: string[]; env?: RuntimeEnv },
+interface FetchSourceOptions {
+  sparsePaths?: string[];
+  env?: RuntimeEnv;
+  only?: string[];
+  known?: Record<string, VaultSkillRecord>;
+  config?: KaskConfig;
+  skipFailedSkills?: boolean;
+  exclude?: string[];
+}
+
+async function loadWellKnownSkill(
+  entry: WellKnownEntry,
+  workDir: string,
+  cachedByDigest: Map<string, VaultSkillRecord>,
+  env: RuntimeEnv,
+  assertUrl: AssertUrl,
 ) {
-  const env = options?.env ?? process.env;
+  const cached = entry.digest ? cachedByDigest.get(entry.digest) : undefined;
+
+  const reuse =
+    cached?.name === entry.name && (await verifyTree(cached.treeDigest, env).then((v) => v.ok));
+
+  const absDir = reuse ? getTreeDir(cached.treeDigest, env) : join(workDir, entry.name);
+
+  const version = reuse
+    ? cached.commitSha
+    : await materializeWellKnownSkill(entry, absDir, assertUrl);
+
+  const validation = await validateSkillDirectory(absDir, { checkDirNameMatch: false });
+
+  const declared = validation.parsed?.frontmatter.name;
+
+  if (!validation.valid || !validation.parsed) {
+    return { errors: validation.errors };
+  }
+
+  if (declared !== entry.name) {
+    return {
+      errors: [`SKILL.md declares name "${declared}" but the index lists "${entry.name}".`],
+    };
+  }
+
+  return {
+    skill: { ...toDiscoveredSkill(validation.parsed, validation, entry.pin, absDir), version },
+  };
+}
+
+async function fetchWellKnownSource(
+  parsed: Extract<ParsedSource, { kind: "well-known" }>,
+  options: FetchSourceOptions,
+) {
+  const env = options.env ?? process.env;
+
+  const assertUrl = (url: string) =>
+    assertWellKnownArtifactTrusted(options.config, parsed.host, url);
+
+  const index = await loadWellKnownIndex(parsed.locator, assertUrl);
+
+  const excluded = new Set(options.exclude ?? []);
+
+  const only = options.only ? new Set(options.only) : null;
+  const wanted = index.entries.filter((e) => (!only || only.has(e.name)) && !excluded.has(e.name));
+  const cachedByDigest = new Map(Object.values(options.known ?? {}).map((s) => [s.commitSha, s]));
+
+  const workDir = await mkdtemp(join(tmpdir(), "kask-well-known-"));
+
+  const cleanup = async () => {
+    await rm(workDir, { recursive: true, force: true });
+  };
+
+  try {
+    const skills: DiscoveredSkill[] = [];
+    const invalid: Array<{ path: string; errors: string[]; name: string }> = [];
+
+    for (const entry of wanted) {
+      const loaded = await Promise.resolve()
+        .then(() => assertUrl(entry.url))
+        .then(() => loadWellKnownSkill(entry, workDir, cachedByDigest, env, assertUrl))
+        .catch((err: unknown) => {
+          if (!options.skipFailedSkills) throw err;
+
+          return { errors: [err instanceof Error ? err.message : String(err)], skill: undefined };
+        });
+
+      if (loaded.skill) {
+        skills.push(loaded.skill);
+      } else {
+        invalid.push({ path: entry.url, name: entry.name, errors: loaded.errors ?? [] });
+      }
+    }
+
+    return {
+      repoKey: parsed.repoKey,
+      sourceType: "well-known",
+      locator: parsed.locator,
+      host: parsed.host,
+      owner: parsed.owner,
+      repo: parsed.repo,
+      ref: index.version,
+      commitSha: WELL_KNOWN_COMMIT,
+      skills: skills.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+      availableSkills: index.entries.map((e) => e.name).sort(),
+      invalidSkills: invalid,
+      discoveryWarnings: index.warnings,
+      detectedRouter: only ? undefined : detectUpstreamRouterSkill(skills),
+      cleanup,
+    } satisfies FetchedRepoResult;
+  } catch (err) {
+    await cleanup();
+
+    throw err;
+  }
+}
+
+export async function fetchSource(parsed: FetchableSource, options: FetchSourceOptions = {}) {
+  const env = options.env ?? process.env;
+
+  if (parsed.kind === "well-known") {
+    return fetchWellKnownSource(parsed, options);
+  }
 
   if (parsed.kind === "local") {
     const absPath = resolve(parsed.localPath);
@@ -234,7 +367,7 @@ export async function fetchSource(
     if (await isGitRepositoryPath(absPath)) {
       const refOpt = parsed.ref && parsed.ref !== "local" ? parsed.ref : undefined;
 
-      const cloned = await cloneGitRepoToTemp(absPath, refOpt, options?.sparsePaths, env);
+      const cloned = await cloneGitRepoToTemp(absPath, refOpt, options.sparsePaths, env);
 
       const { skills, invalid, warnings } = await discoverSkillsInDirectory(cloned.dir);
 
@@ -250,6 +383,7 @@ export async function fetchSource(
         ref: cloned.resolvedRef,
         commitSha: cloned.commitSha,
         skills,
+        availableSkills: skills.map((s) => s.name),
         invalidSkills: invalid,
         discoveryWarnings: warnings,
         detectedRouter,
@@ -271,6 +405,7 @@ export async function fetchSource(
       ref: "local",
       commitSha: "local",
       skills,
+      availableSkills: skills.map((s) => s.name),
       invalidSkills: invalid,
       discoveryWarnings: warnings,
       detectedRouter,
@@ -278,7 +413,7 @@ export async function fetchSource(
     } satisfies FetchedRepoResult;
   }
 
-  const cloned = await cloneGitRepoToTemp(parsed.locator, parsed.ref, options?.sparsePaths, env);
+  const cloned = await cloneGitRepoToTemp(parsed.locator, parsed.ref, options.sparsePaths, env);
 
   const { skills, invalid, warnings } = await discoverSkillsInDirectory(cloned.dir);
 
@@ -294,6 +429,7 @@ export async function fetchSource(
     ref: cloned.resolvedRef,
     commitSha: cloned.commitSha,
     skills,
+    availableSkills: skills.map((s) => s.name),
     invalidSkills: invalid,
     discoveryWarnings: warnings,
     detectedRouter,
@@ -318,14 +454,16 @@ export async function storeDiscoveredSkills(
     stored[skill.name] = {
       name: skill.name,
       sourcePath: skill.sourcePath,
-      commitSha,
+      commitSha: skill.version ?? commitSha,
       treeDigest: digest,
       description: skill.description,
       hasScripts: skill.hasScripts,
       hasNativeInvocationFeatures: skill.hasNativeInvocationFeatures,
       installedAt: prev?.installedAt ?? now,
       updatedAt:
-        prev && prev.treeDigest === digest && prev.commitSha === commitSha ? prev.updatedAt : now,
+        prev && prev.treeDigest === digest && prev.commitSha === (skill.version ?? commitSha)
+          ? prev.updatedAt
+          : now,
       ...(skill.tags.length > 0 ? { tags: skill.tags } : {}),
     };
   }

@@ -147,7 +147,20 @@ export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: U
             : parsed.repoKey;
 
           resolvedSkillName = parsed.skillName;
-        } else if (parsed.kind === "git" || parsed.kind === "local") {
+        } else if (
+          parsed.kind === "well-known" &&
+          parsed.skillName &&
+          !target.includes("://") &&
+          !lock.entries.some((e) => e.id.split("#")[0] === parsed.repoKey)
+        ) {
+          resolvedSkillName = parsed.skillName;
+
+          ownerHint = target.split("#")[0];
+        } else if (
+          parsed.kind === "git" ||
+          parsed.kind === "local" ||
+          parsed.kind === "well-known"
+        ) {
           resolvedRepoKey = parsed.repoKey;
 
           resolvedSkillName = parsed.skillName;

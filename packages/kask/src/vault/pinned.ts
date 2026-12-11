@@ -1,7 +1,9 @@
 import { lstat, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { parseAddress } from "../core/addressing";
+import { WELL_KNOWN_OWNER, WELL_KNOWN_REPO } from "../core/well-known-address";
 import { KaskError } from "../core/errors";
+import { parseWellKnownOrigin } from "./site-pins";
 import type { KaskConfig } from "../types";
 
 export async function isGitRepositoryPath(absPath: string) {
@@ -98,10 +100,52 @@ export async function resolveContainedSkillDir(rootDir: string, sourcePath: stri
   return canonicalSkillDir;
 }
 
+function assertStrictlyTrusted(
+  config: KaskConfig | undefined,
+  source: { host: string; owner: string; repoKey: string; locator: string },
+) {
+  if (!config || config.trust.mode !== "strict") return;
+
+  const hostLower = source.host.toLowerCase();
+  const orgKey = `${hostLower}/${source.owner}`.toLowerCase();
+  const repoKeyLower = source.repoKey.toLowerCase();
+
+  const isTrusted =
+    config.trust.repos.some((r) => r.toLowerCase() === repoKeyLower) ||
+    config.trust.orgs.some((o) => o.toLowerCase() === orgKey) ||
+    config.trust.hosts.some((h) => h.toLowerCase() === hostLower);
+
+  if (!isTrusted) {
+    throw new KaskError(
+      "TRUST_DENIED",
+      `Pinned source "${source.repoKey}" is not in trust allowlist (mode: strict).`,
+      { details: { repoKey: source.repoKey, locator: source.locator } },
+    );
+  }
+}
+
+export function assertWellKnownArtifactTrusted(
+  config: KaskConfig | undefined,
+  siteHost: string,
+  artifactUrl: string,
+) {
+  const url = URL.parse(artifactUrl);
+
+  if (!url || url.host === siteHost) return;
+
+  assertStrictlyTrusted(config, {
+    host: url.host,
+    owner: WELL_KNOWN_OWNER,
+    repoKey: url.href,
+    locator: artifactUrl,
+  });
+}
+
 export async function assertValidPinnedLocator(
   source: {
-    type: "git" | "local";
+    type: "git" | "local" | "well-known";
     locator: string;
+    sourcePath?: string;
     host?: string;
     owner?: string;
     repo?: string;
@@ -116,6 +160,23 @@ export async function assertValidPinnedLocator(
       `Invalid pinned source locator "${source.locator}".`,
       { details: { locator: source.locator } },
     );
+  }
+
+  if (source.type === "well-known") {
+    const host = parseWellKnownOrigin(trimmed).host;
+
+    assertStrictlyTrusted(config, {
+      host,
+      owner: WELL_KNOWN_OWNER,
+      repoKey: `${host}/${WELL_KNOWN_OWNER}/${WELL_KNOWN_REPO}`,
+      locator: source.locator,
+    });
+
+    if (source.sourcePath) {
+      assertWellKnownArtifactTrusted(config, host, source.sourcePath.split("#")[0] ?? "");
+    }
+
+    return;
   }
 
   if (source.type === "local" || source.host === "local") {
@@ -152,22 +213,5 @@ export async function assertValidPinnedLocator(
     );
   }
 
-  if (config && config.trust.mode === "strict") {
-    const hostLower = parsed.host.toLowerCase();
-    const orgKey = `${hostLower}/${parsed.owner}`.toLowerCase();
-    const repoKeyLower = parsed.repoKey.toLowerCase();
-
-    const isTrusted =
-      config.trust.repos.some((r) => r.toLowerCase() === repoKeyLower) ||
-      config.trust.orgs.some((o) => o.toLowerCase() === orgKey) ||
-      config.trust.hosts.some((h) => h.toLowerCase() === hostLower);
-
-    if (!isTrusted) {
-      throw new KaskError(
-        "TRUST_DENIED",
-        `Pinned source "${parsed.repoKey}" is not in trust allowlist (mode: strict).`,
-        { details: { repoKey: parsed.repoKey, locator: source.locator } },
-      );
-    }
-  }
+  assertStrictlyTrusted(config, { ...parsed, locator: source.locator });
 }
