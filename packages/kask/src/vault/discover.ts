@@ -7,7 +7,7 @@ import { getTreeDir, toPosixPath } from "../core/paths";
 import { extractSkillTags, validateSkillDirectory } from "../core/spec";
 import { putTree, verifyTree } from "../core/store";
 import { cloneGitRepoToTemp } from "./git";
-import { assertWellKnownArtifactTrusted, isGitRepositoryPath } from "./pinned";
+import { assertWellKnownArtifactTrusted, isGitRepositoryPath, isTrustAllowlisted } from "./pinned";
 import {
   loadWellKnownIndex,
   materializeWellKnownSkill,
@@ -26,7 +26,9 @@ interface TrustDecision {
 }
 
 export function evaluateTrust(
-  source: Pick<FetchableSource, "kind" | "host" | "owner" | "repo" | "repoKey">,
+  source: Pick<FetchableSource, "kind" | "host" | "owner" | "repo" | "repoKey"> & {
+    locator?: string | undefined;
+  },
   config: KaskConfig,
 ) {
   if (source.kind === "local" || source.host === "local") {
@@ -37,14 +39,7 @@ export function evaluateTrust(
     return { trusted: true, action: "allow" } satisfies TrustDecision;
   }
 
-  const hostLower = source.host.toLowerCase();
-  const orgKey = `${hostLower}/${source.owner}`.toLowerCase();
-  const repoKeyLower = source.repoKey.toLowerCase();
-
-  const isTrusted =
-    config.trust.repos.some((r) => r.toLowerCase() === repoKeyLower) ||
-    config.trust.orgs.some((o) => o.toLowerCase() === orgKey) ||
-    config.trust.hosts.some((h) => h.toLowerCase() === hostLower);
+  const isTrusted = isTrustAllowlisted(config.trust, source);
 
   if (isTrusted) {
     return { trusted: true, action: "allow" } satisfies TrustDecision;

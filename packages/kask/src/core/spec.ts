@@ -1,5 +1,5 @@
-import { lstat, readdir, readFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { lstat, readdir, readFile, readlink, realpath } from "node:fs/promises";
+import { basename, join, relative } from "node:path";
 import YAML from "yaml";
 import type { ParsedSkill, SkillFrontmatter, SpecValidationResult } from "../types";
 
@@ -214,6 +214,31 @@ async function directoryHasScripts(skillDir: string) {
   return false;
 }
 
+async function findUnresolvedSymlinks(skillDir: string, dir = skillDir): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true });
+
+  const problems = await Promise.all(
+    entries.map(async (entry) => {
+      const entryPath = join(dir, entry.name);
+
+      if (entry.isDirectory()) {
+        return entry.name === ".git" ? [] : findUnresolvedSymlinks(skillDir, entryPath);
+      }
+
+      if (!entry.isSymbolicLink()) return [];
+
+      return realpath(entryPath).then(
+        () => [],
+        async (err: unknown) => [
+          `Symlink "${relative(skillDir, entryPath)}" targets "${await readlink(entryPath)}", which does not resolve (${(err as NodeJS.ErrnoException).code ?? String(err)}).`,
+        ],
+      );
+    }),
+  );
+
+  return problems.flat();
+}
+
 export async function validateSkillDirectory(
   skillDir: string,
   options?: { expectedName?: string; checkDirNameMatch?: boolean },
@@ -252,6 +277,8 @@ export async function validateSkillDirectory(
       );
     }
   }
+
+  errors.push(...(await findUnresolvedSymlinks(skillDir)));
 
   const hasScripts = await directoryHasScripts(skillDir);
 

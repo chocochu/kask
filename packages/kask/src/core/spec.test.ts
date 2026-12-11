@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { loadPackagedSkills } from "@crustjs/skills";
@@ -61,6 +61,22 @@ describe("Spec parser and validator", () => {
 
     expect(badRes.valid).toBe(false);
     expect(badRes.errors.some((e) => e.includes("must match directory name"))).toBe(true);
+
+    await symlink("missing.md", join(goodDir, "dangling.md"));
+
+    await symlink("loop-b", join(goodDir, "loop-a"));
+
+    await symlink("loop-a", join(goodDir, "loop-b"));
+
+    const linkRes = await validateSkillDirectory(goodDir);
+
+    expect(linkRes.valid).toBe(false);
+
+    expect(linkRes.errors.toSorted()).toEqual([
+      'Symlink "dangling.md" targets "missing.md", which does not resolve (ENOENT).',
+      'Symlink "loop-a" targets "loop-b", which does not resolve (ELOOP).',
+      'Symlink "loop-b" targets "loop-a", which does not resolve (ELOOP).',
+    ]);
 
     const badParse = parseSkillMarkdown(
       `---\nname: Bad_Name\ndescription: "${"x".repeat(1025)}"\n---\nbody`,

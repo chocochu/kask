@@ -87,7 +87,7 @@ Use `kask outdated` for a fast `git ls-remote` check without downloading trees, 
 
 ## Trust Policy & Scripts Detection
 
-`config.json` includes a `trust` policy (`open`, `warn`, or `strict`) scoped by `hosts`, `orgs`, and `repos`. `kask` also inspects fetched trees for `scripts/` files and surfaces warnings during `add` and `update`. Pass `--allow-untrusted` to override strict mode for a single source.
+`config.json` includes a `trust` policy (`open`, `warn`, or `strict`) scoped by `hosts`, `orgs`, and `repos`. An entry without a port (`git.example.com`) matches that host on any port; an entry with a port (`git.example.com:8443`) matches only that port. `kask` also inspects fetched trees for `scripts/` files and surfaces warnings during `add` and `update`. Pass `--allow-untrusted` to override strict mode for a single source.
 
 ## Restoring & Garbage Collection
 
