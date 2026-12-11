@@ -1,12 +1,13 @@
 import { join } from "node:path";
 import { buildAgentNotes, inspectAgents } from "../agents/detect";
-import { defaultPackPublicName, formatCanonicalSkillId, resolveVaultRef } from "../core/addressing";
+import { formatCanonicalSkillId, resolveVaultRef } from "../core/addressing";
 import { readConfig } from "../core/config";
 import { KaskError } from "../core/errors";
 import { getProjectSkillsDir, getScopeRoot } from "../core/paths";
 import { isValidSpecSkillName, sanitizeSkillName } from "../core/spec";
 import { readVaultLock } from "../vault/catalog";
 import { emptyProjectLock, readProjectLock, withProjectLock } from "./io";
+import { defaultPackPublicName } from "./pack-name";
 import { reconcileProject } from "./reconcile";
 import type {
   DeliveryMode,
@@ -190,7 +191,7 @@ export async function useTargets(
 
           const packPublicName = options.name
             ? sanitizeSkillName(options.name)
-            : defaultPackPublicName(repoRec.owner, repoRec.repo, existingNames);
+            : defaultPackPublicName(repoRec, existingNames);
 
           const packEntry: ProjectPackEntry = {
             id: resolved.repoKey,
@@ -401,7 +402,7 @@ export async function useTargets(
         } else if (existingPack) {
           publicName = existingPack.publicName;
         } else {
-          publicName = defaultPackPublicName(repoRec.owner, repoRec.repo, existingNames);
+          publicName = defaultPackPublicName(repoRec, existingNames);
         }
 
         const members: PackMemberRecord[] = repoSkills.map((skill) => ({

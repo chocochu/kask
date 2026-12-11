@@ -3,6 +3,13 @@ import { fileURLToPath } from "node:url";
 import { KaskError } from "./errors";
 import { expandTilde } from "./paths";
 import { sanitizeSkillName } from "./spec";
+import {
+  BARE_DOMAIN_RE,
+  WELL_KNOWN_OWNER,
+  WELL_KNOWN_PATH_RE,
+  WELL_KNOWN_REPO,
+  wellKnownSource,
+} from "./well-known-address";
 import type { RuntimeEnv, VaultLock } from "../types";
 
 export type ParsedSource =
@@ -29,6 +36,15 @@ export type ParsedSource =
       repo: string;
       locator: string;
       ref?: string;
+      skillName?: string;
+    }
+  | {
+      kind: "well-known";
+      repoKey: string;
+      host: string;
+      owner: typeof WELL_KNOWN_OWNER;
+      repo: typeof WELL_KNOWN_REPO;
+      locator: string;
       skillName?: string;
     }
   | {
@@ -180,6 +196,10 @@ export function parseAddress(rawInput: string, options?: { cwd?: string; env?: R
     }
   }
 
+  if (BARE_DOMAIN_RE.test(base)) {
+    return wellKnownSource(URL.parse(`https://${base}`), raw, undefined, skillName);
+  }
+
   if (/^(?:https?|ssh|git):\/\//i.test(base)) {
     const { target, ref } = splitRefSuffix(base);
     let url: URL;
@@ -188,6 +208,13 @@ export function parseAddress(rawInput: string, options?: { cwd?: string; env?: R
       url = new URL(target);
     } catch {
       throw new KaskError("INVALID_REF", `Invalid URL reference "${raw}".`);
+    }
+
+    if (
+      /^https?:$/.test(url.protocol) &&
+      (url.pathname === "/" || WELL_KNOWN_PATH_RE.test(url.pathname))
+    ) {
+      return wellKnownSource(url, raw, ref, skillName);
     }
 
     const host = url.hostname.toLowerCase();
@@ -283,6 +310,10 @@ export function parseAddress(rawInput: string, options?: { cwd?: string; env?: R
     const first = parts[0];
     const last = parts.at(-1);
 
+    if (first && WELL_KNOWN_PATH_RE.test(`/${parts.slice(1).join("/")}`)) {
+      return wellKnownSource(URL.parse(`https://${first}`), raw, ref, skillName);
+    }
+
     if (first && last && (first.includes(".") || first === "localhost")) {
       const host = first.toLowerCase();
       const repo = stripGitSuffix(last);
@@ -320,7 +351,20 @@ export function resolveVaultRef(
   vault: VaultLock,
   options?: { cwd?: string; env?: RuntimeEnv },
 ) {
-  const parsed = parseAddress(rawRef, options);
+  let parsed: ParsedSource = parseAddress(rawRef, options);
+
+  if (
+    parsed.kind === "well-known" &&
+    parsed.skillName &&
+    !vault.repos[parsed.repoKey] &&
+    BARE_DOMAIN_RE.test(rawRef.trim().split("#")[0] ?? "")
+  ) {
+    parsed = {
+      kind: "shorthand",
+      ownerHint: rawRef.trim().split("#")[0] ?? "",
+      skillName: parsed.skillName,
+    };
+  }
 
   if (parsed.kind === "preset") {
     throw new KaskError("INVALID_REF", `Preset "${rawRef}" must be expanded before vault lookup.`);
@@ -429,16 +473,4 @@ export function resolveVaultRef(
 
 export function formatCanonicalSkillId(repoKey: string, skillName: string) {
   return `${repoKey}#${skillName}`;
-}
-
-export function defaultPackPublicName(owner: string, repo: string, existingNames: Set<string>) {
-  const isGenericRepo = repo === "skills" || repo === "agent-skills";
-  const ownerCandidate = sanitizeSkillName(owner.replaceAll("/", "-"));
-  const combinedCandidate = sanitizeSkillName(`${owner.replaceAll("/", "-")}-${repo}`);
-
-  if (isGenericRepo && !existingNames.has(ownerCandidate)) {
-    return ownerCandidate;
-  }
-
-  return combinedCandidate;
 }

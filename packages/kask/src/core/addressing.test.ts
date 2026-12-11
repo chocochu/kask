@@ -119,4 +119,53 @@ describe("Canonical addressing", () => {
 
     expect(winLocal.kind).toBe("local");
   });
+
+  test.each([
+    ["cloudflare.com", "https://cloudflare.com", "cloudflare.com", {}],
+    [
+      "cloudflare.com#agents-sdk",
+      "https://cloudflare.com",
+      "cloudflare.com",
+      { skillName: "agents-sdk" },
+    ],
+    ["https://Example.com/", "https://example.com", "example.com", {}],
+    [
+      "http://127.0.0.1:8787#demo",
+      "http://127.0.0.1:8787",
+      "127.0.0.1:8787",
+      { skillName: "demo" },
+    ],
+    [
+      "https://example.com/.well-known/agent-skills/index.json",
+      "https://example.com",
+      "example.com",
+      {},
+    ],
+    [
+      "example.com/.well-known/skills#demo",
+      "https://example.com",
+      "example.com",
+      { skillName: "demo" },
+    ],
+  ])("parses %s as a well-known source", (input, locator, host, fragment) => {
+    expect(parseAddress(input)).toEqual({
+      kind: "well-known",
+      repoKey: `${host}/.well-known/agent-skills`,
+      host,
+      owner: ".well-known",
+      repo: "agent-skills",
+      locator,
+      ...fragment,
+    });
+  });
+
+  test("keeps repository URLs as git and rejects refs on well-known sources", () => {
+    expect(parseAddress("https://gitlab.com/org/repo").kind).toBe("git");
+
+    expect(parseAddress("example.com/org/repo").kind).toBe("git");
+
+    expect(() => parseAddress("https://example.com/.well-known/agent-skills@v1")).toThrow(
+      /Cannot pin ref/,
+    );
+  });
 });

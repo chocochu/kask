@@ -6,6 +6,7 @@ import { computeTreeDigest, listSkillTreeFiles } from "../core/digest";
 import { KaskError } from "../core/errors";
 import { getTreeDir } from "../core/paths";
 import { hasTree, verifyTree } from "../core/store";
+import { WELL_KNOWN_OWNER, WELL_KNOWN_REPO } from "../core/well-known-address";
 import { readVaultLock, rebuildVaultCatalog, withVaultLock, writeVaultLock } from "./catalog";
 import { evaluateTrust, fetchSource, storeDiscoveredSkills } from "./discover";
 import { checkUpstreamHead, fetchPinnedSkillToStore } from "./git";
@@ -38,7 +39,7 @@ function filterRepoKeys(repos: Record<string, VaultRepoRecord>, filter?: string)
       }
     }
 
-    if ((parsed.kind === "git" || parsed.kind === "local") && repos[parsed.repoKey]) {
+    if (parsed.kind !== "preset" && parsed.kind !== "shorthand" && repos[parsed.repoKey]) {
       return [parsed.repoKey];
     }
   } catch {
@@ -87,7 +88,7 @@ export async function checkVaultUpdates(repoFilter?: string, env: RuntimeEnv = p
       status: check.status,
       currentShas,
       latestSha: check.latestSha,
-      ...(check.error ? { error: check.error } : {}),
+      ...("error" in check && check.error ? { error: check.error } : {}),
     });
   }
 
@@ -164,7 +165,12 @@ export async function updateVault(
 
       if (!repoRec) continue;
 
-      const sourceKind = repoRec.host === "local" ? "local" : "git";
+      const sourceKind =
+        repoRec.sourceType === "well-known"
+          ? "well-known"
+          : repoRec.host === "local"
+            ? "local"
+            : "git";
 
       const trust = evaluateTrust(
         {
@@ -186,28 +192,42 @@ export async function updateVault(
       }
 
       const parsedSource =
-        sourceKind === "local"
+        sourceKind === "well-known"
           ? ({
-              kind: "local",
-              localPath: repoRec.source,
-              repoKey,
-              owner: "_local",
-              repo: repoRec.repo,
-              host: "local",
-              locator: repoRec.source,
-              ref: repoRec.ref,
-            } as const)
-          : ({
-              kind: "git",
+              kind: "well-known",
               repoKey,
               host: repoRec.host,
-              owner: repoRec.owner,
-              repo: repoRec.repo,
+              owner: WELL_KNOWN_OWNER,
+              repo: WELL_KNOWN_REPO,
               locator: repoRec.source,
-              ref: repoRec.ref,
-            } as const);
+            } as const)
+          : sourceKind === "local"
+            ? ({
+                kind: "local",
+                localPath: repoRec.source,
+                repoKey,
+                owner: "_local",
+                repo: repoRec.repo,
+                host: "local",
+                locator: repoRec.source,
+                ref: repoRec.ref,
+              } as const)
+            : ({
+                kind: "git",
+                repoKey,
+                host: repoRec.host,
+                owner: repoRec.owner,
+                repo: repoRec.repo,
+                locator: repoRec.source,
+                ref: repoRec.ref,
+              } as const);
 
-      const fetched = await fetchSource(parsedSource, { env });
+      const fetched = await fetchSource(parsedSource, {
+        env,
+        ...(options?.allowUntrusted ? {} : { config }),
+        known: repoRec.skills,
+        ...(repoRec.selection === "all" ? {} : { only: repoRec.selection }),
+      });
 
       try {
         const excludedSet = new Set(repoRec.excludedSkills ?? []);
@@ -234,7 +254,7 @@ export async function updateVault(
             nextSkills[skill.name] = {
               name: skill.name,
               sourcePath: skill.sourcePath,
-              commitSha: fetched.commitSha,
+              commitSha: skill.version ?? fetched.commitSha,
               treeDigest: digest,
               description: skill.description,
               hasScripts: skill.hasScripts,
@@ -326,8 +346,11 @@ export async function updateVault(
         if (!dryRun) {
           vault.repos[repoKey] = {
             ...repoRec,
-            detectedRouter: fetched.detectedRouter,
-            availableSkills: fetched.skills.map((s) => s.name),
+            ref: fetched.ref,
+            ...(fetched.detectedRouter === undefined
+              ? {}
+              : { detectedRouter: fetched.detectedRouter }),
+            availableSkills: fetched.availableSkills,
             skills: nextSkills,
           };
         }
