@@ -100,20 +100,36 @@ export async function resolveContainedSkillDir(rootDir: string, sourcePath: stri
   return canonicalSkillDir;
 }
 
+export function isTrustAllowlisted(
+  trust: KaskConfig["trust"],
+  source: { host: string; owner: string; repoKey: string },
+) {
+  const host = source.host.toLowerCase();
+  const hosts = [...new Set([host, URL.parse(`https://${host}`)?.hostname ?? host])];
+  const repoKey = source.repoKey.toLowerCase();
+  const repoPath = repoKey.startsWith(`${host}/`) ? repoKey.slice(host.length) : null;
+  const owner = source.owner.toLowerCase();
+
+  const listed = (entries: string[], keys: string[]) =>
+    entries.some((entry) => keys.includes(entry.toLowerCase()));
+
+  return (
+    listed(trust.hosts, hosts) ||
+    listed(
+      trust.orgs,
+      hosts.map((h) => `${h}/${owner}`),
+    ) ||
+    listed(trust.repos, [repoKey, ...(repoPath ? hosts.map((h) => `${h}${repoPath}`) : [])])
+  );
+}
+
 function assertStrictlyTrusted(
   config: KaskConfig | undefined,
   source: { host: string; owner: string; repoKey: string; locator: string },
 ) {
   if (!config || config.trust.mode !== "strict") return;
 
-  const hostLower = source.host.toLowerCase();
-  const orgKey = `${hostLower}/${source.owner}`.toLowerCase();
-  const repoKeyLower = source.repoKey.toLowerCase();
-
-  const isTrusted =
-    config.trust.repos.some((r) => r.toLowerCase() === repoKeyLower) ||
-    config.trust.orgs.some((o) => o.toLowerCase() === orgKey) ||
-    config.trust.hosts.some((h) => h.toLowerCase() === hostLower);
+  const isTrusted = isTrustAllowlisted(config.trust, source);
 
   if (!isTrusted) {
     throw new KaskError(
