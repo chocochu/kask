@@ -5,10 +5,10 @@ import { expandTilde } from "./paths";
 import { sanitizeSkillName } from "./spec";
 import {
   BARE_DOMAIN_RE,
-  findWellKnownFallbackKey,
   isHostLikeSegment,
   parseHttpWellKnown,
   parseSchemelessWellKnown,
+  resolveGitOrWellKnownKey,
   WELL_KNOWN_REPO,
   wellKnownSource,
 } from "./well-known-address";
@@ -439,16 +439,12 @@ export function resolveVaultRef(
     }
   }
 
-  if (!vault.repos[matchedRepoKey] && parsed.kind === "git") {
-    const wellKnownKey = findWellKnownFallbackKey(matchedRepoKey, rawRef, (key, locator) => {
+  if (parsed.kind === "git") {
+    matchedRepoKey = resolveGitOrWellKnownKey(matchedRepoKey, rawRef, (key, locator) => {
       const rec = vault.repos[key];
 
       return Boolean(rec && (!locator || rec.source === locator));
     });
-
-    if (wellKnownKey) {
-      matchedRepoKey = wellKnownKey;
-    }
   }
 
   const repoRec = vault.repos[matchedRepoKey];

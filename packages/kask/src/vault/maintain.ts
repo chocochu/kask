@@ -6,7 +6,7 @@ import { computeTreeDigest, listSkillTreeFiles } from "../core/digest";
 import { KaskError } from "../core/errors";
 import { getTreeDir } from "../core/paths";
 import { hasTree, verifyTree } from "../core/store";
-import { findWellKnownFallbackKey, WELL_KNOWN_REPO } from "../core/well-known-address";
+import { resolveGitOrWellKnownKey, WELL_KNOWN_REPO } from "../core/well-known-address";
 import { readVaultLock, rebuildVaultCatalog, withVaultLock, writeVaultLock } from "./catalog";
 import { evaluateTrust, fetchSource, storeDiscoveredSkills } from "./discover";
 import { checkUpstreamHead, fetchPinnedSkillToStore } from "./git";
@@ -39,21 +39,19 @@ function filterRepoKeys(repos: Record<string, VaultRepoRecord>, filter?: string)
       }
     }
 
-    if (parsed.kind !== "preset" && parsed.kind !== "shorthand" && repos[parsed.repoKey]) {
-      return [parsed.repoKey];
-    }
-
     if (parsed.kind === "git") {
-      const wellKnownKey = findWellKnownFallbackKey(parsed.repoKey, filter, (key, locator) => {
+      const resolvedKey = resolveGitOrWellKnownKey(parsed.repoKey, filter, (key, locator) => {
         const rec = repos[key];
 
         return Boolean(rec && (!locator || rec.source === locator));
       });
 
-      if (wellKnownKey) return [wellKnownKey];
+      if (repos[resolvedKey]) return [resolvedKey];
+    } else if (parsed.kind !== "preset" && parsed.kind !== "shorthand" && repos[parsed.repoKey]) {
+      return [parsed.repoKey];
     }
-  } catch {
-    // WARNING: non-canonical filter falls through to substring matching
+  } catch (err) {
+    if (err instanceof KaskError && err.code === "AMBIGUOUS_REF") throw err;
   }
 
   const lower = filter.toLowerCase();

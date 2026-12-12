@@ -3,7 +3,7 @@ import { formatCanonicalSkillId, parseAddress, resolveVaultRef } from "../core/a
 import { readConfig } from "../core/config";
 import { KaskError } from "../core/errors";
 import { getProjectLockPath, getScopeRoot } from "../core/paths";
-import { BARE_DOMAIN_RE, findWellKnownFallbackKey } from "../core/well-known-address";
+import { BARE_DOMAIN_RE, resolveGitOrWellKnownKey } from "../core/well-known-address";
 import { readVaultLock } from "../vault/catalog";
 import { readProjectLock, withProjectLock } from "./io";
 import { reconcileProject } from "./reconcile";
@@ -165,9 +165,7 @@ export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: U
                 (!locator || e.source.locator === locator),
             );
 
-          resolvedRepoKey = hasRepo(parsed.repoKey)
-            ? parsed.repoKey
-            : (findWellKnownFallbackKey(parsed.repoKey, target, hasRepo) ?? parsed.repoKey);
+          resolvedRepoKey = resolveGitOrWellKnownKey(parsed.repoKey, target, hasRepo);
 
           resolvedSkillName = parsed.skillName;
         } else if (parsed.kind === "local" || parsed.kind === "well-known") {
@@ -179,8 +177,8 @@ export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: U
 
           ownerHint = parsed.ownerHint;
         }
-      } catch {
-        // WARNING: non-canonical target falls back to direct publicName matching below
+      } catch (err) {
+        if (err instanceof KaskError && err.code === "AMBIGUOUS_REF") throw err;
       }
 
       let matches = findLockMatches(

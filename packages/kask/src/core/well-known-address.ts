@@ -147,9 +147,7 @@ export function parseSchemelessWellKnown(
 ) {
   const first = parts[0];
 
-  if (!first || !isHostLikeSegment(first)) {
-    return null;
-  }
+  if (!first) return null;
 
   const rawRest = `/${parts.slice(1).join("/")}`;
   const rawSubpath = extractWellKnownSubpath(rawRest);
@@ -297,7 +295,7 @@ function isSchemelessHostPath(rawInput: string) {
   return isHostLikeSegment(first);
 }
 
-export function findWellKnownFallbackKey(
+function findWellKnownFallbackKey(
   gitRepoKey: string,
   rawInput: string,
   matchRepo: (key: string, expectedLocator?: string) => boolean,
@@ -315,4 +313,25 @@ export function findWellKnownFallbackKey(
   const suffixed = `${gitRepoKey}/${WELL_KNOWN_OWNER}/${WELL_KNOWN_REPO}`;
 
   return matchRepo(suffixed) ? suffixed : null;
+}
+
+export function resolveGitOrWellKnownKey(
+  gitRepoKey: string,
+  rawInput: string,
+  matchRepo: (key: string, expectedLocator?: string) => boolean,
+) {
+  const hasGit = matchRepo(gitRepoKey);
+  const wellKnownKey = findWellKnownFallbackKey(gitRepoKey, rawInput, matchRepo);
+
+  if (wellKnownKey && hasGit) {
+    const candidates = [gitRepoKey, wellKnownKey].sort();
+
+    throw new KaskError(
+      "AMBIGUOUS_REF",
+      `Ambiguous reference "${rawInput}" matches both a git repository and a well-known source:\n${candidates.map((c) => `  - ${c}`).join("\n")}\nSpecify the explicit ".git" URL or full well-known reference.`,
+      { details: { ref: rawInput, candidates } },
+    );
+  }
+
+  return wellKnownKey ?? gitRepoKey;
 }

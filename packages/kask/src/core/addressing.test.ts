@@ -211,6 +211,21 @@ describe("Canonical addressing", () => {
       "my%20docs/.well-known",
       {},
     ],
+    [
+      "[::1]:8080/docs/.well-known/agent-skills",
+      "https://[::1]:8080/docs",
+      "[::1]:8080",
+      "docs/.well-known",
+      {},
+    ],
+    ["[::1]:8080/.well-known/agent-skills", "https://[::1]:8080", "[::1]:8080", ".well-known", {}],
+    [
+      "intranet/docs/.well-known/agent-skills",
+      "https://intranet/docs",
+      "intranet",
+      "docs/.well-known",
+      {},
+    ],
   ])("parses subpath %s as a well-known source", (input, locator, host, owner, fragment) => {
     expect(parseAddress(input)).toEqual({
       kind: "well-known",
@@ -345,6 +360,34 @@ describe("Canonical addressing", () => {
     ]) {
       expect(() => resolveVaultRef(nonMatching, httpsVault)).toThrow(/is not in the local vault/);
     }
+
+    const bothVault = {
+      version: 1 as const,
+      repos: {
+        ...httpsVault.repos,
+        "craftwork.design/skills/swiftui-pro": {
+          ...httpsVault.repos[httpsKey],
+          source: "https://craftwork.design/skills/swiftui-pro.git",
+          sourceType: "git" as const,
+          owner: "skills",
+          repo: "swiftui-pro",
+        },
+      },
+    };
+
+    expect(() => resolveVaultRef("https://craftwork.design/skills/swiftui-pro", bothVault)).toThrow(
+      /Ambiguous reference/,
+    );
+
+    expect(resolveVaultRef("https://craftwork.design/skills/swiftui-pro.git", bothVault)).toEqual({
+      kind: "repo",
+      repoKey: "craftwork.design/skills/swiftui-pro",
+    });
+
+    expect(resolveVaultRef(httpsKey, bothVault)).toEqual({
+      kind: "repo",
+      repoKey: httpsKey,
+    });
   });
 
   test("keeps repository URLs as git and rejects refs or unsafe paths on well-known sources", () => {

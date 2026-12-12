@@ -501,6 +501,8 @@ describe("well-known Agent Skills discovery sources", () => {
 
     trusted.state.redirectTo = untrusted.origin;
 
+    untrusted.state.requests.length = 0;
+
     const redirected = await installWith(
       `${trusted.origin}/r/.well-known/agent-skills/alpha/SKILL.md`,
       "redirected",
@@ -509,6 +511,8 @@ describe("well-known Agent Skills discovery sources", () => {
     expect(redirected.exitCode).not.toBe(0);
 
     expect(redirected.stderr).toContain("not in trust allowlist (mode: strict)");
+
+    expect(untrusted.state.requests).toEqual([]);
 
     const genuine = await installWith(
       `${trusted.origin}/.well-known/agent-skills/alpha/SKILL.md`,
@@ -925,6 +929,8 @@ describe("well-known Agent Skills discovery sources", () => {
 
     state.requests.length = 0;
 
+    untrusted.state.requests.length = 0;
+
     const redirectedIndex = await sb.runCli(["add", subpathUrl], {
       env: { KASK_HOME: strictHome },
     });
@@ -934,6 +940,8 @@ describe("well-known Agent Skills discovery sources", () => {
     expect(redirectedIndex.stderr).toContain("not in trust allowlist (mode: strict)");
 
     expect(state.requests.some((p) => p.includes(".git"))).toBe(false);
+
+    expect(untrusted.state.requests).toEqual([]);
 
     const strictVault = JSON.parse(await readFile(join(strictHome, "vault-lock.json"), "utf8"));
 
@@ -1026,5 +1034,74 @@ describe("well-known Agent Skills discovery sources", () => {
     });
 
     expect(Object.keys(vault.repos["127.0.0.1/team/skills"].skills)).toEqual(["demo"]);
+
+    const dualSkill = new TextEncoder().encode(
+      makeSkillMd("dual-wk", "Well-known skill alongside git", "# Dual\n"),
+    );
+
+    const dualServer = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      async fetch(req) {
+        const { pathname } = new URL(req.url);
+
+        if (pathname === "/team/skills/.well-known/agent-skills/index.json") {
+          return Response.json({
+            $schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+            skills: [
+              {
+                name: "dual-wk",
+                type: "skill-md",
+                description: "Well-known skill alongside git",
+                url: "dual-wk/SKILL.md",
+                digest: sha256(dualSkill),
+              },
+            ],
+          });
+        }
+
+        if (pathname === "/team/skills/.well-known/agent-skills/dual-wk/SKILL.md") {
+          return new Response(dualSkill);
+        }
+
+        const prefix = "/team/skills.git/";
+
+        if (pathname.startsWith(prefix)) {
+          try {
+            return new Response(await readFile(join(repo.bareDir, pathname.slice(prefix.length))));
+          } catch {
+            return new Response("not found", { status: 404 });
+          }
+        }
+
+        return new Response("not found", { status: 404 });
+      },
+    });
+
+    servers.push(dualServer);
+
+    const dualOrigin = `http://127.0.0.1:${dualServer.port}`;
+
+    const dualSb = await createTestSandbox();
+
+    sandboxes.push(dualSb);
+
+    expect((await dualSb.runCli(["add", `${dualOrigin}/team/skills.git`])).exitCode).toBe(0);
+
+    expect((await dualSb.runCli(["add", `${dualOrigin}/team/skills`])).exitCode).toBe(0);
+
+    const ambiguousRemove = await dualSb.runCli(["remove", `${dualOrigin}/team/skills`, "--yes"]);
+
+    expect(ambiguousRemove.exitCode).not.toBe(0);
+
+    expect(ambiguousRemove.stderr).toContain("Ambiguous reference");
+
+    const dualVault = JSON.parse(await readFile(join(dualSb.kaskHome, "vault-lock.json"), "utf8"));
+
+    expect(dualVault.repos["127.0.0.1/team/skills"]).toBeDefined();
+
+    expect(
+      dualVault.repos[`127.0.0.1:${dualServer.port}/team/skills/.well-known/agent-skills`],
+    ).toBeDefined();
   });
 });

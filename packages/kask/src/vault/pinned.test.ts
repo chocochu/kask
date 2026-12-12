@@ -10,6 +10,7 @@ const trust = {
   repos: [
     "repo.example.io/team/skills",
     "craftwork.design/skills/swiftui-pro/.well-known/agent-skills",
+    "raw.example.com/Acme/skills/.well-known/agent-skills",
   ],
 };
 
@@ -31,6 +32,8 @@ describe("isTrustAllowlisted", () => {
     ["https://craftwork.design/skills/swiftui-pro/.well-known/agent-skills", true],
     ["https://craftwork.design:8443/skills/swiftui-pro/.well-known/agent-skills", true],
     ["https://craftwork.design/skills/other/.well-known/agent-skills", false],
+    ["https://RAW.EXAMPLE.COM/Acme/skills/.well-known/agent-skills", true],
+    ["https://raw.example.com/acme/skills/.well-known/agent-skills", false],
     ["https://evil.example.com/o/r", false],
   ])("%s → %p", (address, expected) => {
     const source = parseAddress(address) as Parameters<typeof isTrustAllowlisted>[1];

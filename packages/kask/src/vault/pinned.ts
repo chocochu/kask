@@ -1,7 +1,7 @@
 import { lstat, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { parseAddress } from "../core/addressing";
-import { WELL_KNOWN_OWNER } from "../core/well-known-address";
+import { isWellKnownOwner, WELL_KNOWN_OWNER } from "../core/well-known-address";
 import { KaskError } from "../core/errors";
 import { parseWellKnownLocator } from "./site-pins";
 import type { KaskConfig } from "../types";
@@ -100,28 +100,43 @@ export async function resolveContainedSkillDir(rootDir: string, sourcePath: stri
   return canonicalSkillDir;
 }
 
+function normalizeAllowlistPathEntry(entry: string, caseSensitivePath: boolean) {
+  if (!caseSensitivePath) return entry.toLowerCase();
+
+  const slash = entry.indexOf("/");
+
+  return slash === -1
+    ? entry.toLowerCase()
+    : `${entry.slice(0, slash).toLowerCase()}${entry.slice(slash)}`;
+}
+
 export function isTrustAllowlisted(
   trust: KaskConfig["trust"],
   source: { host: string; owner: string; repoKey: string; locator?: string | undefined },
 ) {
   const host = source.host.toLowerCase();
   const authority = (source.locator && URL.parse(source.locator)?.host.toLowerCase()) || host;
-
   const hosts = [...new Set([host, authority, URL.parse(`https://${host}`)?.hostname ?? host])];
-  const repoKey = source.repoKey.toLowerCase();
+  const caseSensitivePath = isWellKnownOwner(source.owner);
+  const repoKey = normalizeAllowlistPathEntry(source.repoKey, caseSensitivePath);
   const repoPath = repoKey.startsWith(`${host}/`) ? repoKey.slice(host.length) : null;
-  const owner = source.owner.toLowerCase();
+  const owner = caseSensitivePath ? source.owner : source.owner.toLowerCase();
 
-  const listed = (entries: string[], keys: string[]) =>
-    entries.some((entry) => keys.includes(entry.toLowerCase()));
+  const listed = (entries: string[], keys: string[], preservePathCase = false) =>
+    entries.some((entry) => keys.includes(normalizeAllowlistPathEntry(entry, preservePathCase)));
 
   return (
     listed(trust.hosts, hosts) ||
     listed(
       trust.orgs,
       hosts.map((h) => `${h}/${owner}`),
+      caseSensitivePath,
     ) ||
-    listed(trust.repos, [repoKey, ...(repoPath ? hosts.map((h) => `${h}${repoPath}`) : [])])
+    listed(
+      trust.repos,
+      [repoKey, ...(repoPath ? hosts.map((h) => `${h}${repoPath}`) : [])],
+      caseSensitivePath,
+    )
   );
 }
 
