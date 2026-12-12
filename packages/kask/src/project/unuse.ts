@@ -3,6 +3,7 @@ import { formatCanonicalSkillId, parseAddress, resolveVaultRef } from "../core/a
 import { readConfig } from "../core/config";
 import { KaskError } from "../core/errors";
 import { getProjectLockPath, getScopeRoot } from "../core/paths";
+import { BARE_DOMAIN_RE, findWellKnownFallbackKey } from "../core/well-known-address";
 import { readVaultLock } from "../vault/catalog";
 import { readProjectLock, withProjectLock } from "./io";
 import { reconcileProject } from "./reconcile";
@@ -150,17 +151,26 @@ export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: U
         } else if (
           parsed.kind === "well-known" &&
           parsed.skillName &&
-          !target.includes("://") &&
+          BARE_DOMAIN_RE.test(target.trim().split("#")[0] ?? "") &&
           !lock.entries.some((e) => e.id.split("#")[0] === parsed.repoKey)
         ) {
           resolvedSkillName = parsed.skillName;
 
-          ownerHint = target.split("#")[0];
-        } else if (
-          parsed.kind === "git" ||
-          parsed.kind === "local" ||
-          parsed.kind === "well-known"
-        ) {
+          ownerHint = target.trim().split("#")[0];
+        } else if (parsed.kind === "git") {
+          const hasRepo = (key: string, locator?: string) =>
+            lock.entries.some(
+              (e) =>
+                (e.id === key || e.id.startsWith(`${key}#`)) &&
+                (!locator || e.source.locator === locator),
+            );
+
+          resolvedRepoKey = hasRepo(parsed.repoKey)
+            ? parsed.repoKey
+            : (findWellKnownFallbackKey(parsed.repoKey, target, hasRepo) ?? parsed.repoKey);
+
+          resolvedSkillName = parsed.skillName;
+        } else if (parsed.kind === "local" || parsed.kind === "well-known") {
           resolvedRepoKey = parsed.repoKey;
 
           resolvedSkillName = parsed.skillName;

@@ -28,6 +28,13 @@ export interface WellKnownEntry {
   files?: string[];
 }
 
+export interface WellKnownIndex {
+  indexUrl: string;
+  version: string;
+  entries: WellKnownEntry[];
+  warnings: string[];
+}
+
 const IndexSchema = z.object({
   $schema: z.string().optional(),
   skills: z.array(z.unknown()),
@@ -215,7 +222,9 @@ export function parseIndex(bytes: Uint8Array, indexUrl: string) {
   const index = IndexSchema.safeParse(json);
 
   if (!index.success) {
-    throw new KaskError("INVALID_SCHEMA", `${indexUrl} is missing a "skills" array.`);
+    throw new KaskError("INVALID_SCHEMA", `${indexUrl} is missing a "skills" array.`, {
+      details: { indexUrl, reason: "missing-skills" },
+    });
   }
 
   const schema = index.data.$schema;
@@ -273,7 +282,7 @@ export function parseIndex(bytes: Uint8Array, indexUrl: string) {
     entries.push(entry);
   }
 
-  return { indexUrl, version, entries, warnings };
+  return { indexUrl, version, entries, warnings } satisfies WellKnownIndex;
 }
 
 const MISSING_INDEX_STATUSES = new Set([403, 404, 410]);
@@ -282,20 +291,22 @@ function isMissingIndex(err: unknown) {
   return (
     err instanceof KaskError &&
     (MISSING_INDEX_STATUSES.has(Number(err.details?.["status"])) ||
-      err.details?.["reason"] === "not-json")
+      err.details?.["reason"] === "not-json" ||
+      err.details?.["reason"] === "missing-skills")
   );
 }
 
-export async function loadWellKnownIndex(origin: string, assertUrl?: AssertUrl) {
+export async function loadWellKnownIndex(locator: string, assertUrl?: AssertUrl) {
+  const base = locator.replace(/\/+$/, "");
   const misses: string[] = [];
 
   for (const path of INDEX_PATHS) {
     try {
-      const fetched = await fetchBytes(`${origin}${path}`, MAX_INDEX_BYTES, assertUrl);
+      const fetched = await fetchBytes(`${base}${path}`, MAX_INDEX_BYTES, assertUrl);
 
       const index = parseIndex(fetched.bytes, fetched.url);
 
-      if (origin.startsWith("http:")) {
+      if (base.startsWith("http:")) {
         index.warnings.push(
           `${index.indexUrl} is served over plain HTTP, so its digests cannot detect tampering in transit.`,
         );
@@ -311,8 +322,8 @@ export async function loadWellKnownIndex(origin: string, assertUrl?: AssertUrl) 
 
   throw new KaskError(
     "NOT_FOUND",
-    `No Agent Skills discovery index found at ${origin}${INDEX_PATHS[0]} (${misses.join(" ")}).`,
-    { details: { origin } },
+    `No Agent Skills discovery index found at ${base}${INDEX_PATHS[0]} (${misses.join(" ")}).`,
+    { details: { locator: base } },
   );
 }
 

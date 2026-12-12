@@ -1,9 +1,9 @@
 import { lstat, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { parseAddress } from "../core/addressing";
-import { WELL_KNOWN_OWNER, WELL_KNOWN_REPO } from "../core/well-known-address";
+import { WELL_KNOWN_OWNER } from "../core/well-known-address";
 import { KaskError } from "../core/errors";
-import { parseWellKnownOrigin } from "./site-pins";
+import { parseWellKnownLocator } from "./site-pins";
 import type { KaskConfig } from "../types";
 
 export async function isGitRepositoryPath(absPath: string) {
@@ -142,14 +142,25 @@ function assertStrictlyTrusted(
   }
 }
 
+function isWithinLocatorScope(siteUrl: URL, artifactUrl: URL) {
+  if (artifactUrl.origin !== siteUrl.origin) return false;
+
+  const base = siteUrl.pathname.replace(/\/+$/, "");
+
+  if (!base) return true;
+
+  return artifactUrl.pathname === base || artifactUrl.pathname.startsWith(`${base}/`);
+}
+
 export function assertWellKnownArtifactTrusted(
   config: KaskConfig | undefined,
-  siteHost: string,
+  siteLocator: string,
   artifactUrl: string,
 ) {
   const url = URL.parse(artifactUrl);
+  const site = URL.parse(siteLocator);
 
-  if (!url || url.host === siteHost) return;
+  if (!url || (site && isWithinLocatorScope(site, url))) return;
 
   assertStrictlyTrusted(config, {
     host: url.host,
@@ -181,17 +192,17 @@ export async function assertValidPinnedLocator(
   }
 
   if (source.type === "well-known") {
-    const host = parseWellKnownOrigin(trimmed).host;
+    const parsed = parseWellKnownLocator(trimmed);
 
     assertStrictlyTrusted(config, {
-      host,
-      owner: WELL_KNOWN_OWNER,
-      repoKey: `${host}/${WELL_KNOWN_OWNER}/${WELL_KNOWN_REPO}`,
+      host: parsed.host,
+      owner: parsed.owner,
+      repoKey: parsed.repoKey,
       locator: source.locator,
     });
 
     if (source.sourcePath) {
-      assertWellKnownArtifactTrusted(config, host, source.sourcePath.split("#")[0] ?? "");
+      assertWellKnownArtifactTrusted(config, parsed.locator, source.sourcePath.split("#")[0] ?? "");
     }
 
     return;
