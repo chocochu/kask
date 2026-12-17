@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
-import { declareOutput, defineCommand } from "@crustjs/core";
-import { filter, input } from "@crustjs/prompts";
+import { defineCommand } from "crustjs";
+import { canPrompt, filter, input } from "@crustjs/prompts";
 import { bold, cyan, dim, green, yellow } from "@crustjs/style";
 import { resolveVaultRef } from "../core/addressing";
 import { KaskError } from "../core/errors";
@@ -14,7 +14,7 @@ import {
   inspectVaultSkill,
   searchVaultSkills,
 } from "../vault/query";
-import { canGuide, truncateHint } from "./interactive";
+import { isJsonOutput, truncateHint } from "./interactive";
 import { displayPath, displayRepo, formatRows, plural } from "./output";
 
 function groupIdenticalSkills(
@@ -56,17 +56,24 @@ export const listCommand = defineCommand(
         type: "string",
         description: "Optional repository or owner filter",
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ args, stdout }) => {
+      .action(async ({ args }) => {
         const vault = await readVaultLock();
 
         const skills = flattenVaultSkills(vault, args.group);
 
         if (skills.length === 0) {
-          stdout(dim("Vault is empty. Add skills with `kask add <owner>/<repo>`."));
-
           return { count: 0, repos: Object.keys(vault.repos).sort(), skills: [] };
         }
+
+        return {
+          count: skills.length,
+          repos: [...new Set(skills.map((s) => s.repoKey))].sort(),
+          skills,
+        };
+      })
+      .print(({ skills }, { stdout }) => {
+        if (!skills.length)
+          return stdout(dim("Vault is empty. Add skills with `kask add <owner>/<repo>`."));
 
         const identicalSkills = groupIdenticalSkills(skills);
         const byRepo = Map.groupBy(skills, (s) => s.repoKey);
@@ -92,12 +99,6 @@ export const listCommand = defineCommand(
             })
             .join("\n\n"),
         );
-
-        return {
-          count: skills.length,
-          repos: [...new Set(skills.map((s) => s.repoKey))].sort(),
-          skills,
-        };
       }),
 );
 
@@ -128,12 +129,11 @@ export const searchCommand = defineCommand(
           description: "Project whose active skills are marked (defaults to current directory)",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
       .action(async ({ args, flags, stdout }) => {
         let query = args.query.join(" ").trim();
 
         if (!query) {
-          if (!canGuide(flags)) {
+          if (!canPrompt()) {
             throw new KaskError(
               "INVALID_ARGS",
               "Specify search query terms (e.g. `kask search react`).",
@@ -166,10 +166,14 @@ export const searchCommand = defineCommand(
           .slice(0, flags.limit)
           .map((m) => ({ ...m, active: activeIds.has(m.id) }));
 
+        const result = { query, count: matches.length, matches };
+
+        if (isJsonOutput(flags)) return result;
+
         if (matches.length === 0) {
           stdout(dim(`No vault skills matched "${sanitizeTerminalLine(query)}".`));
 
-          return { query, count: 0, matches: [] };
+          return result;
         }
 
         const identicalSkills = groupIdenticalSkills(ranked);
@@ -193,7 +197,7 @@ export const searchCommand = defineCommand(
           ),
         );
 
-        return { query, count: matches.length, matches };
+        return result;
       }),
 );
 
@@ -221,14 +225,13 @@ export const inspectCommand = defineCommand(
           description: "Include the full SKILL.md markdown body",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ args, flags, stdout }) => {
+      .action(async ({ args, flags }) => {
         const vault = await readVaultLock();
 
         let ref = args.ref;
 
         if (!ref) {
-          if (!canGuide(flags)) {
+          if (!canPrompt()) {
             throw new KaskError(
               "INVALID_ARGS",
               "Specify a skill reference to inspect (e.g. `kask inspect owner/repo#skill`).",
@@ -238,8 +241,6 @@ export const inspectCommand = defineCommand(
           const allSkills = flattenVaultSkills(vault);
 
           if (allSkills.length === 0) {
-            stdout(dim("Vault is empty. Add skills with `kask add <owner>/<repo>`."));
-
             return { count: 0 };
           }
 
@@ -271,7 +272,7 @@ export const inspectCommand = defineCommand(
 
           if (names.length === 1 && names[0] !== undefined) {
             skillName = names[0];
-          } else if (names.length > 1 && canGuide(flags)) {
+          } else if (names.length > 1 && canPrompt()) {
             skillName = await filter({
               message: `Select a skill from ${sanitizeTerminalLine(resolved.repoKey)} to inspect`,
               placeholder: "Type to filter skills...",
@@ -301,6 +302,12 @@ export const inspectCommand = defineCommand(
         const info = await inspectVaultSkill(resolved.repoKey, repoRec, skill, {
           includeBody: flags.body,
         });
+
+        return info;
+      })
+      .print((info, { stdout, flags }) => {
+        if ("count" in info)
+          return stdout(dim("Vault is empty. Add skills with `kask add <owner>/<repo>`."));
 
         stdout(`${bold(sanitizeTerminalLine(info.id))}`);
 
@@ -347,7 +354,5 @@ export const inspectCommand = defineCommand(
 
           stdout(sanitizeTerminalText(info.body).trimEnd());
         }
-
-        return info;
       }),
 );

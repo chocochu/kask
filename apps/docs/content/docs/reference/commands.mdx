@@ -8,7 +8,7 @@ Every command accepts global flags:
 
 | Flag | Description |
 | --- | --- |
-| `--json` | Print machine-readable JSON on `stdout` (warnings and structured `{ "code", "message" }` JSON errors go to `stderr` with exit code `1`) |
+| `--json` | Print command results as JSON on `stdout`. Warnings and structured errors go to `stderr`; usage errors exit `2`, and command failures normally exit `1`. |
 | `--color` / `--no-color` | Toggle ANSI color output |
 | `-h`, `--help` | Show command help |
 | `-v`, `--version` | Show CLI version (root command) |
@@ -22,12 +22,12 @@ In an interactive terminal (TTY without `--json`), commands with omitted targets
 - Human runs also print contextual `Next steps:` command hints to `stderr` (suppressed under `--json`).
 - Network-bound commands (`add`, `update`, `outdated`, `install`, `vault restore`) show a progress spinner on `stderr`; it never appears in pipes, CI, or `--json` runs.
 
-In scripts, CI, pipes, or `--json` runs, every command stays **strictly non-interactive**—there are no confirmation hangs, and `git` subprocesses run with `GIT_TERMINAL_PROMPT=0` and explicit timeouts:
+In scripts, CI, pipes, or `--json` runs, kask skips guided prompts and confirmations. `git` subprocesses run with `GIT_TERMINAL_PROMPT=0` and explicit timeouts:
 
 - Pass explicit positional targets and flags (`--dry-run`, `--apply`, `--frozen`, `--force`, `--allow-untrusted`, `--yes`, `--json`) in scripts and coding-agent tool calls.
 - `--pick` (`kask add`) and `--configure` (`kask agents`) require an interactive TTY and reject non-TTY shells or `--json` immediately with `INVALID_ARGS`.
-- Omitting required arguments non-interactively fails fast with `INVALID_ARGS`.
-- For bundled skills management, use `kask setup --skills` or `kask skills install --all` non-interactively rather than bare `kask skills install`.
+- Omitting `<source>` on `add` or `<name>` on `preset set` non-interactively fails with `VALIDATION`.
+- For a structured bundled skills setup report, use `kask setup --skills --json`. For unattended project operations (including `--json`), use `kask skills install --scope project --all`, `kask skills repair --scope project`, or `kask skills uninstall --scope project --all`. To uninstall specific skills, replace `--all` with one or more `--skill <name>` flags.
 - Agents can also read these docs directly at `/llms.txt`, `/llms-full.txt`, or `<page-url>.md`.
 
 ## Vault Commands
@@ -229,7 +229,7 @@ Install `kask`'s bundled skills, MCP server config, agent hooks, or shell shim. 
 
 ### `kask mcp` & `kask mcp config`
 
-Serve the 6 direct MCP tools over stdio, or print JSON config snippets.
+Serve the 6 direct MCP tools over stdio, or print JSON config snippets. `kask mcp config --json` writes a single configuration object with `mcpServers` for Claude and Cursor or `servers` for VS Code.
 
 | Option | Description |
 | --- | --- |
@@ -272,4 +272,4 @@ Update `kask` itself to the latest npm release with the package manager it was i
 | --- | --- |
 | `kask help [command]` | Display help for a command |
 | `kask completion` | Generate shell tab-completion scripts |
-| `kask skills` | Manage `kask`'s bundled agent skills |
+| `kask skills install`, `kask skills repair`, `kask skills uninstall` | Manage bundled agent skill links. Pass installation options after `install`. |

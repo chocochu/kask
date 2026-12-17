@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { execute } from "crustjs";
+import { withEnv } from "crustjs/testing";
+import { createApp } from "../src/app";
 import {
   createBareGitSkillRepo,
   createTestSandbox,
@@ -50,6 +53,7 @@ describe("Periodic vault auto-update runner (kask vault auto)", () => {
     const emptyRes = await sb.runCli(["vault", "auto", "--json"]);
 
     expect(emptyRes.exitCode).toBe(0);
+    expect(emptyRes.stderr).toBe("");
 
     const emptyData = JSON.parse(emptyRes.stdout) as { pass: number; repos: unknown[] };
 
@@ -159,19 +163,40 @@ describe("Periodic vault auto-update runner (kask vault auto)", () => {
 
     const controller = new AbortController();
 
-    const res = await sb.runCli(["vault", "auto", "--interval", "60s", "--json"], {
-      signal: controller.signal,
-      onStdoutChunk: (chunk) => {
-        if (chunk.includes('"type":"event"')) {
-          controller.abort();
-        }
-      },
-    });
+    let stdout = "";
+    let stderr = "";
+    const previousExitCode = process.exitCode;
 
-    expect(res.exitCode).toBe(0);
-    expect(res.stderr).toBe("");
+    try {
+      const exitCode = await withEnv(sb.env, () =>
+        execute(createApp(), {
+          argv: ["vault", "auto", "--interval", "60s", "--json"],
+          signal: controller.signal,
+          io: {
+            stdout: {
+              write(chunk) {
+                stdout += Buffer.from(chunk).toString();
 
-    const lines = parseNdjson(res.stdout);
+                if (stdout.includes('"type":"event"')) controller.abort();
+              },
+            },
+            stderr: {
+              write(chunk) {
+                stderr += Buffer.from(chunk).toString();
+              },
+            },
+          },
+        }),
+      );
+
+      expect(exitCode).toBe(0);
+    } finally {
+      process.exitCode = previousExitCode ?? 0;
+    }
+
+    expect(stderr).toBe("");
+
+    const lines = parseNdjson(stdout);
 
     expect(lines.map((l) => l.type)).toEqual(["event", "result"]);
     expect(lines[0]!.data.pass).toBe(1);

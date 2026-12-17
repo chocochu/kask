@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { lstat, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { captureExecute } from "@crustjs/testing";
-import type { InteractiveRun } from "@crustjs/testing/interactive";
+import { captureExecute } from "crustjs/testing";
+import type { InteractiveRun } from "crustjs/testing/interactive";
 import { createApp } from "../src/app";
 import { readConfig } from "../src/core/config";
 import { readVaultLock } from "../src/vault/catalog";
@@ -142,7 +142,7 @@ describe("Guided interactive modes, prompts, confirmation & nextSteps", () => {
     );
   });
 
-  test("guided add prompts for missing source via prompts() extension, supports --pick multifilter, and emits nextSteps", async () => {
+  test("guided add prompts for missing source, supports --pick multifilter, and emits nextSteps", async () => {
     const sb = await makeSandbox();
 
     const singleFixture = await createBareGitSkillRepo(sb.root, "single-skill", [
@@ -468,18 +468,43 @@ describe("Guided interactive modes, prompts, confirmation & nextSteps", () => {
     const addJson = await sb.runCli(["add", fixture.bareDir, "--json"]);
 
     expect(addJson.exitCode).toBe(0);
-    expect(addJson.stderr).not.toContain("Next steps:");
+    expect(addJson.stderr).toBe("");
     expect(JSON.parse(addJson.stdout)).toMatchObject({ repoKey: "_local/json-clean" });
 
     for (const argv of [
       ["add", "--json"],
       ["preset", "set", "--json"],
     ]) {
-      const res = await trackRun(sb.runInteractiveCli(argv)).done;
+      const run = trackRun(sb.runInteractiveCli(argv));
 
+      await run.waitFor(/VALIDATION/);
+
+      const res = await run.done;
+
+      expect(res.stdout).toBe("");
       expect(res.exitCode).toBe(2);
-      expect(res.stderr).toContain('"code":"VALIDATION"');
+      expect(JSON.parse(res.stderr)).toMatchObject({ code: "VALIDATION" });
     }
+
+    const install = trackRun(sb.runInteractiveCli(["skills", "install", "--json"]));
+
+    await install.waitFor(/NON_INTERACTIVE/);
+
+    const missingScope = await install.done;
+
+    expect(missingScope.exitCode).toBe(1);
+    expect(missingScope.stdout).toBe("");
+    expect(JSON.parse(missingScope.stderr)).toMatchObject({ code: "NON_INTERACTIVE" });
+
+    const pick = trackRun(sb.runInteractiveCli(["add", fixture.bareDir, "--pick", "--json"]));
+
+    await pick.waitFor(/INVALID_ARGS/);
+
+    const rejected = await pick.done;
+
+    expect(rejected.exitCode).toBe(1);
+    expect(rejected.stdout).toBe("");
+    expect(JSON.parse(rejected.stderr)).toMatchObject({ code: "INVALID_ARGS" });
   });
 
   test("Ctrl+N/Ctrl+P navigate prompts and upgrade --diff sanitizes ANSI filenames while keeping --json raw", async () => {

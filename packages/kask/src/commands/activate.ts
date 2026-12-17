@@ -1,6 +1,6 @@
-import { declareOutput, defineCommand } from "@crustjs/core";
-import { confirmation, nextSteps } from "@crustjs/extensions";
-import { multifilter } from "@crustjs/prompts";
+import { defineCommand } from "crustjs";
+import { confirmation, nextSteps } from "crustjs/extensions";
+import { canPrompt, multifilter } from "@crustjs/prompts";
 import { bold, cyan, dim, green, yellow } from "@crustjs/style";
 import { readConfig } from "../core/config";
 import { KaskError } from "../core/errors";
@@ -12,7 +12,6 @@ import { useTargets } from "../project/use";
 import { readVaultLock } from "../vault/catalog";
 import {
   buildVaultTargetChoices,
-  canGuide,
   isTerminalSafeArg,
   promptVaultTargetPick,
   promptWholeRepoActivationMode,
@@ -115,8 +114,7 @@ export const useCommand = defineCommand(
           description: "Overwrite unowned or modified destination paths",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ args, flags, ctx, stdout, stderr }) => {
+      .action(async ({ args, flags, ctx, stderr }) => {
         let targets = args.targets;
 
         let packOpt: boolean | RouterStrategy | undefined = flags["pack-strategy"]
@@ -128,7 +126,7 @@ export const useCommand = defineCommand(
         let flatOpt = flags.flat;
 
         if (targets.length === 0) {
-          if (!canGuide(flags)) {
+          if (!canPrompt()) {
             throw new KaskError(
               "INVALID_ARGS",
               "Specify at least one skill, repo, or @preset to activate.",
@@ -159,8 +157,6 @@ export const useCommand = defineCommand(
           });
 
           if (choices.length === 0) {
-            stdout(dim("Vault is empty. Add skills with `kask add <owner>/<repo>`."));
-
             const steps = await ctx.nextSteps;
 
             steps.add("kask add <owner>/<repo>", "Fetch a skill repository into the local vault");
@@ -207,9 +203,13 @@ export const useCommand = defineCommand(
           stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
         }
 
-        printActivation(result, stdout);
-
         return result;
+      })
+      .print((result, { stdout }) => {
+        if (result.activated.length === 0)
+          return stdout(dim("Vault is empty. Add skills with `kask add <owner>/<repo>`."));
+
+        printActivation(result, stdout);
       }),
 );
 
@@ -251,12 +251,11 @@ export const unuseCommand = defineCommand(
           description: "Remove even if destination was modified on disk",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ args, flags, stdout }) => {
+      .action(async ({ args, flags }) => {
         let targets = args.targets;
 
         if (targets.length === 0) {
-          if (!canGuide(flags)) {
+          if (!canPrompt()) {
             throw new KaskError(
               "INVALID_ARGS",
               "Specify at least one skill or repo to deactivate.",
@@ -307,12 +306,6 @@ export const unuseCommand = defineCommand(
           }
 
           if (choices.length === 0) {
-            stdout(
-              dim(
-                `No matching kask-managed skills active in ${status.global ? "~/.agents/skills" : formatTerminalValue(displayPath(status.scopeRoot))}.`,
-              ),
-            );
-
             return {
               scopeRoot: status.scopeRoot,
               global: status.global,
@@ -337,6 +330,19 @@ export const unuseCommand = defineCommand(
           force: flags.force,
         });
 
+        return result;
+      })
+      .print((result, { stdout }) => {
+        if (result.deactivated.length === 0) {
+          stdout(
+            dim(
+              `No matching kask-managed skills active in ${result.global ? "~/.agents/skills" : formatTerminalValue(displayPath(result.scopeRoot))}.`,
+            ),
+          );
+
+          return;
+        }
+
         stdout(
           `${green("Deactivated")} ${result.deactivated.map((item) => sanitizeTerminalLine(displayRepo(item))).join(", ")}`,
         );
@@ -348,8 +354,6 @@ export const unuseCommand = defineCommand(
             ),
           );
         }
-
-        return result;
       }),
 );
 
@@ -385,9 +389,8 @@ export const upgradeCommand = defineCommand(
           description: "Overwrite locally modified destinations",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ flags, ctx, stdout, stderr }) => {
-        if (!flags["dry-run"] && canGuide(flags)) {
+      .action(async ({ flags, ctx, stderr }) => {
+        if (!flags["dry-run"] && canPrompt()) {
           const preview = await syncProject({
             projectDir: flags.project,
             global: flags.global,
@@ -397,8 +400,6 @@ export const upgradeCommand = defineCommand(
           });
 
           if (preview.changes.length === 0) {
-            stdout(green("Project skills are already up to date with the vault."));
-
             return preview;
           }
 
@@ -425,16 +426,9 @@ export const upgradeCommand = defineCommand(
           stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
         }
 
-        if (result.changes.length === 0) {
-          stdout(green("Project skills are already up to date with the vault."));
-
-          return result;
-        }
-
-        printSyncChanges(result.changes, Boolean(flags["dry-run"]), stdout);
-
         if (
-          canGuide(flags) &&
+          result.changes.length > 0 &&
+          canPrompt() &&
           flags["dry-run"] &&
           (flags.project === undefined || isTerminalSafeArg(flags.project))
         ) {
@@ -454,5 +448,11 @@ export const upgradeCommand = defineCommand(
         }
 
         return result;
+      })
+      .print((result, { stdout, flags }) => {
+        if (!result.changes.length)
+          return stdout(green("Project skills are already up to date with the vault."));
+
+        printSyncChanges(result.changes, Boolean(flags["dry-run"]), stdout);
       }),
 );

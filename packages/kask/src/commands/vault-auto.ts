@@ -1,4 +1,4 @@
-import { declareOutput, defineCommand, defineContext, defineExtension } from "@crustjs/core";
+import { declareResult, defineCommand, defineContext, defineExtension } from "crustjs";
 import { bold, dim, green, red, yellow } from "@crustjs/style";
 import { KaskError } from "../core/errors";
 import { formatTerminalValue } from "../core/text";
@@ -129,7 +129,7 @@ export const vaultAutoCommand = defineCommand(
           description: "Bypass strict trust policy when --apply updates skills",
         },
       })
-      .output(declareOutput<VaultAutoPassResult | undefined>())
+      .result(declareResult<VaultAutoPassResult | undefined>())
       .action(async ({ args, flags, ctx, stdout, stderr, signal, exitCode }) => {
         const apply = flags.apply === true;
         const jsonMode = isJsonOutput(flags);

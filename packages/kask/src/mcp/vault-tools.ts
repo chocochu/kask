@@ -1,4 +1,4 @@
-import { declareOutput, defineCommand } from "@crustjs/core";
+import { declareResult, defineCommand } from "crustjs";
 import { resolveVaultRef } from "../core/addressing";
 import { KaskError } from "../core/errors";
 import { readProjectLock } from "../project/io";
@@ -32,7 +32,7 @@ export function createVaultMcpTools(allowedRoots: ReadonlyArray<string>, env: Ru
             description: "Optional repository or owner filter (e.g. vercel-labs/agent-skills)",
           },
         })
-        .output(declareOutput<Record<string, unknown>>())
+        .result(declareResult<Record<string, unknown>>())
         .action(async ({ flags }) => {
           const vault = await readVaultLock(env);
 
@@ -86,7 +86,7 @@ export function createVaultMcpTools(allowedRoots: ReadonlyArray<string>, env: Ru
             description: "Maximum number of matches to return",
           },
         })
-        .output(declareOutput<Record<string, unknown>>())
+        .result(declareResult<Record<string, unknown>>())
         .action(async ({ flags }) => {
           const activeIds = flags.projectDir
             ? activeSkillIds(
@@ -147,7 +147,7 @@ export function createVaultMcpTools(allowedRoots: ReadonlyArray<string>, env: Ru
             description: "Include full SKILL.md markdown body",
           },
         })
-        .output(declareOutput<Record<string, unknown>>())
+        .result(declareResult<Record<string, unknown>>())
         .action(async ({ flags }) => {
           const vault = await readVaultLock(env);
 

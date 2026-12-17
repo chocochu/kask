@@ -2,9 +2,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Crust } from "@crustjs/core";
-import { json } from "@crustjs/extensions";
-import { captureExecute } from "@crustjs/testing";
+import { Crust } from "crustjs";
+import { json } from "crustjs/extensions";
+import { captureExecute } from "crustjs/testing";
 import { readConfig } from "../core/config";
 import { PartialKaskConfigSchema } from "../schemas";
 import { configCommand } from "./settings";
@@ -49,7 +49,10 @@ describe("kask config command", () => {
 
     expect((await run(["ls"])).stdout).toBe(bare.stdout);
 
-    expect(JSON.parse((await run(["--json"])).stdout).entries).toHaveLength(12);
+    const list = await run(["--json"]);
+
+    expect(list.stderr).toBe("");
+    expect(JSON.parse(list.stdout).entries).toHaveLength(12);
 
     const sets = [
       ["defaults.copy", "true"],
@@ -85,6 +88,11 @@ describe("kask config command", () => {
 
     const schema = JSON.parse((await run(["schema"])).stdout);
 
+    const schemaJson = await run(["schema", "--json"]);
+
+    expect(schemaJson.exitCode).toBe(0);
+    expect(schemaJson.stderr).toBe("");
+    expect(JSON.parse(schemaJson.stdout)).toEqual(schema);
     expect(schema.required).toBeUndefined();
     expect(schema.properties.trust.properties.mode.enum).toEqual(["open", "warn", "strict"]);
     expect(PartialKaskConfigSchema.safeParse({ trust: { mode: "strict" } }).success).toBe(true);

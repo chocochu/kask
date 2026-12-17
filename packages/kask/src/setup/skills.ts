@@ -1,7 +1,7 @@
 import { lstat, mkdir, readdir, readlink, rename, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadPackagedSkills } from "@crustjs/skills";
+import { loadPackagedSkills } from "crustjs/skills";
 import { resolveAgentGlobalSkillsDir } from "../agents/capabilities";
 import { filterActiveAdapters } from "../agents/detect";
 import { computeTreeDigest, copySkillTree } from "../core/digest";

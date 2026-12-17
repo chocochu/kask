@@ -1,4 +1,4 @@
-import { Crust } from "@crustjs/core";
+import { Crust } from "crustjs";
 import { mcp, serveStdio } from "@crustjs/mcp";
 import { resolveAllowedRoots } from "./boundary";
 import { createProjectMcpTools } from "./project-tools";
@@ -21,7 +21,7 @@ function createMcpApp(options: CreateMcpAppOptions) {
     version: options.version,
     description: "Local-first skill package manager MCP server",
   })
-    .extend(mcp({ discovery: "direct" }))
+    .extend(mcp())
     .add(...vaultTools, ...projectTools);
 }
 
@@ -43,5 +43,5 @@ export async function serveKaskMcpStdio(options: {
     env: options.env,
   });
 
-  await serveStdio(mcpApp, { discovery: "direct" });
+  await serveStdio(mcpApp);
 }

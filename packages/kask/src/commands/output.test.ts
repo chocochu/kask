@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { captureExecute } from "@crustjs/testing";
+import { captureExecute } from "crustjs/testing";
 import { createApp } from "../app";
 import { isTerminalSafeArg, truncateHint } from "./interactive";
 import { formatRows, printFileDiff, printVaultUpdateDiff } from "./output";

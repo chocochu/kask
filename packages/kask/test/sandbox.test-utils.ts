@@ -3,10 +3,10 @@ import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ExecuteOptions } from "@crustjs/core";
-import { captureExecute } from "@crustjs/testing";
-import { runInteractive, type InteractiveRun } from "@crustjs/testing/interactive";
+import { captureExecute } from "crustjs/testing";
+import { runInteractive, type InteractiveRun } from "crustjs/testing/interactive";
 import { createApp } from "../src/app";
+import { normalizeCliArgv } from "../src/argv";
 
 const CLI_SOURCE_ENTRY = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 
@@ -22,8 +22,6 @@ export interface TestSandbox {
       cwd?: string;
       env?: Record<string, string | undefined>;
       stdin?: string;
-      signal?: AbortSignal;
-      onStdoutChunk?: (chunk: string) => void;
     },
   ) => Promise<Awaited<ReturnType<typeof captureExecute>>>;
   runInteractiveCli: (
@@ -114,8 +112,6 @@ export async function createTestSandbox() {
       cwd?: string;
       env?: Record<string, string | undefined>;
       stdin?: string;
-      signal?: AbortSignal;
-      onStdoutChunk?: (chunk: string) => void;
     },
   ) {
     const app = createApp();
@@ -125,39 +121,7 @@ export async function createTestSandbox() {
       ...options?.env,
     };
 
-    const targetApp =
-      options?.signal || options?.onStdoutChunk
-        ? {
-            execute: (execOpts?: ExecuteOptions) => {
-              const origStdout = execOpts?.io?.stdout;
-
-              const hookedStdout =
-                origStdout && options.onStdoutChunk
-                  ? {
-                      ...origStdout,
-                      write: (chunk: string | Uint8Array) => {
-                        const text =
-                          typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
-
-                        origStdout.write(chunk);
-
-                        options.onStdoutChunk?.(text);
-                      },
-                    }
-                  : origStdout;
-
-              return app.execute({
-                ...execOpts,
-                ...(execOpts?.io
-                  ? { io: { ...execOpts.io, ...(hookedStdout ? { stdout: hookedStdout } : {}) } }
-                  : {}),
-                ...(options.signal ? { signal: options.signal } : {}),
-              });
-            },
-          }
-        : app;
-
-    return captureExecute(targetApp, argv, {
+    return captureExecute(app, normalizeCliArgv(argv), {
       cwd: options?.cwd ?? root,
       env: mergedEnv,
       stdin: options?.stdin,
@@ -175,7 +139,7 @@ export async function createTestSandbox() {
       ...options?.env,
     };
 
-    return runInteractive(app, argv, {
+    return runInteractive(app, normalizeCliArgv(argv), {
       cwd: options?.cwd ?? root,
       env: mergedEnv,
     });

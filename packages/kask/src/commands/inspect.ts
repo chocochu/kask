@@ -1,13 +1,15 @@
-import { declareOutput, defineCommand } from "@crustjs/core";
-import { nextSteps } from "@crustjs/extensions";
-import { bold, cyan, dim, green, red, table, yellow } from "@crustjs/style";
+import { table } from "@crustjs/format";
+import { defineCommand } from "crustjs";
+import { nextSteps } from "crustjs/extensions";
+import { canPrompt } from "@crustjs/prompts";
+import { bold, cyan, dim, green, red, yellow } from "@crustjs/style";
 import { formatTerminalValue, sanitizeTerminalLine } from "../core/text";
 import { runDoctor } from "../project/doctor";
 import { getProjectStatus } from "../project/status";
 import { installFromLockfile } from "../project/sync";
 import { upgradeCommand, useCommand } from "./activate";
 import { searchCommand } from "./browse";
-import { canGuide, isTerminalSafeArg } from "./interactive";
+import { isTerminalSafeArg } from "./interactive";
 import { agentName, displayRepo, homePath, plural, withSpinner } from "./output";
 
 export const installCommand = defineCommand(
@@ -39,10 +41,8 @@ export const installCommand = defineCommand(
           description: "Overwrite unowned or modified destination paths",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ flags, stdout, stderr, signal }) => {
+      .action(async ({ flags, stderr, signal }) => {
         const result = await withSpinner(
-          flags,
           { running: "Restoring skills from lockfile", done: "Restored skills from lockfile" },
           () =>
             installFromLockfile({
@@ -58,6 +58,9 @@ export const installCommand = defineCommand(
           stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
         }
 
+        return result;
+      })
+      .print((result, { stdout }) => {
         stdout(
           `${green("Installed")} ${result.restored.length} entr${result.restored.length === 1 ? "y" : "ies"} (${result.fetchedTrees.length} fetched into store).`,
         );
@@ -65,8 +68,6 @@ export const installCommand = defineCommand(
         if (result.adapters.length > 0) {
           stdout(dim(`Also linked for ${result.adapters.map(agentName).join(", ")}`));
         }
-
-        return result;
       }),
 );
 
@@ -90,68 +91,13 @@ export const statusCommand = defineCommand(
           description: "Target project directory",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ flags, ctx, stdout }) => {
+      .action(async ({ flags, ctx }) => {
         const report = await getProjectStatus({
           projectDir: flags.project,
           global: flags.global,
         });
 
-        stdout(
-          report.global
-            ? `${bold("Global")} ${dim("~/.agents/skills")}`
-            : `${bold("Project")} ${dim(formatTerminalValue(homePath(report.scopeRoot)))}`,
-        );
-
-        if (report.adapters.length > 0) {
-          stdout(dim(`Also linked for ${report.adapters.map(agentName).join(", ")}`));
-        }
-
-        if (report.entries.length === 0) {
-          stdout(dim("No kask-managed skills yet."));
-        } else {
-          const rows = report.entries.map((e) => [
-            cyan(sanitizeTerminalLine(e.publicName)),
-            [
-              e.kind === "pack" ? "router pack" : e.kind,
-              e.mode === "manual" ? "manual only" : "",
-              e.delivery === "copy" ? "copied" : "",
-            ]
-              .filter(Boolean)
-              .join(" · "),
-            e.drift === "in-sync"
-              ? green("in sync")
-              : e.drift === "behind-vault"
-                ? yellow("behind vault")
-                : dim("not in vault"),
-            e.members
-              ? dim(
-                  `${plural(e.members.length, "skill")}, ${e.members.filter((m) => m.promoted).length} promoted`,
-                )
-              : dim(sanitizeTerminalLine(displayRepo(e.id))),
-          ]);
-
-          stdout("");
-
-          stdout(table(["Name", "Type", "Status", "Source"], rows, { border: false }));
-        }
-
-        if (report.external.length > 0) {
-          stdout("");
-
-          stdout(bold("External (unmanaged):"));
-
-          for (const ext of report.external) {
-            const detail =
-              ext.kind === "symlink"
-                ? `symlink -> ${formatTerminalValue(ext.target ?? "")}${ext.dangling ? " (dangling)" : ""}`
-                : "directory";
-
-            stdout(`  - ${formatTerminalValue(ext.name)} (${dim(detail)})`);
-          }
-        }
-
-        if (canGuide(flags)) {
+        if (canPrompt()) {
           const steps = await ctx.nextSteps;
 
           const projectSafe = flags.project === undefined || isTerminalSafeArg(flags.project);
@@ -184,6 +130,62 @@ export const statusCommand = defineCommand(
         }
 
         return report;
+      })
+      .print((report, { stdout }) => {
+        stdout(
+          report.global
+            ? `${bold("Global")} ${dim("~/.agents/skills")}`
+            : `${bold("Project")} ${dim(formatTerminalValue(homePath(report.scopeRoot)))}`,
+        );
+
+        if (report.adapters.length > 0) {
+          stdout(dim(`Also linked for ${report.adapters.map(agentName).join(", ")}`));
+        }
+
+        if (report.entries.length === 0) {
+          stdout(dim("No kask-managed skills yet."));
+        } else {
+          const rows = report.entries.map((e) => ({
+            Name: cyan(sanitizeTerminalLine(e.publicName)),
+            Type: [
+              e.kind === "pack" ? "router pack" : e.kind,
+              e.mode === "manual" ? "manual only" : "",
+              e.delivery === "copy" ? "copied" : "",
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            Status:
+              e.drift === "in-sync"
+                ? green("in sync")
+                : e.drift === "behind-vault"
+                  ? yellow("behind vault")
+                  : dim("not in vault"),
+            Source: e.members
+              ? dim(
+                  `${plural(e.members.length, "skill")}, ${e.members.filter((m) => m.promoted).length} promoted`,
+                )
+              : dim(sanitizeTerminalLine(displayRepo(e.id))),
+          }));
+
+          stdout("");
+
+          stdout(table(rows, { columns: ["Name", "Type", "Status", "Source"] }));
+        }
+
+        if (report.external.length > 0) {
+          stdout("");
+
+          stdout(bold("External (unmanaged):"));
+
+          for (const ext of report.external) {
+            const detail =
+              ext.kind === "symlink"
+                ? `symlink -> ${formatTerminalValue(ext.target ?? "")}${ext.dangling ? " (dangling)" : ""}`
+                : "directory";
+
+            stdout(`  - ${formatTerminalValue(ext.name)} (${dim(detail)})`);
+          }
+        }
       }),
 );
 
@@ -207,39 +209,14 @@ export const doctorCommand = defineCommand(
           description: "Target project directory",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ flags, ctx, stdout, exitCode }) => {
+      .action(async ({ flags, ctx, exitCode }) => {
         const report = await runDoctor({
           projectDir: flags.project,
           global: flags.global,
         });
 
-        if (report.issues.length === 0) {
-          stdout(
-            `${green("Doctor passed")}: checked ${report.summary.checkedSkills} vault skill(s) and ${report.summary.checkedLinks} managed path(s) with no issues.`,
-          );
-        } else {
-          for (const issue of report.issues) {
-            const tag =
-              issue.severity === "error"
-                ? red(`[error:${issue.category}]`)
-                : yellow(`[warn:${issue.category}]`);
-
-            stdout(`${tag} ${formatTerminalValue(issue.message)}`);
-          }
-
-          stdout(
-            dim(
-              `Summary: ${report.summary.errors} error(s), ${report.summary.warnings} warning(s).`,
-            ),
-          );
-        }
-
         if (!report.ok) {
-          if (
-            canGuide(flags) &&
-            (flags.project === undefined || isTerminalSafeArg(flags.project))
-          ) {
+          if (canPrompt() && (flags.project === undefined || isTerminalSafeArg(flags.project))) {
             const steps = await ctx.nextSteps;
 
             const scopeFlags = {
@@ -260,5 +237,27 @@ export const doctorCommand = defineCommand(
         }
 
         return report;
+      })
+      .print((report, { stdout }) => {
+        if (report.issues.length === 0) {
+          stdout(
+            `${green("Doctor passed")}: checked ${report.summary.checkedSkills} vault skill(s) and ${report.summary.checkedLinks} managed path(s) with no issues.`,
+          );
+        } else {
+          for (const issue of report.issues) {
+            const tag =
+              issue.severity === "error"
+                ? red(`[error:${issue.category}]`)
+                : yellow(`[warn:${issue.category}]`);
+
+            stdout(`${tag} ${formatTerminalValue(issue.message)}`);
+          }
+
+          stdout(
+            dim(
+              `Summary: ${report.summary.errors} error(s), ${report.summary.warnings} warning(s).`,
+            ),
+          );
+        }
       }),
 );

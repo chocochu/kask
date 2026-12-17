@@ -1,7 +1,6 @@
-import { declareOutput, defineCommand } from "@crustjs/core";
-import { nextSteps } from "@crustjs/extensions";
+import { defineCommand } from "crustjs";
+import { nextSteps } from "crustjs/extensions";
 import { canPrompt, multifilter, select } from "@crustjs/prompts";
-import type {} from "@crustjs/prompts/extension";
 import { bold, cyan, green, yellow } from "@crustjs/style";
 import { KaskError, throwIfAborted } from "../core/errors";
 import { formatTerminalIdentifier, formatTerminalValue } from "../core/text";
@@ -9,7 +8,7 @@ import { useTargets } from "../project/use";
 import { addToVault } from "../vault/add";
 import { useCommand } from "./activate";
 import { inspectCommand } from "./browse";
-import { canGuide, isJsonOutput, isTerminalSafeArg, truncateHint } from "./interactive";
+import { isJsonOutput, isTerminalSafeArg, truncateHint } from "./interactive";
 import { displayRepo, formatRows, plural, printActivation, startSpinner } from "./output";
 import type { RouterStrategy } from "../types";
 
@@ -31,7 +30,8 @@ export const addCommand = defineCommand(
         name: "source",
         type: "string",
         required: true,
-        prompt: "Skill repository (owner/repo, git URL), local path, or well-known skills site URL",
+        question:
+          "Skill repository (owner/repo, git URL), local path, or well-known skills site URL",
         description:
           "Repository (owner/repo, host/owner/repo, git URL), local path, or site/subpath URL publishing /.well-known/agent-skills/, optionally @ref and #skill",
       })
@@ -107,7 +107,6 @@ export const addCommand = defineCommand(
           description: "Overwrite unowned or modified files if activating with --use",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
       .action(async ({ args, flags, ctx, stdout, stderr, signal }) => {
         if (!flags.use && !flags.global) {
           const activationOnlyFlags = [
@@ -145,7 +144,7 @@ export const addCommand = defineCommand(
           }
         }
 
-        const fetching = startSpinner(flags, `Fetching ${args.source}`);
+        const fetching = startSpinner(`Fetching ${args.source}`);
         const fetched = `Fetched ${args.source}`;
 
         let result: Awaited<ReturnType<typeof addToVault>>;
@@ -158,7 +157,7 @@ export const addCommand = defineCommand(
             allowUntrusted: flags["allow-untrusted"],
             signal,
             pickSkills:
-              flags.pick || (canGuide(flags) && !flags.all)
+              flags.pick || (canPrompt() && !flags.all)
                 ? async (available) => {
                     fetching?.stop("success", fetched);
 
@@ -205,20 +204,22 @@ export const addCommand = defineCommand(
           stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
         }
 
-        stdout(
-          `${green("Added")} ${plural(result.addedSkills.length, "skill")} from ${bold(formatTerminalValue(displayRepo(result.repoKey)))}`,
-        );
+        if (!isJsonOutput(flags)) {
+          stdout(
+            `${green("Added")} ${plural(result.addedSkills.length, "skill")} from ${bold(formatTerminalValue(displayRepo(result.repoKey)))}`,
+          );
 
-        stdout(
-          formatRows(
-            result.addedSkills.map((s) => [
-              s.hasScripts
-                ? `${cyan(formatTerminalIdentifier(s.name))} ${yellow("scripts")}`
-                : cyan(formatTerminalIdentifier(s.name)),
-              s.description,
-            ]),
-          ),
-        );
+          stdout(
+            formatRows(
+              result.addedSkills.map((s) => [
+                s.hasScripts
+                  ? `${cyan(formatTerminalIdentifier(s.name))} ${yellow("scripts")}`
+                  : cyan(formatTerminalIdentifier(s.name)),
+                s.description,
+              ]),
+            ),
+          );
+        }
 
         let activation: Awaited<ReturnType<typeof useTargets>> | undefined;
 
@@ -249,9 +250,7 @@ export const addCommand = defineCommand(
           for (const warning of activation.warnings) {
             stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
           }
-
-          printActivation(activation, stdout);
-        } else if (canGuide(flags) && isTerminalSafeArg(result.repoKey)) {
+        } else if (canPrompt() && isTerminalSafeArg(result.repoKey)) {
           const steps = await ctx.nextSteps;
 
           const scriptedSkill = result.addedSkills.find((s) => s.hasScripts);
@@ -283,5 +282,8 @@ export const addCommand = defineCommand(
           ...result,
           ...(activation ? { activation } : {}),
         };
+      })
+      .print((result, { stdout }) => {
+        if (result.activation) printActivation(result.activation, stdout);
       }),
 );

@@ -37,15 +37,19 @@ When running in a non-interactive shell or agent tool call, pass explicit positi
 | `setup` | `kask setup [--skills] [--mcp] [--hooks] [--shell <auto\|zsh\|bash\|fish>] [--write] [--all] [--allow-root <dir>...] [--dry-run] [--force] [-y\|--yes]` | Bare `kask setup` shows detected agents, lets you pick components (skills, MCP + allow-roots, hooks, shell shim), shows dry-run paths, and confirms before writing. |
 | `migrate` | `kask migrate [--dry-run] [--apply] [--clean-links] [--include-external] [--project <dir>] [-y\|--yes]` | Bare `kask migrate` scans first, lets you choose import and/or clean-links, and confirms before applying. |
 | `mcp` | `kask mcp [--allow-root <dir>...]` | Serves 6 direct MCP tools over stdio (never pollutes stdout). |
-| `mcp config` | `kask mcp config [--agent <claude\|cursor\|vscode>] [--allow-root <dir>...]` | Prints client MCP JSON (and `claude mcp add` hint on stderr for Claude). |
+| `mcp config` | `kask mcp config [--agent <claude\|cursor\|vscode>] [--allow-root <dir>...]` | Prints client MCP JSON (and a `claude mcp add` hint on stderr for Claude unless `--json` is set). |
 | `config` | `kask config [list\|ls\|get <key>\|set <key> <val...> [--empty]\|unset <key>\|path\|schema]` | Inspect or update `~/.kask/config.json` (and print its JSON Schema); no prompts. |
 | `agents` | `kask agents [--configure] [--pin <id>...] [--unpin <id>...] [--disable <id>...] [--enable <id>...] [--mode <auto\|pinned>] [--all]` | `--configure` walks through adapter mode, pinned adapters, and disabled adapters interactively. |
 | `preset list` (`ls`) | `kask preset list` | Lists named `@presets` in `~/.kask/config.json`. |
-| `preset set` | `kask preset set <name> [targets...]` | Missing `<name>` prompts via `prompts()`; missing targets opens fuzzy `multifilter` over vault. |
+| `preset set` | `kask preset set <name> [targets...]` | Missing `<name>` prompts for a preset name; missing targets opens fuzzy `multifilter` over vault. |
 | `preset remove` (`rm`) | `kask preset remove [name] [-y\|--yes]` | Missing `<name>` opens preset `select`; confirms deletion on TTY unless `-y`. |
 | `self-update` | `kask self-update [--dry-run]` | Updates kask via the package manager it was globally installed with (npm, pnpm, bun, yarn); no prompts. |
 | `completion` | `kask completion <bash\|zsh\|fish\|powershell>` | Generates shell tab-completion scripts. |
-| `skills` | `kask skills [install\|repair\|uninstall] [--scope <project\|global>] [--all] [--agent <id>...] [--skill <name>...]` | CrustJS packaged skill link manager (for non-interactive setup, prefer `kask setup --skills`). |
+| `skills install` | `kask skills install --scope project --all` | Non-interactive project links. For targeted installs, replace `--all` with `--agent <id>` and `--skill <name>` (both repeatable). For a structured setup report, run `kask setup --skills --json`. |
+| `skills repair` | `kask skills repair --scope project` | Explicit scope skips the scope prompt. |
+| `skills uninstall` | `kask skills uninstall --scope project --all` | Replace `--all` with one or more `--skill <name>` flags to remove only selected skills. |
+
+`--json` disables prompts. Supply the choices shown above for unattended runs. The examples above target the project; use `--scope global` only when explicitly requested.
 
 ## Error Codes (`--json` stderr)
 

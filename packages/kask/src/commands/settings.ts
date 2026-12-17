@@ -1,5 +1,6 @@
-import { declareOutput, defineCommand } from "@crustjs/core";
-import { cyan, dim, green, table } from "@crustjs/style";
+import { table } from "@crustjs/format";
+import { defineCommand } from "crustjs";
+import { cyan, dim, green } from "@crustjs/style";
 import { z } from "zod";
 import { getAgentCapability } from "../agents/capabilities";
 import { defaultConfig, readConfig, updateConfig } from "../core/config";
@@ -12,7 +13,6 @@ import type { KaskConfig } from "../types";
 
 type Val = string | boolean | string[];
 
-const OUT = declareOutput<Record<string, unknown>>();
 const KEY_ARG = { name: "key", type: "string", required: true, description: "Config key" } as const;
 const bad = (msg: string) => new KaskError("INVALID_ARGS", msg);
 
@@ -185,30 +185,30 @@ const entryOf = (key: Key, value: Val, defs: KaskConfig) => ({
   ...(key === "vaultDir" ? { readOnly: true } : {}),
 });
 
-async function runList(stdout: (line: string) => void) {
+async function runList() {
   const [config, defs] = [await readConfig(), defaultConfig()];
 
   const entries = KEYS.map((key) => entryOf(key, readKey(config, key), defs));
 
-  stdout(
-    table(
-      ["Key", "Value", "Source"],
-      entries.map((e) => [
-        cyan(e.key),
-        disp(e.value),
-        e.readOnly ? dim("read-only") : e.isDefault ? dim("default") : green("custom"),
-      ]),
-      { border: false },
-    ),
-  );
-
   return { path: getConfigPath(), config: { ...config, vaultDir: getKaskHome() }, entries };
 }
 
-async function saveKey(key: Key, next: Val, verb: string, stdout: (line: string) => void) {
-  const value = readKey(await updateConfig((c) => writeKey(c, key, next)), key);
+function printList({ entries }: Awaited<ReturnType<typeof runList>>) {
+  return table(entries, {
+    columns: [
+      { header: "Key", value: (e) => cyan(e.key) },
+      { header: "Value", value: (e) => disp(e.value) },
+      {
+        header: "Source",
+        value: (e) =>
+          e.readOnly ? dim("read-only") : e.isDefault ? dim("default") : green("custom"),
+      },
+    ],
+  });
+}
 
-  stdout(`${green(verb)} ${cyan(key)} = ${disp(value)}`);
+async function saveKey(key: Key, next: Val) {
+  const value = readKey(await updateConfig((c) => writeKey(c, key, next)), key);
 
   return { key, value };
 }
@@ -227,28 +227,25 @@ export const configCommand = defineCommand(
     cmd
       .add(
         defineCommand("list", { aliases: ["ls"], description: "List all settings" }, (s) =>
-          s.output(OUT).action(({ stdout }) => runList(stdout)),
+          s.action(runList).print(printList),
         ),
         defineCommand("get", { description: "Read a setting" }, (s) =>
           s
             .args(KEY_ARG)
-            .output(OUT)
-            .action(async ({ args, stdout }) => {
+            .action(async ({ args }) => {
               const key = resolveKey(args.key);
 
               const value = readKey(await readConfig(), key);
 
-              stdout(plain(value));
-
               return entryOf(key, value, defaultConfig());
-            }),
+            })
+            .print(({ value }) => plain(value)),
         ),
         defineCommand("set", { description: "Update a setting" }, (s) =>
           s
             .args(KEY_ARG, VALS_ARG)
             .flags({ empty: { type: "boolean", aliases: ["clear"], description: "Clear list" } })
-            .output(OUT)
-            .action(({ args, flags, stdout }) => {
+            .action(({ args, flags }) => {
               const key = resolveKey(args.key, true);
 
               if (flags.empty && !LIST_KEYS.has(key))
@@ -262,38 +259,31 @@ export const configCommand = defineCommand(
 
               const next = parseValue(key, flags.empty ? [] : args.values);
 
-              return saveKey(key, next, "Updated", stdout);
-            }),
+              return saveKey(key, next);
+            })
+            .print(({ key, value }) => `${green("Updated")} ${cyan(key)} = ${disp(value)}`),
         ),
         defineCommand("unset", { description: "Reset a setting to default" }, (s) =>
           s
             .args(KEY_ARG)
-            .output(OUT)
-            .action(({ args, stdout }) => {
+            .action(({ args }) => {
               const key = resolveKey(args.key, true);
 
-              return saveKey(key, readKey(defaultConfig(), key), "Reset", stdout);
-            }),
+              return saveKey(key, readKey(defaultConfig(), key));
+            })
+            .print(({ key, value }) => `${green("Reset")} ${cyan(key)} = ${disp(value)}`),
         ),
         defineCommand("path", { description: "Print config.json path" }, (s) =>
-          s.output(OUT).action(({ stdout }) => {
-            const path = getConfigPath();
-
-            stdout(formatTerminalValue(path));
-
-            return { path };
-          }),
+          s
+            .action(() => ({ path: getConfigPath() }))
+            .print(({ path }) => formatTerminalValue(path)),
         ),
         defineCommand("schema", { description: "Print config.json JSON Schema" }, (s) =>
-          s.output(OUT).action(({ stdout }) => {
-            const schema = z.toJSONSchema(PartialKaskConfigSchema, { io: "input" });
-
-            stdout(JSON.stringify(schema, null, 2));
-
-            return schema;
-          }),
+          s
+            .action(() => ({ ...z.toJSONSchema(PartialKaskConfigSchema, { io: "input" }) }))
+            .print((schema) => JSON.stringify(schema, null, 2)),
         ),
       )
-      .output(OUT)
-      .action(({ stdout }) => runList(stdout)),
+      .action(runList)
+      .print(printList),
 );
