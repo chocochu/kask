@@ -125,7 +125,7 @@ async function createKaskMcpServerFactory(options: {
   return () => {
     const mcpServer = new McpServer(
       { name: snapshot.meta.name, version: snapshot.meta.version ?? options.version },
-      { instructions: KASK_MCP_INSTRUCTIONS },
+      { instructions: KASK_MCP_INSTRUCTIONS, extensions: [skillsService.extension] },
     );
 
     mcpServer.server.registerCapabilities({ tools: {} });
@@ -213,8 +213,6 @@ async function createKaskMcpServerFactory(options: {
 
       return result;
     });
-
-    skillsService.extension.attach(mcpServer);
 
     return mcpServer;
   };
