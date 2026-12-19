@@ -1,3 +1,26 @@
+## @chocockc/kask@0.5.0
+
+### `kask completion` sets up tab completion for you
+
+Run `kask completion` in a terminal: it asks which shell you use, shows the line it will add, and with your OK adds tab completion to `~/.zshrc`, `~/.bashrc` (or your existing `~/.bash_profile`, `~/.bash_login`, or `~/.profile` on macOS), or `~/.config/fish/completions/kask.fish`. Re-running it is safe, concurrent edits during confirmation are preserved, and an existing hand-written setup is left alone. Use `kask completion <shell> --write` from scripts. Piped output (`source <(kask completion zsh)`, `kask completion fish > file`) still prints the script, and `kask implode` now removes what `kask completion` added. zsh and bash load the script on the first Tab after `kask`, as fish does, so completion adds nothing to shell startup and stays current after upgrades. It also works on macOS's built-in bash 3.2, and the zsh setup starts `compinit -i` if nothing else has.
+
+### Clearer errors in the terminal
+
+In a terminal, errors now show the problem on one line and the fix on the next, with commands highlighted and paths shortened to `~/…` or relative to the current directory. Mistyped commands suggest the closest match instead of listing every command, and usage errors point to the command's `--help`. Piped and `--json` output keep their one-line format, hint included.
+
+### Skills over MCP (`io.modelcontextprotocol/skills` / SEP-2640)
+
+`kask mcp` now serves Agent Skills natively through the MCP Skills Extension alongside its 6 direct tools, supporting both MCP `2025-11-25` (`initialize`) and `2026-07-28` (`server/discover` and `subscriptions/listen` notifications).
+
+- Control what `skills/list` and `resources/list` advertise with `--skills <bundled|active|vault|all>` or `KASK_MCP_SKILLS` (defaults to `bundled`; vault skills remain lazily readable via `skills/get` and `resources/read`, and `kask mcp config --skills <mode>` writes the flag into generated client configs).
+- Enforces `--allow-root` containment (including ancestor-symlink checks on copied skills and SHA-256 verification of projection backing trees), dotfile filtering, `SKILL_LIMITS` bounds, live refresh after external vault or project changes, and clean shutdown on a single `SIGINT` or `SIGTERM`.
+
+### Update notifications and CrustJS 0.13 upgrades
+
+- In interactive terminals, `kask` now checks npm at most once every 24 hours (cached in `~/.kask/update-notifier.json`, cleaned up by `kask implode`) and shows a one-time notice on `stderr` when a newer `@chocockc/kask` version is available. Set `NO_UPDATE_NOTIFIER=1` to disable checks; CI, piped output, `--json`, `mcp`, `hook-reroute`, `completion`, `self-update`, `implode`, and `help` stay silent automatically.
+- Upgraded to CrustJS 0.13 and MCP SDK 2.6, adding file locking on `config.json` writes, pure `--json` stderr hygiene across commands, and fixes for `kask config schema --json` and `kask self-update --dry-run` when already up to date.
+- Bare `kask skills` now displays help instead of installing immediately; use `kask skills install --all` or `kask setup --skills` to install bundled skills.
+
 ## @chocockc/kask@0.4.2
 
 ### Add `kask implode`
