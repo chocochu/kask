@@ -96,6 +96,7 @@ export async function createTestSandbox() {
     KASK_HOME: kaskHome,
     PATH: process.env.PATH ?? "/usr/bin:/bin",
     NO_COLOR: "1",
+    NO_UPDATE_NOTIFIER: "1",
     XDG_CONFIG_HOME: join(home, ".config"),
   };
 

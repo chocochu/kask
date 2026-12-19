@@ -1,3 +1,4 @@
+import { createStore } from "@crustjs/store";
 import { Crust, defineExtension, execute, type AnyCrust, type ExecuteOptions } from "crustjs";
 import {
   confirmation,
@@ -7,7 +8,9 @@ import {
   json,
   nextSteps,
   noColor,
+  updateNotifier,
   version,
+  type UpdateNotifierCacheAdapter,
 } from "crustjs/extensions";
 import { prompts } from "crustjs/extensions/prompts";
 import { skills } from "crustjs/skills";
@@ -33,10 +36,76 @@ import { createSelfUpdateCommand } from "./commands/self-update";
 import { configCommand } from "./commands/settings";
 import { hookRerouteCommand, setupCommand } from "./commands/setup";
 import { rawOutput } from "./commands/vault-auto";
+import { getKaskHome } from "./core/paths";
 import { enterProgressScope } from "./core/progress";
+import { KASK_NPM_PACKAGE } from "./setup/mcp";
 import pkg from "../package.json" with { type: "json" };
 
 const KASK_VERSION = pkg.version;
+const KASK_DOCS_URL = "https://kask.chocology.dev";
+
+const UPDATE_NOTIFIER_SILENT_COMMANDS = new Set([
+  "mcp",
+  "hook-reroute",
+  "self-update",
+  "implode",
+  "completion",
+]);
+
+interface CreateAppOptions {
+  readonly updateNotifier?: {
+    readonly latestVersion?: (
+      signal: AbortSignal,
+    ) => string | undefined | Promise<string | undefined>;
+    readonly cacheIntervalMs?: number;
+  };
+}
+
+function createUpdateNotifierCache() {
+  const openStore = () =>
+    createStore({
+      dirPath: getKaskHome(),
+      name: "update-notifier",
+      fields: {
+        lastCheckedAt: { type: "number", default: 0 },
+        latestVersion: { type: "string" },
+        lastNotifiedVersion: { type: "string" },
+      },
+    });
+
+  const adapter: UpdateNotifierCacheAdapter = {
+    read: () => openStore().read(),
+    write: async (state) => {
+      await openStore().write({
+        lastCheckedAt: state.lastCheckedAt,
+        latestVersion: state.latestVersion,
+        lastNotifiedVersion: state.lastNotifiedVersion,
+      });
+    },
+  };
+
+  return adapter;
+}
+
+function isShellOnlySetupInvocation(commandName: string | undefined, argv: ReadonlyArray<string>) {
+  if (commandName !== "setup") return false;
+
+  const end = argv.indexOf("--");
+  const tokens = end === -1 ? argv : argv.slice(0, end);
+
+  if (!tokens.some((token) => token === "--shell" || token.startsWith("--shell="))) {
+    return false;
+  }
+
+  return !tokens.some(
+    (token) =>
+      token === "--write" ||
+      token === "--skills" ||
+      token === "--mcp" ||
+      token === "--hooks" ||
+      token === "--all",
+  );
+}
 
 type KeypressKey = { name?: string; ctrl?: boolean; meta?: boolean; shift?: boolean };
 
@@ -74,6 +143,27 @@ const kaskRuntime = defineExtension("kask:runtime").factory((ext) =>
     const jsonRequested =
       ("json" in ctx.flags && ctx.flags.json === true) || hasTypedJsonFlag(ctx.argv);
 
+    const topCommand = ctx.commandPath[1];
+
+    const suppressNotifier =
+      jsonRequested ||
+      (topCommand !== undefined && UPDATE_NOTIFIER_SILENT_COMMANDS.has(topCommand)) ||
+      isShellOnlySetupInvocation(topCommand, ctx.argv);
+
+    if (suppressNotifier && !process.env.NO_UPDATE_NOTIFIER) {
+      const previous = process.env.NO_UPDATE_NOTIFIER;
+
+      process.env.NO_UPDATE_NOTIFIER = "1";
+
+      ctx.defer(() => {
+        if (previous === undefined) {
+          delete process.env.NO_UPDATE_NOTIFIER;
+        } else {
+          process.env.NO_UPDATE_NOTIFIER = previous;
+        }
+      });
+    }
+
     const sink = {
       get isTTY() {
         return ctx.stderr.isTTY;
@@ -96,7 +186,7 @@ const kaskRuntime = defineExtension("kask:runtime").factory((ext) =>
   }),
 );
 
-export function createApp() {
+export function createApp(options?: CreateAppOptions) {
   return new Crust("kask", {
     version: KASK_VERSION,
     description: "Local-first skill package manager and MCP server for AI coding agents",
@@ -112,6 +202,22 @@ export function createApp() {
     .extend(prompts())
     .extend(confirmation())
     .extend(nextSteps())
+    .extend(
+      updateNotifier({
+        packageName: KASK_NPM_PACKAGE,
+        updateCommand: "kask self-update",
+        updateDocsUrl: KASK_DOCS_URL,
+        ...(options?.updateNotifier?.latestVersion
+          ? { latestVersion: options.updateNotifier.latestVersion }
+          : {}),
+        cache: {
+          adapter: createUpdateNotifierCache(),
+          ...(options?.updateNotifier?.cacheIntervalMs !== undefined
+            ? { intervalMs: options.updateNotifier.cacheIntervalMs }
+            : {}),
+        },
+      }),
+    )
     .extend(completion())
     .extend(
       skills({

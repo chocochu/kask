@@ -18,7 +18,10 @@ const CSI = "\x1b[31m";
 const OSC = "\x1b]8;;https://evil.example\x07click\x1b]8;;\x07";
 
 const runRaw = (argv: string[], env: Record<string, string | undefined> = process.env) =>
-  captureExecute(createApp(), argv, { raw: true, env: { ...env, NO_COLOR: "1" } });
+  captureExecute(createApp(), argv, {
+    raw: true,
+    env: { ...env, NO_COLOR: "1", NO_UPDATE_NOTIFIER: "1" },
+  });
 
 describe("terminal escape sanitization", () => {
   test("sanitizes formatters, errors, status, doctor, and presets while keeping --json raw", async () => {

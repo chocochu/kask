@@ -22,7 +22,13 @@ async function sandbox() {
 
   return {
     project,
-    env: { ...process.env, HOME: join(root, "home"), KASK_HOME: join(root, "kask"), NO_COLOR: "1" },
+    env: {
+      ...process.env,
+      HOME: join(root, "home"),
+      KASK_HOME: join(root, "kask"),
+      NO_COLOR: "1",
+      NO_UPDATE_NOTIFIER: "1",
+    },
   };
 }
 
