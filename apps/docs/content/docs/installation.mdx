@@ -51,6 +51,8 @@ It can't update a `kask` started through `npx`/`bunx`/`pnpm dlx` (use `npx @choc
 
 This updates the CLI only. To refresh skills in your vault, use [`kask update`](/docs/reference/commands#kask-update-repo).
 
+In an interactive terminal, `kask` also checks npm at most once every 24 hours (cached in `~/.kask/update-notifier.json`) and prints a one-time notice to `stderr` when a newer version is available. Set `NO_UPDATE_NOTIFIER=1` to disable update checks. Checks are skipped automatically in CI, non-TTY or piped commands, `--json` mode, and utility commands (`mcp`, `hook-reroute`, `completion`, `self-update`, `implode`, `help`).
+
 ## Uninstalling
 
 Remove kask and everything it set up with:

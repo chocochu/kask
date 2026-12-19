@@ -202,6 +202,7 @@ Prefix any command with `KASK_BYPASS=1` to bypass hooks or shell shims intention
 ├── config.json                          # Preferences, pinned/disabled agents, trust policy, presets
 ├── vault-lock.json                      # Vault catalog: repos, selections, commits, tree digests
 ├── projects.json                        # Known project directories tracked for `kask gc`
+├── update-notifier.json                 # Cached CLI update check (opt out with NO_UPDATE_NOTIFIER=1)
 ├── vault.lock                           # Advisory write lock
 ├── bundled/<name>/sha256-<digest>/      # Immutable snapshots of bundled skills (`kask setup --skills`)
 ├── store/
@@ -224,7 +225,7 @@ Full documentation, architecture concepts, and file schemas live at [kask.chocol
 
 ```sh
 bun run format    # Format with bun fmt
-bun run lint      # Type-aware oxlint (--deny-warnings)
+bun run lint      # Type-aware lint (bun lint --type-aware --max-warnings=0)
 bun run test      # Run packages/kask test suite
 bun run build     # Build package artifacts via CrustJS
 bun run publint   # Verify built package layout
