@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "format": "bun fmt",
-    "lint": "bunx oxlint --type-aware --deny-warnings",
+    "lint": "bun lint --no-script --type-aware --max-warnings=0",
     "typecheck": "bunx tsrs --noEmit -p packages/kask/tsconfig.src.json",
     "knip": "bunx knip --no-progress",
     "test": "bun test packages/kask",
@@ -24,7 +24,6 @@
     "@types/bun": "^1.5.0",
     "@types/node": "^24",
     "knip": "^6.56.2",
-    "oxlint": "^1.98.0",
     "publint": "^0.3.25",
     "tegami": "^1.6.0",
     "tsrs": "7.1.0-rc.2"

@@ -1,8 +1,7 @@
 import landminesAll from "@interfere/landmines/configs/all.json" with { type: "json" };
-import { defineConfig, type OxlintConfig } from "oxlint";
 
-export default defineConfig({
-  extends: [landminesAll as OxlintConfig],
+export default {
+  extends: [landminesAll],
   plugins: ["typescript", "unicorn", "oxc"],
   options: {
     typeAware: true,
@@ -19,4 +18,4 @@ export default defineConfig({
     "landmines/max-exports-per-module": "off",
     "landmines/package-scripts": ["error", { names: ["check", "knip", "publint", "tegami"] }],
   },
-});
+};

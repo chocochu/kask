@@ -2,7 +2,9 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "treatConfigHintsAsErrors": true,
   "workspaces": {
-    ".": {},
+    ".": {
+      "entry": ["oxlint.config.ts"]
+    },
     "packages/kask": {
       "project": ["src/**/*.ts!", "!src/**/*.test.ts", "test/**/*.ts"]
     },
