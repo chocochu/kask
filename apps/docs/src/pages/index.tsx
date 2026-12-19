@@ -117,7 +117,7 @@ Agent-readable docs live at [\`/llms.txt\`](https://kask.chocology.dev/llms.txt)
 
 Every project draws from the same \`~/.kask/\`. With the kask MCP server registered (\`kask setup --mcp --allow-root ~/code\`), a coding agent picks skills for whichever project it's working in, without you naming them:
 
-1. The agent reads the project itself (\`package.json\`, \`pyproject.toml\`, the task at hand), then calls \`vault_search\` with several terms at once—synonyms and technologies. Terms are OR-combined across names, tags, descriptions, and \`SKILL.md\` bodies, and each match reports its matched terms and a body snippet.
+1. The agent reads the project itself (\`package.json\`, \`pyproject.toml\`, the task at hand), then calls \`vault_search\` with several terms at once—synonyms and technologies. Terms are OR-combined across names, tags, descriptions, repositories, and \`SKILL.md\` bodies, and each match reports its matched terms, a body snippet, and a \`skillUri\` (\`skill://...\`) the agent can read over MCP before linking anything.
 2. \`vault_inspect\` returns a skill's description, file list, and whether it ships scripts, before anything is linked.
 3. \`project_use\` with \`includeContent: true\` links the skill into \`.agents/skills/\`, records it in \`.agents/skills-lock.json\`, links adapter folders for agents that are installed or pinned, such as \`.claude/skills/\`, and returns \`SKILL.md\` so the agent applies it in the same turn.
 
@@ -127,7 +127,7 @@ For example, with ${shelfSize} skills saved from ${shelfRepos}:
 | --- | --- | --- | --- |
 ${discoveryRows}
 
-Project tools only work inside directories passed to \`--allow-root\`. See [MCP Server](/docs/guides/mcp-server).
+Project tools only work inside directories passed to \`--allow-root\` (or \`KASK_MCP_ALLOWED_ROOTS\`; without either, the directory \`kask mcp\` starts in). See [MCP Server](/docs/guides/mcp-server).
 
 ## How kask keeps repos clean
 

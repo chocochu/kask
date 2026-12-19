@@ -4,7 +4,7 @@ description: Install bundled skills, register MCP, wire agent hooks, and add a s
 icon: wrench
 ---
 
-`kask setup` configures your environment so both coding agents and terminal commands use `kask` consistently, touching only agents actually detected on your machine.
+`kask setup` configures your environment so both coding agents and terminal commands use `kask` consistently, touching only agents actually detected on your machine or pinned in `config.json` (agents disabled via `kask agents --disable` are skipped).
 
 ## Quick Setup
 
@@ -44,16 +44,16 @@ Wait for my confirmation before running \`kask setup --all --allow-root <my-work
 - `kask` — workflow, MCP, addressing, activation modes, gotchas, and references (`references/cli-reference.md`, `references/modes-and-mcp.md`)
 - `kask-migrate-and-reroute` — legacy `npx skills` / `dotagents` rerouting, migration checklist, and reference (`references/command-mapping.md`)
 
-Each skill is stored under `~/.kask/bundled/<name>/sha256-<digest>/` (old versions are pruned on upgrade) and symlinked into `~/.agents/skills/` plus detected or pinned global adapter directories:
+Each skill is stored under `~/.kask/bundled/<name>/sha256-<digest>/` (after upgrading kask, re-run `kask setup --skills` to relink the new version and prune old ones) and symlinked into `~/.agents/skills/` plus detected or pinned global adapter directories:
 
 ```sh
 kask setup --skills
-kask setup --skills --force   # replace conflicting symlinks
+kask setup --skills --force   # replace conflicting non-kask symlinks or folders
 ```
 
 ### MCP Registration (`--mcp`)
 
-Writes the `kask mcp` server configuration into detected supported agents. When `kask` is on `PATH` and matches the running binary, `kask` writes `{ command: "kask", args: ["mcp", ...] }` so future upgrades keep working without re-running setup:
+Writes the `kask mcp` server configuration into detected supported agents. When `kask` is on `PATH` and matches the running binary, `kask` writes `{ command: "kask", args: ["mcp", ...] }` so future upgrades keep working without re-running setup. When `kask` is not installed on `PATH` and runs from an `npx`/`bunx`/`pnpm dlx` cache, it writes `npx -y @chocockc/kask mcp` instead and notes that a global install starts faster. Each `--allow-root` is expanded to an absolute path and appended to the args:
 
 - <AgentLabel id="claude-code" />: `$CLAUDE_CONFIG_DIR/.claude.json` (defaults to `~/.claude.json`)
 - <AgentLabel id="codex" />: `$CODEX_HOME/config.toml` (defaults to `~/.codex/config.toml`, inside a fenced `# >>> kask mcp` block)
@@ -67,21 +67,21 @@ kask setup --mcp --allow-root ~/workspace
 
 ### Multi-Harness Agent Hooks (`--hooks`)
 
-Installs agent hooks that intercept legacy `npx skills`, `pnpx skills`, `bunx skills`, and direct `skills <subcommand>` shell calls made by coding agents. Claude Code, Cursor, Codex, and Gemini CLI invoke `kask hook-reroute`, while OpenCode installs a standalone TypeScript plugin that rejects legacy commands inline:
+Installs agent hooks that intercept legacy `npx skills`, `pnpx skills`, `bunx skills`, `pnpm dlx skills`, `bun x skills`, `yarn dlx skills`, `npm exec skills`, and direct `skills <subcommand>` shell calls made by coding agents, for the subcommands `add`, `install`/`i`, `update`, `remove`/`rm`, `find`/`search`, `list`/`ls`, and `check`. Claude Code, Cursor, Codex, and Gemini CLI invoke `kask hook-reroute`, which denies the call and names the equivalent `kask` command, while OpenCode installs a standalone TypeScript plugin that rejects legacy commands inline:
 
 | Agent | Hook location | Notes |
 | --- | --- | --- |
-| <AgentLabel id="claude-code" /> | `$CLAUDE_CONFIG_DIR/settings.json`<br />`PreToolUse`, matcher `Bash` | Invokes `kask hook-reroute`; replaces stale entries in place |
+| <AgentLabel id="claude-code" /> | `$CLAUDE_CONFIG_DIR/settings.json` (defaults to `~/.claude/`)<br />`PreToolUse`, matcher `Bash` | Invokes `kask hook-reroute`; replaces stale kask entries |
 | <AgentLabel id="cursor" /> | `~/.cursor/hooks.json`<br />`beforeShellExecution` | Regex matcher invoking `kask hook-reroute` |
-| <AgentLabel id="codex" /> | `$CODEX_HOME/hooks.json`<br />`PreToolUse`, matcher `Bash` | Invokes `kask hook-reroute`; trust once in Codex via `/hooks` |
+| <AgentLabel id="codex" /> | `$CODEX_HOME/hooks.json` (defaults to `~/.codex/`)<br />`PreToolUse`, matcher `Bash` | Invokes `kask hook-reroute`; trust once in Codex via `/hooks` |
 | <AgentLabel id="gemini-cli" /> | `~/.gemini/settings.json`<br />`BeforeTool`, matcher `^run_shell_command$` | Invokes `kask hook-reroute`; preserves other hooks |
 | <AgentLabel id="opencode" /> | `$XDG_CONFIG_HOME/opencode/plugins/kask-reroute.ts` | Standalone OpenCode 2.x plugin throwing inline in `execute.before` |
 
-Re-running `kask setup --hooks` updates existing kask hook entries in place without disturbing other hooks.
+Hook commands use the same launch as `--mcp` (`kask`, or `npx -y @chocockc/kask` when run from a package-runner cache). Re-running `kask setup --hooks` replaces existing kask hook entries (any hook command containing `hook-reroute`) and rewrites the OpenCode plugin, without disturbing other hooks.
 
 ### Shell Shim (`--shell`)
 
-Print a shell function that intercepts `npx skills`, `pnpx skills`, and `bunx skills` (passing all other invocations straight through untouched) and translates flags to `kask`. Pass `--write` to append or update a fenced `# >>> kask shell shim` block in your shell config:
+Print a shell function that intercepts `npx skills`, `pnpx skills`, and `bunx skills` for the same subcommands (passing all other invocations straight through untouched, as well as everything when `kask` is not on `PATH`) and translates flags to `kask`. Pass `--write` to append or update a fenced `# >>> kask shell shim` block in your shell config:
 
 <Tabs items={["zsh", "bash", "fish"]} groupId="shell" persist>
   <Tab value="zsh">
@@ -111,5 +111,7 @@ You can also pass bare `--shell` or `--shell auto` to detect your current shell 
 Prefix any command with `KASK_BYPASS=1` when you intentionally want to run the underlying command without interception:
 
 ```sh
-KASK_BYPASS=1 npx skills --help
+KASK_BYPASS=1 npx skills add owner/repo
 ```
+
+Agent hooks also honor `export KASK_BYPASS=1` inside the same shell command, or `KASK_BYPASS=1` set in the agent's own environment.

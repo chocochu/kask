@@ -21,8 +21,8 @@ Report the legacy lockfiles found, the unmanaged skills that will be snapshotted
 
 `kask migrate` scans:
 
-- Vercel `skills` lockfiles (`~/.agents/.skill-lock.json`, project `skills-lock.json`, and project `.agents/skills-lock.json` when not already a `kask` lockfile)
-- Sentry `dotagents` manifests (`agents.toml` / `agents.lock`)
+- Vercel `skills` lockfiles (`~/.agents/.skill-lock.json`, plus project `skills-lock.json` and `.agents/skills-lock.json` when `--project` is passed and the file is not already a `kask` lockfile)
+- Sentry `dotagents` manifests (`agents.toml` / `agents.lock` in `~/.agents/`, plus the project root and `<project>/.agents/` when `--project` is passed)
 - Unmanaged directories in `~/.agents/skills/*` (and `<project>/.agents/skills/*` when `--project` is passed)
 
 <Callout type="info">
@@ -47,6 +47,8 @@ In an interactive terminal, running bare `kask migrate` scans first, displays th
 kask migrate --dry-run
 kask migrate --dry-run --project ~/workspace/my-app
 ```
+
+Each skill gets one action: `import-local` (will be snapshotted), `verified-existing` / `already-in-vault` (identical bytes already in the vault), `skip-external` (see below), or `conflict` / `skip-invalid` (left alone—resolve manually).
 </Step>
 
 <Step>
@@ -58,7 +60,7 @@ Copy discovered skills into `~/.kask/store/trees/` while leaving your original d
 kask migrate --apply
 ```
 
-Externally managed symlinks (pointing outside `~/.agents` and `~/.kask`) are skipped by default (`skip-external`). To snapshot them into the vault too, pass `--include-external`:
+Externally managed symlinks (pointing outside `~/.agents`, `~/.kask`, and the `--project` directory) are skipped by default (`skip-external`). To snapshot them into the vault too, pass `--include-external`:
 
 ```sh
 kask migrate --apply --include-external
@@ -82,4 +84,4 @@ When more than 20 legacy links are detected, human output summarizes counts per 
 
 ## Next Step: Reroute Legacy Commands
 
-Once your existing skills are in `~/.kask/`, run [`kask setup`](/docs/guides/setup-and-reroute) so both your shell and your coding agents automatically route `npx skills` / `bunx skills` workflows through `kask`.
+Once your existing skills are in `~/.kask/`, run [`kask setup`](/docs/guides/setup-and-reroute) so both your shell and your coding agents automatically route legacy `skills` CLI commands (`npx skills`, `pnpx skills`, `bunx skills`, and more) through `kask`.

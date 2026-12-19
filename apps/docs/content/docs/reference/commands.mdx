@@ -8,7 +8,7 @@ Every command accepts global flags:
 
 | Flag | Description |
 | --- | --- |
-| `--json` | Print machine-readable JSON on `stdout` (warnings and structured `{ "code", "message" }` JSON errors go to `stderr` with exit code `1`) |
+| `--json` | Print the command's result as JSON on `stdout` (NDJSON for streaming `kask vault auto --interval`); other output goes to `stderr`. Errors print structured `{ "code", "message" }` JSON on `stderr` and exit `1`, or `2` for usage errors (`PARSE`, `VALIDATION`, `COMMAND_NOT_FOUND`) such as unknown flags or missing required arguments |
 | `--color` / `--no-color` | Toggle ANSI color output |
 | `-h`, `--help` | Show command help |
 | `-v`, `--version` | Show CLI version (root command) |
@@ -17,17 +17,18 @@ Every command accepts global flags:
 
 In an interactive terminal (TTY without `--json`), commands with omitted targets or mutating previews run **guided interactive modes**:
 
-- Fuzzy pickers and wizards open when targets are omitted on `use`, `unuse`, `inspect`, `remove`, `search`, `setup`, `migrate`, `add` (missing `<source>`, a multi-skill repository without `-s`/`#skill`/`--all`, or `--pick`), `preset set|remove`, and `agents --configure`.
-- Confirmation-enabled commands (`setup`, `migrate`, `remove`, `gc`, `upgrade`, `preset remove`) preview planned changes and ask before mutating; pass `-y` / `--yes` to skip confirmation.
+- Fuzzy pickers and wizards open when targets are omitted on `use`, `unuse`, `inspect`, `remove`, `search`, `setup`, `migrate`, `completion`, `add` (missing `<source>`, a multi-skill repository without `-s`/`#skill`/`--all`, or `--pick`), `preset set|remove`, and `agents --configure`.
+- Confirmation-enabled commands (`setup`, `migrate`, `remove`, `gc`, `upgrade`, `preset remove`, `implode`) preview planned changes and ask before mutating; pass `-y` / `--yes` to skip confirmation.
 - Human runs also print contextual `Next steps:` command hints to `stderr` (suppressed under `--json`).
-- Network-bound commands (`add`, `update`, `outdated`, `install`, `vault restore`) show a progress spinner on `stderr`; it never appears in pipes, CI, or `--json` runs.
+- Commands that fetch, scan, or write (for example `add`, `update`, `use`, `install`, `migrate`, `setup`) show live progress on `stderr`; it never appears in pipes, CI, `TERM=dumb`, `kask mcp`, or `--json` runs.
 
 In scripts, CI, pipes, or `--json` runs, every command stays **strictly non-interactive**—there are no confirmation hangs, and `git` subprocesses run with `GIT_TERMINAL_PROMPT=0` and explicit timeouts:
 
 - Pass explicit positional targets and flags (`--dry-run`, `--apply`, `--frozen`, `--force`, `--allow-untrusted`, `--yes`, `--json`) in scripts and coding-agent tool calls.
 - `--pick` (`kask add`) and `--configure` (`kask agents`) require an interactive TTY and reject non-TTY shells or `--json` immediately with `INVALID_ARGS`.
-- Omitting required arguments non-interactively fails fast with `INVALID_ARGS`.
-- For bundled skills management, use `kask setup --skills` or `kask skills install --all` non-interactively rather than bare `kask skills install`.
+- Omitting targets non-interactively fails fast with `INVALID_ARGS` (exit `1`); a missing required argument such as `kask add <source>` or `kask preset set <name>` fails with `VALIDATION` (exit `2`).
+- Confirmation-enabled commands apply their changes without asking, so preview with `--dry-run` where available. `kask implode` is the exception: it fails with `CONFIRMATION_REQUIRED` unless you pass `--yes`.
+- For bundled skills management, use `kask setup --skills` non-interactively rather than `kask skills install`.
 - Agents can also read these docs directly at `/llms.txt`, `/llms-full.txt`, or `<page-url>.md`.
 
 ## Vault Commands
@@ -38,7 +39,8 @@ Fetch a skill repository (`owner/repo`, `host/owner/repo`, git URL), local direc
 
 | Option | Description |
 | --- | --- |
-| `-s, --skill <name>...` | Fetch specific skill name(s) from the repository |
+| `-s, --skill <name>...` | Fetch specific skill name(s) or glob pattern(s) from the repository |
+| `--exclude <name>...` | Skip skill name(s) or glob pattern(s); takes precedence over `-s` and `--all`, and `kask update` keeps skipping them |
 | `--all` | Fetch all skills and follow newly added skills on `update` |
 | `--pick` | Go straight to the fuzzy skill picker for a multi-skill repository |
 | `-u, --use` | Also activate fetched skill(s) in the current project (or globally with `-g`) |
@@ -76,7 +78,7 @@ Show a vault skill's frontmatter, files (`scripts/`, `references/`, `assets/`), 
 
 ### `kask outdated [repo]`
 
-Fast upstream update check via `git ls-remote` without downloading skill trees.
+Fast upstream update check via `git ls-remote` (or a well-known site's discovery index) without downloading skill trees.
 
 ### `kask update [repo]`
 
@@ -129,13 +131,13 @@ Activate vault skills, repositories, or `@presets` in the current project (or gl
 
 | Option | Description |
 | --- | --- |
-| `--pack`, `--pack=<generate\|upstream>` | Activate repository as a router pack |
+| `--pack`, `--pack=<generate\|upstream>` | Activate repository as a router pack (bare `--pack` uses `defaults.routerStrategy`) |
 | `--pack-strategy <generate\|upstream>` | Router pack strategy (`generate` or `upstream`) |
 | `--flat` | Activate whole repository as individual flat skills |
 | `--manual` | Wrap skill to disable model auto-invocation (`disable-model-invocation` & `agents/openai.yaml`) |
-| `--copy` | Materialize self-contained git-trackable directories instead of symlinks |
+| `--copy` | Materialize self-contained git-trackable directories instead of symlinks (default when `defaults.copy` is `true`) |
 | `--promote` / `--no-promote` | Keep previously active flat skills promoted top-level (default `true`; pass `--no-promote` to fold into pack) |
-| `--into-pack` | Add a skill inside an active router pack without top-level promotion |
+| `--into-pack` | Add a skill inside the repository's router pack without top-level promotion (creates a generated pack if none is active) |
 | `--name <name>` | Override public skill or router pack directory name |
 | `-g, --global` | Activate in `~/.agents/skills/` instead of the current project |
 | `--project <path>` | Target project directory (defaults to `cwd`) |
@@ -179,7 +181,7 @@ Restore project skills cleanly from `.agents/skills-lock.json` (works even with 
 
 ### `kask status`
 
-Show active skills and router packs, how they're activated, linked adapters, and drift relative to the vault. The per-agent discovery notes are only included in `--json` output.
+Show active skills and router packs, how they're activated, linked adapters, drift relative to the vault, and unmanaged (external) entries in the skills folder. The per-agent discovery notes are only included in `--json` output.
 
 | Option | Description |
 | --- | --- |
@@ -188,7 +190,7 @@ Show active skills and router packs, how they're activated, linked adapters, and
 
 ### `kask doctor`
 
-Read-only diagnostic checking Agent Skills spec compliance, dangling symlinks, ownership conflicts, and lockfile/projection drift.
+Read-only diagnostic checking Agent Skills spec compliance, dangling symlinks, ownership conflicts, and lockfile/projection drift. Exits `1` when it finds errors (warnings alone exit `0`).
 
 | Option | Description |
 | --- | --- |
@@ -199,7 +201,7 @@ Read-only diagnostic checking Agent Skills spec compliance, dangling symlinks, o
 
 ### `kask migrate`
 
-Inventory-first migration from Vercel `.skill-lock.json`, Sentry `agents.toml`, and unmanaged `~/.agents/skills/`. Running bare `kask migrate` in an interactive terminal scans first, lets you choose which actions to apply, and confirms before modifying disk; non-interactive runs default to read-only dry-run.
+Inventory-first migration from Vercel `.skill-lock.json`, Sentry `agents.toml` / `agents.lock`, and unmanaged `~/.agents/skills/` (see the [Migration guide](/docs/guides/migration#supported-sources) for scanned locations). Running bare `kask migrate` in an interactive terminal scans first, lets you choose which actions to apply, and confirms before modifying disk; non-interactive runs default to read-only dry-run.
 
 | Option | Description |
 | --- | --- |
@@ -229,13 +231,28 @@ Install `kask`'s bundled skills, MCP server config, agent hooks, or shell shim. 
 
 ### `kask mcp` & `kask mcp config`
 
-Serve the 6 direct MCP tools and the MCP Skills Extension (`io.modelcontextprotocol/skills`) over stdio, or print JSON config snippets.
+Serve the 6 direct MCP tools and the MCP Skills Extension (`io.modelcontextprotocol/skills`) over stdio, or print JSON config snippets. Generated configs launch `kask mcp`, or `npx -y @chocockc/kask mcp` when run from an `npx`/`bunx`/`pnpm dlx` cache (see [MCP Server](/docs/guides/mcp-server#registering-with-coding-agents)).
 
 | Option | Description |
 | --- | --- |
-| `--allow-root <path>...` | Repeatable allowed project roots (defaults to launch `cwd`); with `kask mcp config`, adds them to the generated launch args |
-| `--skills <bundled\|active\|vault\|all>` | Controls which skills `skills/list` and `resources/list` enumerate (default `bundled`, or `KASK_MCP_SKILLS`); all vault and active project skills remain lazily loadable via `skills/get` and `resources/read` |
-| `--agent <claude\|cursor\|vscode>` | Client format printed by `kask mcp config` (defaults to `claude`) |
+| `--allow-root <path>...` | Repeatable allowed project roots (defaults to `KASK_MCP_ALLOWED_ROOTS`, then the launch `cwd`); with `kask mcp config`, adds them to the generated launch args |
+| `--skills <bundled\|active\|vault\|all>` | Controls which skills `skills/list` and `resources/list` enumerate (default `bundled`, or `KASK_MCP_SKILLS`); all vault and active project skills remain lazily loadable via `skills/get` and `resources/read`. With `kask mcp config`, adds it to the generated launch args |
+| `--agent <claude\|cursor\|vscode>` | Client format printed by `kask mcp config` (defaults to `claude`, which also prints an equivalent `claude mcp add` command to `stderr`) |
+
+### `kask config`
+
+Inspect and update settings in [`~/.kask/config.json`](/docs/reference/schemas#kaskconfigjson) without prompts. Bare `kask config` lists every key, its value, and whether it's the default.
+
+| Command | Description |
+| --- | --- |
+| `kask config list` (`ls`) | List all settings |
+| `kask config get <key>` | Read a setting |
+| `kask config set <key> [values...]` | Update a setting; list keys take space- or comma-separated values that replace the whole list (`--empty` / `--clear` empties it) |
+| `kask config unset <key>` | Reset a setting to its default |
+| `kask config path` | Print the `config.json` path |
+| `kask config schema` | Print the `config.json` JSON Schema |
+
+Keys: `agents.mode`, `agents.pinned`, `agents.disabled`, `trust.mode`, `trust.hosts`, `trust.orgs`, `trust.repos`, `defaults.wholeRepoMode`, `defaults.routerStrategy`, `defaults.copy`, `defaults.gitExclude`, and read-only `vaultDir` (set with `KASK_HOME`). Manage presets with `kask preset`.
 
 ### `kask agents`
 
@@ -269,7 +286,7 @@ Update `kask` itself to the latest npm release with the package manager it was i
 
 ### `kask implode`
 
-Uninstall kask. Removes what `kask setup` wrote (MCP entries, reroute hooks, shell shims), skill links that point into the vault in `~/.agents/skills`, global agent skill folders, and known projects, then deletes `KASK_HOME`, and finally runs the package manager's global uninstall (npm, pnpm, Bun, or Yarn). Lockfiles and copied skills are kept. It lists everything first and asks for confirmation; non-interactive runs need `-y` / `--yes`. Refuses a `KASK_HOME` that contains your home directory, and leaves one that doesn't look like a kask home. A failed package manager command exits with `UNINSTALL_FAILED`.
+Uninstall kask. Removes what `kask setup` and `kask completion` wrote (MCP entries, reroute hooks, shell shims, tab completion), skill links that point into the vault in `~/.agents/skills`, global agent skill folders, and known projects, then deletes `KASK_HOME`, and finally runs the package manager's global uninstall (npm, pnpm, Bun, or Yarn). Lockfiles and copied skills are kept. It lists everything first and asks for confirmation; non-interactive runs need `-y` / `--yes`. Refuses a `KASK_HOME` that contains your home directory, and leaves one that doesn't look like a kask home. A failed package manager command exits with `UNINSTALL_FAILED`.
 
 | Option | Description |
 | --- | --- |
@@ -281,5 +298,5 @@ Uninstall kask. Removes what `kask setup` wrote (MCP entries, reroute hooks, she
 | Command | Description |
 | --- | --- |
 | `kask help [command]` | Display help for a command |
-| `kask completion` | Generate shell tab-completion scripts |
-| `kask skills` | Show bundled skill management help (`kask skills install --all` or `kask setup --skills` to install) |
+| `kask completion [shell]` | [Set up shell tab completion](/docs/installation#shell-completions) for `bash`, `zsh`, `fish`, or `powershell` (guided in a terminal; `--write` adds it to your bash, zsh, or fish startup file), or print its script (`--output-dir <path>` writes every shell's script into a directory) |
+| `kask skills install\|uninstall\|repair` | Manage bundled skill links (`--scope <project\|global>`; `install` and `uninstall` also take `--all` and `--skill <name>...`, and `install` takes `--agent <id>...`); `kask setup --skills` also installs them |

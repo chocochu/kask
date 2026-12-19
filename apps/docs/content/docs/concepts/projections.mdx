@@ -19,9 +19,11 @@ kask use anthropics/skills#frontend-design
 kask use anthropics/skills --flat   # expose every skill in a repo top-level
 ```
 
+Renaming a skill with `--name <custom>` builds a small alias projection: its `SKILL.md` gets the new `name` and every other entry links to the original tree.
+
 ### Generated router pack (`--pack` / `--pack=generate`)
 
-Activating a whole multi-skill repository (`kask use anthropics/skills`) defaults to router pack mode (`defaults.wholeRepoMode: "router"` in `config.json`). You can also request it explicitly with `--pack`, `--pack=generate`, or `--pack --pack-strategy generate`.
+Activating a whole multi-skill repository (`kask use anthropics/skills`) defaults to router pack mode (`defaults.wholeRepoMode: "router"` in `config.json`); a repository with a single skill defaults to flat. You can also request it explicitly with `--pack`, `--pack=generate`, or `--pack --pack-strategy generate`. Without an explicit strategy, packs use `defaults.routerStrategy` (`"generate"` unless changed).
 
 Router pack mode bundles the repository behind a single generated navigator `SKILL.md` with member skills linked under `kask-skills/<member>/` (avoiding collisions with any upstream `skills/` folder):
 
@@ -30,13 +32,13 @@ kask use anthropics/skills --pack
 kask use anthropics/skills --pack=generate
 ```
 
-- The public directory name defaults to `<owner>` when the repository name is literally `skills` or `agent-skills` and unambiguous, otherwise `<owner>-<repo>`. Override with `--name <custom>`.
-- If you already had individual flat skills active from that repo, `kask` keeps them **promoted** top-level so their `/` or `$` prompt triggers don't disappear—pass `--no-promote` to fold them inside the pack.
-- If a sub-skill uses native invocation-only features (`context: fork`, `$ARGUMENTS`, or `` !`...` ``), `kask` warns and recommends keeping that skill flat/promoted.
+- The public directory name defaults to `<owner>` when the repository name is literally `skills` or `agent-skills` and unambiguous, otherwise `<owner>-<repo>`. Well-known site sources are named after the site (e.g. `cloudflare`), and upstream packs take the upstream router skill's name. Override with `--name <custom>`.
+- If you already had individual flat skills active from that repo, `kask` keeps them **promoted** top-level so their prompt triggers (`/name`, `$name`, or `/skill:name`, depending on the agent) don't disappear—pass `--no-promote` to fold them inside the pack.
+- If a sub-skill uses native invocation-only features (`context: fork`, `$ARGUMENTS` or positional `$1`/`$2`, or `` !`...` ``), `kask` warns and recommends keeping that skill flat/promoted.
 
 ### Upstream router pack (`--pack=upstream` / `--pack --pack-strategy upstream`)
 
-If a repository ships its own router skill (detected in `vault-lock.json` as `detectedRouter`), `--pack=upstream` (or `--pack --pack-strategy upstream`) preserves that router `SKILL.md` verbatim and appends a fenced `<!-- kask:router-index -->` mapping member skills to `./kask-skills/<name>/SKILL.md`:
+If a repository ships its own router skill (detected in `vault-lock.json` as `detectedRouter`), `--pack=upstream` (or `--pack --pack-strategy upstream`) preserves that router `SKILL.md` verbatim (only its `name` is rewritten if the pack is renamed), links the router's other files from its tree, and appends a fenced `<!-- kask:router-index -->` mapping the other member skills to `./kask-skills/<name>/SKILL.md`. If no router was detected, `kask` errors and suggests `--pack=generate`:
 
 ```sh
 kask use getsentry/skills --pack=upstream
@@ -46,7 +48,7 @@ kask use getsentry/skills --pack --pack-strategy upstream
 ### Incremental pack edits
 
 ```sh
-kask use anthropics/skills#pdf --into-pack             # add inside pack without top-level promotion
+kask use anthropics/skills#pdf --into-pack             # add inside pack without top-level promotion (creates a generated pack if none is active)
 kask use anthropics/skills#pdf                         # promote top-level while pack is active
 kask unuse anthropics/skills#frontend-design --unpromote  # remove top-level link, keep inside pack
 kask unuse anthropics/skills#frontend-design --from-pack  # remove member from router pack
@@ -54,7 +56,7 @@ kask unuse anthropics/skills#frontend-design --from-pack  # remove member from r
 
 ### Manual invocation wrapper (`--manual`)
 
-`--manual` builds a wrapper that links untouched sibling directories (`references/`, `scripts/`, `assets/`) straight to the original tree while writing its own copies of:
+`--manual` builds a wrapper that links every other top-level entry (such as `references/`, `scripts/`, `assets/`) straight to the original tree while writing its own copies of:
 
 - `SKILL.md` with `disable-model-invocation: true` merged into frontmatter
 - `agents/openai.yaml` with `policy.allow_implicit_invocation: false` merged while preserving unrelated keys
@@ -63,9 +65,9 @@ kask unuse anthropics/skills#frontend-design --from-pack  # remove member from r
 kask use anthropics/skills#pdf --manual
 ```
 
-`kask` reports which detected agents honor these flags (`claude-code`, `cursor`, `github-copilot`, `codex`) and which may still index skill descriptions.
+`--manual` cannot be combined with `--pack`; on a whole repository it wraps each skill individually. `kask` reports which agents honor these flags—`disable-model-invocation` by `claude-code`, `cursor`, `github-copilot`, `pi`, `oh-my-pi`, `factory-droid`, `grok-build`, and `kimi`; `agents/openai.yaml` by `codex` (see [Supported Agents](/docs/guides/supported-agents))—and which detected agents may still index skill descriptions.
 
 ## Delivery: Symlink vs Copy
 
-- **Symlink (default)**: `.agents/skills/<name>` points to `~/.kask/store/...`, and the exact path is excluded via `.git/info/exclude`.
-- **Copy (`--copy`)**: Copies the full skill directory into `.agents/skills/<name>` so you can commit it to git and use it without `~/.kask/`.
+- **Symlink (default)**: `.agents/skills/<name>` points to `~/.kask/store/...`, and in projects the exact path (plus any adapter links) is excluded via `.git/info/exclude` unless `defaults.gitExclude` is `false`.
+- **Copy (`--copy`, or `defaults.copy: true`)**: Copies the full skill directory into `.agents/skills/<name>`, resolving wrapper and pack links into real files, so you can commit it to git and use it without `~/.kask/`. Copies are not added to `.git/info/exclude`.

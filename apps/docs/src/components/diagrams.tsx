@@ -212,9 +212,9 @@ export function ArchitectureDiagram() {
         </>
       }
     >
-      <Node title="Sources" meta="Git hosts or local folders">
+      <Node title="Sources" meta="Git hosts, well-known sites, or local folders">
         <Tokens
-          items={["owner/repo", "gitlab.com/acme/skills", "https://…/repo.git", "./local-skill"]}
+          items={["owner/repo", "gitlab.com/acme/skills", "cloudflare.com", "./local-skill"]}
         />
       </Node>
       <Connector brand label="kask add" />
@@ -222,7 +222,10 @@ export function ArchitectureDiagram() {
         <Entries
           items={[
             { term: "store/trees/", detail: "Read-only skill snapshots, pinned by hash" },
-            { term: "store/projections/", detail: "Router packs and manual-only wrappers" },
+            {
+              term: "store/projections/",
+              detail: "Router packs, manual-only wrappers, and --name aliases",
+            },
             { term: "vault-lock.json", detail: "Catalog of fetched repositories and digests" },
             { term: "config.json", detail: "Presets, trust policy, and adapter pins" },
           ]}
@@ -384,9 +387,9 @@ export function McpBoundaryDiagram() {
     <Figure
       caption={
         <>
-          Vault tools only read <Mono>~/.kask/</Mono>. Project tools resolve <Mono>projectDir</Mono>{" "}
-          with <Mono>realpath</Mono> and reject anything outside an allowed root before touching
-          disk.
+          Vault tools read <Mono>~/.kask/</Mono> and never write. Project tools resolve{" "}
+          <Mono>projectDir</Mono> with <Mono>realpath</Mono> and reject anything outside an allowed
+          root before reading or writing project files.
         </>
       }
     >

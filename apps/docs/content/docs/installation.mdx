@@ -6,7 +6,7 @@ icon: download
 
 ## Requirements
 
-- `git` (used for sparse/partial repository fetches and `ls-remote` update checks)
+- `git` (used for shallow, no-checkout repository fetches and `ls-remote` update checks)
 - **Node.js >= 24** or **Bun >= 1.4**
 
 Development and builds use [Bun](https://bun.sh), while the published npm package targets Node.js >= 24.
@@ -47,11 +47,11 @@ kask self-update
 
 `kask self-update` checks npm for the latest version and, if yours is older, re-runs the global install with the package manager you originally used (`npm install -g`, `pnpm add -g`, `bun add -g`, or `yarn global add`). It works this out from where the running `kask` lives on disk. Pass `--dry-run` to see what it detected and the exact command without running it.
 
-It can't update a `kask` started through `npx`/`bunx`/`pnpm dlx` (use `npx @chocockc/kask@latest` instead), a source checkout (use `git pull`), or a copy installed as a project dependency (update it with that project's package manager). In those cases it exits with `SELF_UPDATE_FAILED` and tells you what to run.
+It can't update a `kask` started through `npx`/`bunx`/`pnpm dlx` (use `npx @chocockc/kask@latest` instead), a source checkout (use `git pull && bun install`), or a copy installed as a project dependency (update it with that project's package manager). In those cases it exits with `SELF_UPDATE_FAILED` and tells you what to run.
 
 This updates the CLI only. To refresh skills in your vault, use [`kask update`](/docs/reference/commands#kask-update-repo).
 
-In an interactive terminal, `kask` also checks npm at most once every 24 hours (cached in `~/.kask/update-notifier.json`) and prints a one-time notice to `stderr` when a newer version is available. Set `NO_UPDATE_NOTIFIER=1` to disable update checks. Checks are skipped automatically in CI, non-TTY or piped commands, `--json` mode, and utility commands (`mcp`, `hook-reroute`, `completion`, `self-update`, `implode`, `help`).
+In an interactive terminal, `kask` also checks npm at most once every 24 hours (cached in `~/.kask/update-notifier.json`) and prints a one-time notice to `stderr` when a newer version is available. Set `NO_UPDATE_NOTIFIER=1` to disable update checks. Checks are skipped automatically in CI, non-TTY or piped commands, `--json` mode, utility commands (`mcp`, `hook-reroute`, `completion`, `self-update`, `implode`, `help`), and print-only `kask setup --shell`.
 
 ## Uninstalling
 
@@ -62,7 +62,7 @@ kask implode --dry-run   # see what would be removed
 kask implode
 ```
 
-`kask implode` removes the MCP entries, reroute hooks, and shell shims that `kask setup` wrote, every skill link that points into the vault (globally and in projects kask knows about), and `~/.kask` itself. It then uninstalls the CLI with the package manager that installed it. Your other agent settings stay untouched, and skill lockfiles are kept, so reinstalling kask and running `kask install` brings a project's skills back.
+After you confirm (or pass `--yes`), `kask implode` removes the MCP entries, reroute hooks, and shell shims that `kask setup` wrote, every skill link that points into the vault (globally and in projects kask knows about), and `~/.kask` itself. It then uninstalls the CLI with the package manager that installed it. Your other agent settings stay untouched, and skill lockfiles are kept, so reinstalling kask and running `kask install` brings a project's skills back.
 
 ## Install from Source
 
@@ -114,7 +114,9 @@ From a script or dotfiles setup, name the shell and pass `--write`:
 kask completion zsh --write
 ```
 
-When its output is piped, `kask completion <shell>` prints the script instead, and `kask completion --help` shows the line to add by hand for each shell. `kask implode` removes what `kask completion` added.
+For PowerShell, kask doesn't edit your profile: it prints the line to add to `$PROFILE` instead.
+
+When its output is piped, `kask completion <shell>` prints the script instead, and `kask completion --help` shows the line to add by hand for each shell. `--output-dir <path>` writes every shell's script into a directory instead. `kask implode` removes what `kask completion` added.
 
 ## Customizing Vault Location
 

@@ -13,7 +13,7 @@ icon: lock
     <Folder name=".agents/" defaultOpen>
       <File name="skills-lock.json" note="committed" />
       <File name=".kask-state.json" note="git-excluded" />
-      <File name=".kask.lock" note="git-excluded" />
+      <File name=".kask.lock" note="git-excluded; exists only while a command runs" />
       <Folder name="skills/" defaultOpen>
         <File name="web-design-guidelines" target="~/.kask/store/trees/sha256-…" />
         <File name="anthropics" target="~/.kask/store/projections/sha256-…" />
@@ -27,7 +27,7 @@ icon: lock
 
 ## Self-Sufficient Lockfile (`.agents/skills-lock.json`)
 
-Commit `.agents/skills-lock.json` to version control. It records every active skill and router pack along with git locators, refs, commit SHAs, source paths, router strategies, and SHA-256 tree digests.
+Commit `.agents/skills-lock.json` to version control. It records every active skill and router pack along with source locators (git URL, local path, or well-known URL), refs, commit SHAs, source paths, delivery modes, router strategies, SHA-256 tree digests, and router-pack projection digests.
 
 On a clean machine or CI runner with an empty vault:
 
@@ -35,7 +35,7 @@ On a clean machine or CI runner with an empty vault:
 kask install --frozen
 ```
 
-`--frozen` fetches any missing snapshots into `~/.kask/store/trees/`, verifies every `treeDigest` matches, rebuilds projections deterministically, links detected adapters, and fails rather than silently rewriting the lockfile if anything drifts.
+`--frozen` fetches any missing snapshots into `~/.kask/store/trees/`, verifies every `treeDigest` matches, rebuilds projections deterministically, links detected or pinned adapters, and fails rather than silently rewriting the lockfile if the lockfile is missing or anything drifts. Skills pinned from a local path can only be refetched where that path exists.
 
 ## Local Ownership State (`.agents/.kask-state.json`)
 
@@ -45,20 +45,20 @@ Before writing or removing any path, `kask`:
 
 1. Takes an advisory lock (`.agents/.kask.lock` for projects, `~/.kask/vault.lock` for vault writes) so parallel commands don't race.
 2. Checks every destination path with `lstat`.
-3. Refuses to overwrite unowned files or locally edited `--copy` directories unless you pass `--force`.
+3. Refuses to overwrite or remove unowned files, managed symlinks replaced or repointed on disk, or locally edited `--copy` directories unless you pass `--force`.
 4. Builds copied or generated directories in a staging folder first, then swaps them into place.
 5. Removes empty adapter folders it created (such as `.claude/skills/`) when the last skill is deactivated.
 
 ## `.git/info/exclude` Without Touching `.gitignore`
 
-When `defaults.gitExclude` is enabled (the default), `kask` adds exact managed symlink paths plus `.agents/.kask-state.json` and `.agents/.kask.lock` to `.git/info/exclude`.
+When `defaults.gitExclude` is enabled (the default), `kask` adds exact managed symlink paths plus `.agents/.kask-state.json` and `.agents/.kask.lock` to `.git/info/exclude`, inside a `# >>> kask managed` … `# <<< kask managed` block it rewrites on every change.
 
 - Your repository's `.gitignore` is never edited.
 - Handwritten project skills in `.agents/skills/` and `--copy`-vendored skills remain visible to git.
 
 ## Diagnostics
 
-Run `kask doctor` anytime for a read-only check covering Agent Skills spec compliance, dangling symlinks, ownership conflicts, and lockfile or projection drift:
+Run `kask doctor` anytime for a read-only check covering Agent Skills spec compliance, store integrity, dangling symlinks, ownership conflicts, and lockfile or projection drift:
 
 ```sh
 kask doctor

@@ -238,7 +238,7 @@ export function Agents() {
               Works with the agents you already use.
             </h2>
             <p className={lede}>
-              Fifteen coding agents read{" "}
+              Twenty-three coding agents read{" "}
               <code className="font-mono text-[0.9em]">.agents/skills/</code> directly. Four others
               use their own directory, which kask links only if that tool is installed or pinned.
             </p>

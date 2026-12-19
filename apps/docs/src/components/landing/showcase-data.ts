@@ -215,6 +215,7 @@ export const showcaseSteps: ShowcaseStep[] = [
     command: "kask install --frozen",
     body: "On CI or a fresh clone, the lockfile fetches the exact pinned versions, verifies every hash, and recreates the links. Any mismatch fails instead of rewriting the lockfile.",
     vault: vault([
+      ["projects", "added"],
       ["store", "added"],
       ["trees", "added"],
       ["treePdf", "added"],

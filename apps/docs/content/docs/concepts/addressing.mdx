@@ -13,7 +13,7 @@ icon: compass
 | GitHub repository | `owner/repo` | `anthropics/skills` |
 | Other git host | `host/owner/repo` | `gitlab.com/acme/skills` |
 | Full git URL | `https://...` or `git@...` | `https://github.com/acme/skills.git` |
-| Local directory | `./path` or `/abs/path` | `./local-skill` |
+| Local directory | `./path`, `~/path`, or `/abs/path` | `./local-skill` |
 | Well-known skills site | `<domain>` or `https://<domain>[/<path>]` | `cloudflare.com` |
 | Specific skill | `<repo>#<skill-name>` | `anthropics/skills#frontend-design` |
 | Ref-pinned repo | `<repo>@<ref>` | `anthropics/skills@v1.2.0` |
@@ -37,10 +37,10 @@ kask add https://example.com/.well-known/agent-skills/index.json
 ```
 
 A bare domain, an `http(s)://` origin with no path, a single-segment non-git `http(s)://` URL, or
-any root or subpath URL under `/.well-known/agent-skills/` is parsed directly as a well-known
-source. For other non-git-host `http(s)://` URLs (without `.git`, `@ref`, or credentials), `kask add`
-probes `<url>/.well-known/agent-skills/index.json` (and `<url>/.well-known/skills/index.json`)
-before falling back to `git clone`.
+any root or subpath URL under `/.well-known/agent-skills/` (or the legacy `/.well-known/skills/`)
+is parsed directly as a well-known source. For other non-git-host `http(s)://` URLs (without
+`.git`, `@ref`, or credentials), `kask add` probes `<url>/.well-known/agent-skills/index.json` (and
+`<url>/.well-known/skills/index.json`) before falling back to `git clone`.
 
 Vault keys are `<host>/.well-known/agent-skills` for root sites and
 `<host>/<path>/.well-known/agent-skills` for subpath indexes — for example
@@ -50,14 +50,15 @@ Vault keys are `<host>/.well-known/agent-skills` for root sites and
 
 - kask reads the index (discovery schema `0.2.0`), downloads only the skills you select, and rejects
   any artifact whose SHA-256 differs from the index `digest`.
-- `.tar.gz` and `.zip` archives are unpacked with path-traversal, escaping-symlink, hard-link, and
-  size checks. Bundled scripts are never executed.
+- `.tar.gz`, `.tar`, and `.zip` archives are unpacked with path-traversal, escaping-symlink,
+  hard-link, and size checks. Bundled scripts are never executed.
 - Skills are pinned by their published digest instead of a git ref, so `@ref` is rejected.
   `skills-lock.json` records the artifact URL, letting `kask install --frozen` refetch it directly.
   If the publisher later replaces the file at that URL, the frozen install fails with a digest
   mismatch until you `kask update` and `kask upgrade`.
 - Sites still serving the legacy `0.1.0` index at `/.well-known/skills/` (no digests) are supported
-  with a warning; kask pins those skills by tree digest.
+  with a warning; kask pins those skills by tree digest. Indexes served over plain `http://` also
+  load with a warning, since their digests cannot detect tampering in transit.
 - `trust.hosts` and `trust.repos` in `config.json` govern well-known domains and subpath indexes
   the same way they govern git hosts and repos. In `strict` mode, artifacts hosted outside a
   path-scoped `trust.repos` subpath (including same-host endpoints like `/api/...` or another

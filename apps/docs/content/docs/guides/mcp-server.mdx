@@ -15,8 +15,8 @@ Every project operation enforces canonical `realpath` ancestor checks against pe
 - Pass one or more `--allow-root <dir>` flags when launching `kask mcp`, or set `KASK_MCP_ALLOWED_ROOTS` (separated by your OS path delimiter `:` / `;` or commas `,`).
 - Explicit `--allow-root` flags take precedence over `KASK_MCP_ALLOWED_ROOTS`.
 - When neither is provided, the server defaults to its launch `cwd` (unless `cwd` is `$HOME` or `/`, which are never allowed as implicit defaults or `projectDir` targets—pass `--allow-root <workspace>` explicitly when launching from `$HOME` or `/`).
-- Omitting `projectDir` on a project tool call defaults to the first allowed root.
-- Any `projectDir` outside the allowed roots is rejected with `BOUNDARY_VIOLATION` before touching disk.
+- Omitting `projectDir` on a project tool call defaults to the first allowed root; relative `projectDir` paths resolve against it.
+- Any `projectDir` outside the allowed roots is rejected with `BOUNDARY_VIOLATION` before any project files are read or written.
 
 ```sh
 kask mcp --allow-root ~/workspace --allow-root ~/oss
@@ -35,12 +35,12 @@ kask mcp --allow-root ~/workspace --allow-root ~/oss
   - `bundled` (default) — lists kask's own bundled skills (`skill://kask/SKILL.md`, `skill://kask-migrate-and-reroute/SKILL.md`) to keep context small even when `~/.kask/` holds hundreds of vault skills.
   - `active` — lists bundled skills plus active skills (including promoted router pack members) in allowed roots, projects registered in `~/.kask/projects.json` inside allowed roots, and any authorized `projectDir` accessed via MCP tools during the session. Emits `notifications/resources/list_changed` when MCP `project_use` or `project_unuse` updates them (unsolicited on `2025-11-25`, or subscribed via `subscriptions/listen` on `2026-07-28`; external CLI edits do not push notifications).
   - `vault` — lists all SEP-2640-conforming skills stored in `~/.kask/vault-lock.json`.
-  - `all` — lists bundled, active project, and vault skills together (deduplicated by URI).
-- **Lazy loading & integrity** — regardless of `--skills`, every SEP-2640-conforming vault and active project skill within `SKILL_LIMITS` (512 files / 16 MiB; dotfiles skipped) remains addressable via `skills/get`, `resources/read` (UTF-8 text or base64 binary `blob`), and `resources/directory/read` (`inode/directory` children). Store trees/projections and managed copies are verified against their recorded tree digests, and `resources/read` checks live file bytes against the published SHA-256 manifest. Non-conforming skills (for example, non-string YAML `metadata`) are omitted from `skillUri` and the Skills extension while remaining readable via `vault_inspect`.
+  - `all` — lists bundled, active project, and vault skills together (deduplicated by URI), and emits the same `notifications/resources/list_changed` as `active`.
+- **Lazy loading & integrity** — regardless of `--skills`, every SEP-2640-conforming vault and active project skill within `SKILL_LIMITS` (512 files / 16 MiB; dotfiles skipped) remains addressable via `skills/get`, `resources/read` (UTF-8 text or base64 binary `blob`), and `resources/directory/read` (`inode/directory` children). Store trees/projections and managed copies are verified against their recorded digests, and `resources/read` checks live file bytes against the published SHA-256 manifest. Non-conforming skills (for example, non-string YAML `metadata`) are omitted from `skillUri` and the Skills extension while remaining readable via `vault_inspect`.
 - **Progressive discovery via `skillUri`** — `vault_list`, `vault_search`, `vault_inspect`, `project_status`, and `project_use` attach each conforming skill's canonical `skill://...` URI:
   - Bundled: `skill://kask/SKILL.md`
-  - Vault (and unaliased flat active skills matching the current vault digest): `skill://vault/<repoKey>/<skillName>/SKILL.md`
-  - Active project projections (`--pack`, `--manual`, flat `--name` aliases, drifted pins, and self-contained copies): `skill://active/<projectSlug>/<publicName>/SKILL.md` where `<projectSlug>` is a stable `<basename>-<8-char-hash>` derived from the canonical project path.
+  - Vault (and unaliased flat active skills or router pack members matching the current vault digest): `skill://vault/<repoKey>/<skillName>/SKILL.md`
+  - Active project projections (`--pack`, `--manual`, flat `--name` aliases, drifted pins, and self-contained copies whose store tree is missing): `skill://active/<projectSlug>/<publicName>/SKILL.md` where `<projectSlug>` is a stable `<basename>-<8-char-hash>` derived from the canonical project path.
 
 ```sh
 kask mcp --allow-root ~/workspace --skills active
@@ -55,9 +55,9 @@ Register automatically for detected supported agents (<AgentLabel id="claude-cod
 kask setup --mcp --allow-root ~/workspace
 ```
 
-When `kask` is on `PATH` and resolves to the running binary, `kask setup --mcp` and `kask mcp config` write `{ command: "kask", args: ["mcp", ...] }` so future upgrades don't break registered paths (otherwise they fall back to the current runtime and script path).
+When `kask` is on `PATH` and resolves to the running binary, `kask setup --mcp` and `kask mcp config` write `{ command: "kask", args: ["mcp", ...] }` so future upgrades don't break registered paths. When run from an `npx`/`bunx`/`pnpm dlx` cache they write `npx -y @chocockc/kask mcp ...` (and `kask setup --mcp` notes that a global install starts faster); otherwise they fall back to the current runtime and script path.
 
-Or print ready-to-paste JSON for a specific client (`--agent` defaults to `claude`):
+Or print ready-to-paste JSON for a specific client (`--agent` defaults to `claude`, which also prints an equivalent `claude mcp add` command to stderr unless `--json` is set):
 
 <Tabs items={["Claude Code", "Cursor", "VS Code"]} groupId="mcp-client" persist>
   <Tab value="Claude Code">
@@ -110,7 +110,7 @@ Each match includes `skillUri`, `matchedFields`, `matchedTerms`, and, when the b
       description: "Search terms, OR-combined. Include synonyms and related technologies.",
     },
     limit: {
-      type: "number",
+      type: "integer",
       default: "20",
       description: "Maximum results to return (1–100).",
     },
@@ -194,7 +194,7 @@ Activate vault skills, repositories, or `@presets` inside an allowed project dir
     intoPack: {
       type: "boolean",
       default: "false",
-      description: "Add a skill inside an active router pack without top-level promotion.",
+      description: "Add a skill inside its repository's router pack without top-level promotion (creates a generated pack if none is active).",
     },
     name: {
       type: "string",
@@ -239,6 +239,6 @@ Deactivate skills or router packs from an allowed project directory (`idempotent
 
 ## Same-Turn Activation (`includeContent`)
 
-Passing `includeContent: true` to `project_use` populates a `contents` map in the response containing each activated skill's `SKILL.md` text alongside a `sameTurnNotice`. That lets an agent follow the newly activated skill immediately in the current turn while also installing the filesystem links for future turns.
+Passing `includeContent: true` to `project_use` populates a `contents` map in the response containing each activated skill's `SKILL.md` text, keyed by public name (every response also carries `agentPromptPickers.sameTurnNotice`). That lets an agent follow the newly activated skill immediately in the current turn while also installing the filesystem links for future turns.
 
 `project_use` and `project_status` report **filesystem installation** (`filesystem`) separately from **harness prompt-picker behavior** (`agentPromptPickers`, such as `/` or `$`), since prompt pickers and native invocation flags (`context: fork`, `$ARGUMENTS`) remain host-managed.

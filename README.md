@@ -6,16 +6,16 @@ Local-first skill package manager and MCP server for AI coding agents, built wit
 
 **Documentation:** [kask.chocology.dev](https://kask.chocology.dev)
 
-`kask` keeps downloaded [Agent Skills](https://agentskills.io/specification) in a **passive, repo-grouped vault** (`~/.kask/`) instead of dumping them into global `~/.agents/skills/`, activates only the skills relevant to each project, symlinks **only** to coding agents actually installed on your machine, and exposes progressive-disclosure vault search and activation over MCP.
+`kask` keeps downloaded [Agent Skills](https://agentskills.io/specification) in a **passive, repo-grouped vault** (`~/.kask/`) instead of dumping them into global `~/.agents/skills/`, activates only the skills relevant to each project, symlinks **only** to coding agents actually installed on your machine (or pinned in config), and exposes progressive-disclosure vault search, activation, and lazy skill loading over MCP.
 
 ## Why kask
 
-- **No implicit global pollution** — `kask add` fetches into the passive vault only; `~/.agents/skills/` is never modified unless you explicitly pass `-g` / `--global` or run `kask setup`.
+- **No implicit global pollution** — `kask add` fetches into the passive vault only; `~/.agents/skills/` is never modified unless you explicitly pass `-g` / `--global` or run `kask setup` / `kask implode`.
 - **Immutable content-addressed pins** — Every fetched skill snapshot lives under `~/.kask/store/trees/sha256-<digest>/`. Updating the vault or Project B never silently mutates Project A's pinned Markdown or binary assets.
 - **Reproducible lockfiles** — `.agents/skills-lock.json` is self-sufficient for `kask install --frozen` on CI or a clean machine with an empty vault.
 - **Zero phantom tool folders** — Universal agents (Codex, OpenCode, Gemini CLI, Cursor, GitHub Copilot, Zed, and more) read `.agents/skills/` directly. Non-universal adapters (`.claude/skills`, `.cline/skills`, etc.) are linked only when detected or explicitly pinned.
 - **Strict ownership & atomic writes** — Managed paths are tracked in git-excluded `.agents/.kask-state.json` and added as exact entries to `.git/info/exclude` (never mutating `.gitignore`). Unowned or locally modified files are never overwritten unless `--force` is passed.
-- **Direct 6-tool MCP server** — Agents can list, search (including `SKILL.md` bodies), inspect, activate (with `includeContent: true` for same-turn use), and remove skills inside explicit `--allow-root` boundaries.
+- **6-tool MCP server with Skills over MCP** — Agents can list, search (including `SKILL.md` bodies), inspect, activate (with `includeContent: true` for same-turn use), and deactivate skills inside `--allow-root` boundaries, and load any conforming vault skill lazily by its `skill://` URI via the MCP Skills Extension (SEP-2640).
 
 ## Requirements & Install
 
@@ -36,6 +36,8 @@ npx @chocockc/kask --help
 ```
 
 Update later with `kask self-update`, which uses whichever package manager you installed with. Uninstall everything with `kask implode`.
+
+Set up shell tab completion with `kask completion` (guided in a terminal), or `kask completion <bash|zsh|fish> --write` to add it to your shell startup file (fish: its completions directory); piped, `kask completion <shell>` prints the script (including `powershell`), and `--output-dir <path>` writes every shell's script into a directory.
 
 To build or link from source:
 
@@ -74,11 +76,11 @@ kask upgrade --diff
 kask install --frozen
 ```
 
-Every command supports `--json` for machine-readable output. In an interactive terminal, commands such as `kask setup`, `kask migrate`, `kask use`, `kask unuse`, `kask inspect`, `kask remove`, and `kask agents --configure` also offer guided fuzzy pickers and confirmation prompts (`-y` / `--yes` skips confirmations; scripts, CI, and `--json` stay strictly non-interactive).
+Every command supports `--json` for machine-readable output; errors then print `{ "code", "message" }` JSON on `stderr` and exit `1`, or `2` for usage errors (`PARSE`, `VALIDATION`, `COMMAND_NOT_FOUND`). In an interactive terminal, commands such as `kask setup`, `kask migrate`, `kask use`, `kask unuse`, `kask inspect`, `kask remove`, and `kask agents --configure` also offer guided fuzzy pickers and confirmation prompts (`-y` / `--yes` skips confirmations; scripts, CI, and `--json` stay strictly non-interactive).
 
 ## Addressing & Activation Modes
 
-- **Repository**: `owner/repo` (GitHub shorthand), `host/owner/repo`, full git URL (`https://...`, `git@...`), or local path (`./path`, `/abs/path`).
+- **Repository**: `owner/repo` (GitHub shorthand), `host/owner/repo`, full git URL (`https://...`, `git@...`), or local path (`./path`, `~/path`, `/abs/path`).
 - **Well-known skills site**: `<domain>` or `https://<domain>[/<path>]` for sites publishing [`/.well-known/agent-skills/`](https://github.com/cloudflare/agent-skills-discovery-rfc) at the root or under a subpath (e.g., `kask add cloudflare.com` or `kask add https://craftwork.design/skills/swiftui-pro`). Artifacts are verified against the index digest and pinned by it.
 - **Skill**: `<repo>#<skill-name>` (e.g., `vercel-labs/agent-skills#web-design-guidelines`). Slashes always mean `owner/repo`, never a skill name.
 - **Ref pinning**: `<repo>@<ref>` or `<repo>@<ref>#<skill-name>`.
@@ -146,7 +148,7 @@ Run `kask agents` (or `kask agents --all`) to inspect detection on your machine,
 
 ## MCP Server
 
-`kask mcp` serves 6 direct tools over stdio and enforces canonical `realpath` checks against `--allow-root` (repeatable, or `KASK_MCP_ALLOWED_ROOTS`, defaulting to the server's launch `cwd`):
+`kask mcp` serves 6 direct tools plus the MCP Skills Extension (`io.modelcontextprotocol/skills`, SEP-2640) over stdio and enforces canonical `realpath` checks against `--allow-root` (repeatable, or `KASK_MCP_ALLOWED_ROOTS`, defaulting to the server's launch `cwd` unless that is `$HOME` or `/`):
 
 | Tool | Purpose |
 | --- | --- |
@@ -156,6 +158,8 @@ Run `kask agents` (or `kask agents --all`) to inspect detection on your machine,
 | `project_status` | Show active skills, linked adapters, prompt pickers, and vault drift |
 | `project_use` | Activate skills/repos/`@presets` in an allowed project (`includeContent: true` returns `SKILL.md` for same-turn use) |
 | `project_unuse` | Deactivate skills or router packs from an allowed project |
+
+Every conforming skill carries a `skill://` URI loadable via `skills/get` and `resources/read`; `--skills <bundled|active|vault|all>` (or `KASK_MCP_SKILLS`, default `bundled`) only controls which skills `skills/list` and `resources/list` advertise.
 
 Print ready-to-paste agent config or register automatically for detected agents:
 
@@ -192,7 +196,7 @@ Prefix any command with `KASK_BYPASS=1` to bypass hooks or shell shims intention
 | **Vault** | `add`, `list` (`ls`), `search`, `inspect`, `outdated`, `update`, `remove` (`rm`), `vault restore`, `vault auto`, `gc` |
 | **Project** | `use`, `unuse`, `upgrade`, `install` (`i`), `status`, `doctor` |
 | **Integration & Migration** | `migrate`, `setup`, `mcp` (`mcp config`) |
-| **Configuration** | `agents`, `preset` (`list`, `set`, `remove`), `self-update`, `implode` |
+| **Configuration** | `config` (`list`, `get`, `set`, `unset`, `path`, `schema`), `agents`, `preset` (`list`, `set`, `remove`), `self-update`, `implode` |
 | **Utilities** | `help`, `completion`, `skills` |
 
 ## Filesystem Layout

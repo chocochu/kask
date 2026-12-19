@@ -46,8 +46,8 @@ No extra project folders are created for these agents. Global (`-g`) installs la
 
 <Callout type="info">
   **Environment overrides**: Detection and global config paths respect `$XDG_CONFIG_HOME` (OpenCode,
-  Amp, Goose, Devin, Kilo), `$PI_CODING_AGENT_DIR` (Pi, Oh My Pi), `$GROK_HOME`, `$KIMI_CODE_HOME`,
-  `$KILO_CONFIG_DIR`, and `$HERMES_HOME` when set.
+  Amp, Zed, Goose, Windsurf, Devin, Kilo), `$CODEX_HOME`, `$PI_CODING_AGENT_DIR` (Pi, Oh My Pi),
+  `$GROK_HOME`, `$KIMI_CODE_HOME`, `$KILO_CONFIG_DIR`, and `$HERMES_HOME` when set.
 </Callout>
 
 ## Adapter-Linked Agents
@@ -67,6 +67,8 @@ Adapter links are relative symlinks (`<adapter-skills-dir>/<skill>` → `../../.
 </Callout>
 
 ## Managing Detection & Adapters
+
+An agent counts as detected when its config directory exists (e.g. `~/.claude`) and, where `kask` knows one, a matching binary on `PATH`, settings file, or adapter global skills directory exists too.
 
 Inspect which agents `kask` detects on your machine:
 

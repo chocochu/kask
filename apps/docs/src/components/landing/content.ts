@@ -52,7 +52,7 @@ export const invariants = [
   },
   {
     title: "No folders for tools you don't use",
-    body: "Fifteen coding agents read `.agents/skills/` directly, so nothing extra is written for them. The four that use their own folder get relative symlinks only if that tool is installed on your machine or pinned in `config.json`.",
+    body: "Twenty-three coding agents read `.agents/skills/` directly, so nothing extra is written for them. The four that use their own folder get relative symlinks only if that tool is installed on your machine or pinned in `config.json`.",
     href: "/docs/guides/supported-agents",
     linkLabel: "Supported agents",
   },
@@ -64,7 +64,7 @@ export const invariants = [
   },
   {
     title: "Search and activate over MCP",
-    body: "Run `kask mcp --allow-root ~/code` so agents can search `~/.kask/` by name, tags, description, or `SKILL.md` body, read a skill, and activate what they need mid-task—only inside directories you allow.",
+    body: "Run `kask mcp --allow-root ~/code` so agents can search `~/.kask/` by name, tags, description, repository, or `SKILL.md` body, read a skill, and activate what they need mid-task—only inside directories you allow.",
     href: "/docs/guides/mcp-server",
     linkLabel: "MCP server",
     tools: mcpTools,

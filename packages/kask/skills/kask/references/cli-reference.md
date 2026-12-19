@@ -1,6 +1,6 @@
 # kask CLI Reference
 
-Every runnable command accepts global flags `--json` (structured stdout, JSON errors on stderr), `--color` / `--no-color`, and `-h` / `--help`.
+Every runnable command accepts global flags `--json` (result JSON on stdout, NDJSON for `vault auto --interval`; other output and `{ "code", "message" }` JSON errors on stderr), `--color` / `--no-color`, and `-h` / `--help`. The root command also takes `-v` / `--version`.
 
 When running in a non-interactive shell or agent tool call, pass explicit positional arguments and flags (plus `--yes` / `-y` on confirmation-enabled commands when needed).
 
@@ -8,7 +8,7 @@ When running in a non-interactive shell or agent tool call, pass explicit positi
 
 | Command | Usage & Key Flags | Guided TTY Behavior |
 | --- | --- | --- |
-| `add` | `kask add <source> [-s <skill-or-glob>...] [--exclude <pattern>...] [--all] [--pick] [-u\|--use] [-g\|--global] [--copy] [--flat] [--pack\|--pack=generate\|--pack=upstream] [--manual] [--name <name>] [--project <dir>] [--allow-untrusted] [--force]` | Missing `<source>` prompts for repo/path; a multi-skill repo without `-s`/`#skill`/`--all` asks "add all" vs "choose skills"; `--pick` jumps straight to the fuzzy `multifilter`. Non-TTY/`--json` adds all skills. |
+| `add` | `kask add <source> [-s <skill-or-glob>...] [--exclude <pattern>...] [--all] [--pick] [-u\|--use] [-g\|--global] [--copy] [--flat] [--pack\|--pack=generate\|--pack=upstream] [--pack-strategy <generate\|upstream>] [--manual] [--name <name>] [--project <dir>] [--allow-untrusted] [--force]` | Missing `<source>` prompts for repo/path; a multi-skill repo without `-s`/`#skill`/`--all` asks "add all" vs "choose skills"; `--pick` jumps straight to the fuzzy `multifilter`. Non-TTY/`--json` adds all skills. |
 | `list` (`ls`) | `kask list [group]` | Read-only table of local vault skills. |
 | `search` | `kask search [query...] [--limit <1..100>] [--project <dir>]` | Searches names, tags, descriptions, repos, and `SKILL.md` bodies; marks skills active in the project. Missing query prompts for search input. |
 | `inspect` | `kask inspect [ref] [--body\|--full]` | Missing `<ref>` or multi-skill repo ref opens fuzzy `filter` picker. |
@@ -23,7 +23,7 @@ When running in a non-interactive shell or agent tool call, pass explicit positi
 
 | Command | Usage & Key Flags | Guided TTY Behavior |
 | --- | --- | --- |
-| `use` | `kask use [targets...] [--pack\|--pack=generate\|--pack=upstream] [--flat] [--manual] [--copy] [--promote\|--no-promote] [--into-pack] [--name <name>] [-g\|--global] [--project <dir>] [--force]` | Missing targets opens fuzzy `multifilter` over presets, repos, and skills, then prompts router pack vs. flat for multi-skill repos. |
+| `use` | `kask use [targets...] [--pack\|--pack=generate\|--pack=upstream] [--pack-strategy <generate\|upstream>] [--flat] [--manual] [--copy] [--promote\|--no-promote] [--into-pack] [--name <name>] [-g\|--global] [--project <dir>] [--force]` | Missing targets opens fuzzy `multifilter` over presets, repos, and skills, then prompts router pack vs. flat for multi-skill repos. |
 | `unuse` | `kask unuse [targets...] [--unpromote] [--from-pack] [-g\|--global] [--project <dir>] [--force]` | Missing targets opens fuzzy `multifilter` over active entries (filtered for `--unpromote` / `--from-pack`). |
 | `upgrade` | `kask upgrade [--diff] [--dry-run] [-g\|--global] [--project <dir>] [--force] [-y\|--yes]` | Previews pending pin upgrades and confirms on TTY unless `-y`. |
 | `install` (`i`) | `kask install [--frozen] [-g\|--global] [--project <dir>] [--force]` | Restores exact pinned trees from `.agents/skills-lock.json` even with an empty vault. `--frozen` fails on missing lockfile or digest mismatch. |
@@ -34,20 +34,20 @@ When running in a non-interactive shell or agent tool call, pass explicit positi
 
 | Command | Usage & Key Flags | Guided TTY Behavior |
 | --- | --- | --- |
-| `setup` | `kask setup [--skills] [--mcp] [--hooks] [--shell <auto\|zsh\|bash\|fish>] [--write] [--all] [--allow-root <dir>...] [--dry-run] [--force] [-y\|--yes]` | Bare `kask setup` shows detected agents, lets you pick components (skills, MCP + allow-roots, hooks, shell shim), shows dry-run paths, and confirms before writing. |
+| `setup` | `kask setup [--skills] [--mcp] [--hooks] [--shell [auto\|zsh\|bash\|fish]] [--write] [--all] [--allow-root <dir>...] [--dry-run] [--force] [-y\|--yes]` | Bare `kask setup` shows detected agents, lets you pick components (skills, MCP + allow-roots, hooks, shell shim), shows dry-run paths, and confirms before writing. Non-TTY/`--json` runs need at least one of `--skills`, `--mcp`, `--hooks`, `--shell`, or `--all`. |
 | `migrate` | `kask migrate [--dry-run] [--apply] [--clean-links] [--include-external] [--project <dir>] [-y\|--yes]` | Bare `kask migrate` scans first, lets you choose import and/or clean-links, and confirms before applying. |
 | `mcp` | `kask mcp [--allow-root <dir>...] [--skills <bundled\|active\|vault\|all>]` | Serves 6 direct MCP tools and the MCP Skills Extension (`io.modelcontextprotocol/skills`, default `bundled`) over stdio (never pollutes stdout). |
 | `mcp config` | `kask mcp config [--agent <claude\|cursor\|vscode>] [--allow-root <dir>...] [--skills <bundled\|active\|vault\|all>]` | Prints client MCP JSON (and `claude mcp add` hint on stderr for Claude). |
-| `config` | `kask config [list\|ls\|get <key>\|set <key> <val...> [--empty]\|unset <key>\|path\|schema]` | Inspect or update `~/.kask/config.json` (and print its JSON Schema); no prompts. |
+| `config` | `kask config [list\|ls\|get <key>\|set <key> [values...] [--empty\|--clear]\|unset <key>\|path\|schema]` | Inspect or update `~/.kask/config.json` (and print its JSON Schema); bare `kask config` lists every key; no prompts. |
 | `agents` | `kask agents [--configure] [--pin <id>...] [--unpin <id>...] [--disable <id>...] [--enable <id>...] [--mode <auto\|pinned>] [--all]` | `--configure` walks through adapter mode, pinned adapters, and disabled adapters interactively. |
 | `preset list` (`ls`) | `kask preset list` | Lists named `@presets` in `~/.kask/config.json`. |
 | `preset set` | `kask preset set <name> [targets...]` | Missing `<name>` prompts via `prompts()`; missing targets opens fuzzy `multifilter` over vault. |
 | `preset remove` (`rm`) | `kask preset remove [name] [-y\|--yes]` | Missing `<name>` opens preset `select`; confirms deletion on TTY unless `-y`. |
 | `self-update` | `kask self-update [--dry-run]` | Updates kask via the package manager it was globally installed with (npm, pnpm, bun, yarn); no prompts. |
-| `implode` | `kask implode [--dry-run] [-y\|--yes]` | Uninstalls kask: removes setup integrations, vault skill links, and `KASK_HOME`, then the CLI. Lists first; confirms on TTY unless `-y`. |
-| `completion` | `kask completion <bash\|zsh\|fish\|powershell>` | Generates shell tab-completion scripts. |
-| `skills` | `kask skills [install\|repair\|uninstall] [--scope <project\|global>] [--all] [--agent <id>...] [--skill <name>...]` | CrustJS packaged skill link manager (for non-interactive setup, prefer `kask setup --skills`). |
+| `implode` | `kask implode [--dry-run] [-y\|--yes]` | Uninstalls kask: removes setup and completion integrations, vault skill links, and `KASK_HOME`, then the CLI. Lists first; confirms on TTY unless `-y`; non-TTY/`--json` runs without `-y` fail with `CONFIRMATION_REQUIRED`. |
+| `completion` | `kask completion [bash\|zsh\|fish\|powershell] [--write] [--output-dir <path>]` | On a TTY, picks a shell if omitted and offers to add completion to its startup file. Non-TTY/`--json` prints the script (shell required); `--write` adds it to the bash, zsh, or fish startup file without asking; `--output-dir` writes every shell's script into a directory. |
+| `skills` | `kask skills <install\|uninstall\|repair> [--scope <project\|global>]` (`install`/`uninstall` also take `--all` and `--skill <name>...`; `install` takes `--agent <id>...`) | CrustJS packaged skill link manager; under `--json` it prints no JSON result (human output goes to stderr). For non-interactive setup, prefer `kask setup --skills`. |
 
 ## Error Codes (`--json` stderr)
 
-`INVALID_REF`, `AMBIGUOUS_REF`, `NOT_FOUND`, `SPEC_INVALID`, `SECURITY_VIOLATION`, `TRUST_DENIED`, `OWNERSHIP_CONFLICT`, `COLLISION`, `FROZEN_LOCKFILE`, `DIGEST_MISMATCH`, `LOCK_TIMEOUT`, `FETCH_FAILED`, `BOUNDARY_VIOLATION`, `INVALID_ARGS`, `INVALID_SCHEMA`, `SELF_UPDATE_FAILED`, `UNINSTALL_FAILED`, `CONFIRMATION_REQUIRED`.
+`INVALID_REF`, `AMBIGUOUS_REF`, `NOT_FOUND`, `SPEC_INVALID`, `SECURITY_VIOLATION`, `TRUST_DENIED`, `OWNERSHIP_CONFLICT`, `COLLISION`, `FROZEN_LOCKFILE`, `DIGEST_MISMATCH`, `LOCK_TIMEOUT`, `FETCH_FAILED`, `BOUNDARY_VIOLATION`, `INVALID_ARGS`, `INVALID_SCHEMA`, `SELF_UPDATE_FAILED`, `UNINSTALL_FAILED`, `CONFIRMATION_REQUIRED` (exit `1`); `PARSE` (unknown flag or bad value), `VALIDATION` (missing/unexpected argument), `COMMAND_NOT_FOUND` (exit `2`).
