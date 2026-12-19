@@ -1,4 +1,4 @@
-import { readFile, realpath } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
@@ -13,6 +13,7 @@ import type { DetectedAgent, RuntimeEnv } from "../types";
 import {
   patchJsoncFileAtomic,
   readJsoncObjectOrEmpty,
+  readTextFileOrNull,
   resolveClaudeUserConfigPath,
   resolveCodexHome,
   resolveOpenCodeConfigPath,
@@ -316,7 +317,7 @@ export async function setupMcpConfigs(
   if (detectedIds.has("codex")) {
     const filePath = locations.codex;
 
-    const existing = await readFile(filePath, "utf8").catch(() => "");
+    const existing = (await readTextFileOrNull(filePath)) ?? "";
 
     const outsideFence = stripFencedBlock(existing, CODEX_MCP_MARKER_START, CODEX_MCP_MARKER_END);
 

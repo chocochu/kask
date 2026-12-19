@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
@@ -10,6 +9,7 @@ import type { DetectedAgent, RuntimeEnv } from "../types";
 import {
   patchJsoncFileAtomic,
   readJsoncObjectOrEmpty,
+  readTextFileOrNull,
   resolveClaudeConfigDir,
   resolveCodexHome,
   resolveXdgConfigHome,
@@ -297,7 +297,7 @@ export async function setupHooks(
     const filePath = getOpenCodePluginPath(options.env);
     const expected = generateOpenCodePluginSource();
 
-    const existing = await readFile(filePath, "utf8").catch(() => null);
+    const existing = await readTextFileOrNull(filePath);
 
     if (existing === expected) {
       actions.push({

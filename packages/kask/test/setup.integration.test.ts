@@ -433,7 +433,7 @@ describe("completion", () => {
         "export KEEP=1",
         "",
         "# >>> kask completion",
-        "(( $+functions[compdef] )) || { autoload -Uz compinit && compinit; }",
+        "(( $+functions[compdef] )) || { autoload -Uz compinit && compinit -i; }",
         '_kask_load() { eval "$(kask completion zsh)" && _kask "$@"; }',
         "compdef _kask_load kask",
         "# <<< kask completion",

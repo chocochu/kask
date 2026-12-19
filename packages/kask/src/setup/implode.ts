@@ -1,4 +1,4 @@
-import { lstat, readdir, readFile, readlink, realpath, rm } from "node:fs/promises";
+import { lstat, readdir, readlink, realpath, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import type { JSONPath } from "jsonc-parser/lib/esm/main.js";
@@ -11,7 +11,12 @@ import { reportProgress, runProgress } from "../core/progress";
 import type { RuntimeEnv } from "../types";
 import { readKnownProjects } from "../vault/catalog";
 import { COMPLETION_MARKER_END, COMPLETION_MARKER_START, getCompletionPath } from "./completion";
-import { patchJsoncFileAtomic, readJsoncObjectOrEmpty, removeFencedBlock } from "./fs";
+import {
+  patchJsoncFileAtomic,
+  readJsoncObjectOrEmpty,
+  readTextFileOrNull,
+  removeFencedBlock,
+} from "./fs";
 import { getHookLocations, getOpenCodePluginPath, stripKaskFromHookEntries } from "./hooks";
 import {
   CODEX_MCP_MARKER_END,
@@ -26,6 +31,7 @@ const KASK_HOME_MARKERS = [
   "config.json",
   "projects.json",
   "store",
+  "update-notifier.json",
   "vault",
   "vault-lock.json",
   "vault.lock",
@@ -51,9 +57,7 @@ function isInside(base: string, candidate: string) {
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }
 
-async function planJsoncFile(filePath: string, target: JsoncTarget) {
-  const { raw, data } = await readJsoncObjectOrEmpty(filePath);
-
+function computeJsoncPatches(data: Record<string, unknown>, target: JsoncTarget) {
   const patches: Array<{ path: JSONPath; value: unknown }> = [];
   const what = new Set<string>();
 
@@ -81,12 +85,28 @@ async function planJsoncFile(filePath: string, target: JsoncTarget) {
     what.add("kask reroute hook");
   }
 
+  return { patches, what };
+}
+
+async function planJsoncFile(filePath: string, target: JsoncTarget) {
+  const { data } = await readJsoncObjectOrEmpty(filePath);
+
+  const { patches, what } = computeJsoncPatches(data, target);
+
   if (patches.length === 0) return null;
 
   return {
     path: filePath,
     what: [...what].join(", "),
-    apply: () => patchJsoncFileAtomic(filePath, raw, patches),
+    apply: async () => {
+      const fresh = await readJsoncObjectOrEmpty(filePath);
+
+      const recomputed = computeJsoncPatches(fresh.data, target);
+
+      if (recomputed.patches.length === 0) return;
+
+      await patchJsoncFileAtomic(filePath, fresh.raw, recomputed.patches);
+    },
   } satisfies PlannedStep;
 }
 
@@ -101,12 +121,8 @@ const SHELL_BLOCKS: FencedBlock[] = [
   { start: COMPLETION_MARKER_START, end: COMPLETION_MARKER_END, what: "kask tab completion" },
 ];
 
-async function planFencedFile(filePath: string, blocks: ReadonlyArray<FencedBlock>) {
-  const existing = await readFile(filePath, "utf8").catch(() => null);
-
-  if (existing === null) return null;
-
-  let next = existing;
+function stripFencedBlocks(content: string, blocks: ReadonlyArray<FencedBlock>) {
+  let next = content;
   const what: string[] = [];
 
   for (const block of blocks) {
@@ -119,13 +135,36 @@ async function planFencedFile(filePath: string, blocks: ReadonlyArray<FencedBloc
     what.push(block.what);
   }
 
+  return { next, what };
+}
+
+async function planFencedFile(filePath: string, blocks: ReadonlyArray<FencedBlock>) {
+  const existing = await readTextFileOrNull(filePath);
+
+  if (existing === null) return null;
+
+  const { what } = stripFencedBlocks(existing, blocks);
+
   if (what.length === 0) return null;
 
   return {
     path: filePath,
     what: what.join(", "),
-    apply: () =>
-      next === "" ? rm(filePath, { force: true }) : writeTextFileAtomic(filePath, next),
+    apply: async () => {
+      const current = await readTextFileOrNull(filePath);
+
+      if (current === null) return;
+
+      const recomputed = stripFencedBlocks(current, blocks);
+
+      if (recomputed.what.length === 0) return;
+
+      if (recomputed.next === "") {
+        await rm(filePath, { force: true });
+      } else {
+        await writeTextFileAtomic(filePath, recomputed.next);
+      }
+    },
   } satisfies PlannedStep;
 }
 
@@ -167,11 +206,17 @@ async function planAgentConfigs(env: RuntimeEnv, warnings: string[]) {
     }
   }
 
-  steps.push(
-    await planFencedFile(mcp.codex, [
-      { start: CODEX_MCP_MARKER_START, end: CODEX_MCP_MARKER_END, what: "kask MCP server" },
-    ]),
-  );
+  try {
+    steps.push(
+      await planFencedFile(mcp.codex, [
+        { start: CODEX_MCP_MARKER_START, end: CODEX_MCP_MARKER_END, what: "kask MCP server" },
+      ]),
+    );
+  } catch (error) {
+    warnings.push(
+      `Skipped ${mcp.codex}: ${error instanceof Error ? error.message : String(error)}. Remove its kask entries by hand.`,
+    );
+  }
 
   const plugin = getOpenCodePluginPath(env);
 
@@ -185,12 +230,20 @@ async function planAgentConfigs(env: RuntimeEnv, warnings: string[]) {
     getShellRcPath("zsh", env),
     join(home, ".bashrc"),
     join(home, ".bash_profile"),
+    join(home, ".bash_login"),
+    join(home, ".profile"),
     getShellRcPath("fish", env),
     getCompletionPath("fish", env),
   ]);
 
   for (const rc of rcFiles) {
-    steps.push(await planFencedFile(rc, SHELL_BLOCKS));
+    try {
+      steps.push(await planFencedFile(rc, SHELL_BLOCKS));
+    } catch (error) {
+      warnings.push(
+        `Skipped ${rc}: ${error instanceof Error ? error.message : String(error)}. Remove its kask entries by hand.`,
+      );
+    }
   }
 
   return steps.filter((s) => s !== null);

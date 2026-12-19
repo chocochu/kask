@@ -1,11 +1,9 @@
-import { readFile } from "node:fs/promises";
-
 import { inspectAgents } from "../agents/detect";
 import { readConfig } from "../core/config";
 import { writeTextFileAtomic } from "../core/fs";
 import { runProgress, runStep } from "../core/progress";
 import type { KaskConfig, RuntimeEnv } from "../types";
-import { type SetupActionRecord, upsertFencedBlock } from "./fs";
+import { readTextFileOrNull, type SetupActionRecord, upsertFencedBlock } from "./fs";
 import { setupHooks } from "./hooks";
 import { setupMcpConfigs } from "./mcp";
 import {
@@ -122,7 +120,7 @@ export async function runSetup(options: RunSetupOptions) {
           const rcPath = getShellRcPath(resolvedShell, env);
 
           if (options.writeShell) {
-            const existing = await readFile(rcPath, "utf8").catch(() => "");
+            const existing = (await readTextFileOrNull(rcPath)) ?? "";
 
             const merged = upsertFencedBlock(
               existing,

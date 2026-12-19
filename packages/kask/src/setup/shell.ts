@@ -389,11 +389,19 @@ export function getShellRcPath(shell: ShellKind, env: RuntimeEnv = process.env) 
   if (shell === "bash") {
     if (process.platform === "darwin") {
       const bashProfile = join(home, ".bash_profile");
+      const bashLogin = join(home, ".bash_login");
+      const profile = join(home, ".profile");
       const bashrc = join(home, ".bashrc");
 
-      if (existsSync(bashProfile) || !existsSync(bashrc)) {
-        return bashProfile;
-      }
+      if (existsSync(bashProfile)) return bashProfile;
+
+      if (existsSync(bashLogin)) return bashLogin;
+
+      if (existsSync(profile)) return profile;
+
+      if (existsSync(bashrc)) return bashrc;
+
+      return bashProfile;
     }
 
     return join(home, ".bashrc");

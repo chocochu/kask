@@ -1,9 +1,8 @@
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { writeTextFileAtomic } from "../core/fs";
 import type { RuntimeEnv } from "../types";
-import { resolveXdgConfigHome, upsertFencedBlock } from "./fs";
+import { readTextFileOrNull, resolveXdgConfigHome, upsertFencedBlock } from "./fs";
 import { getShellRcPath, type ShellKind } from "./shell";
 
 export const COMPLETION_MARKER_START = "# >>> kask completion";
@@ -11,7 +10,7 @@ export const COMPLETION_MARKER_END = "# <<< kask completion";
 
 export const COMPLETION_LOADERS = {
   zsh: [
-    "(( $+functions[compdef] )) || { autoload -Uz compinit && compinit; }",
+    "(( $+functions[compdef] )) || { autoload -Uz compinit && compinit -i; }",
     '_kask_load() { eval "$(kask completion zsh)" && _kask "$@"; }',
     "compdef _kask_load kask",
   ].join("\n"),
@@ -28,10 +27,18 @@ export function getCompletionPath(shell: ShellKind, env: RuntimeEnv = process.en
     : getShellRcPath(shell, env);
 }
 
+function hasHandWrittenCompletion(content: string, shell: ShellKind) {
+  if (content.includes(COMPLETION_MARKER_START)) return false;
+
+  const target = `kask completion ${shell}`;
+
+  return content.split(/\r?\n/).some((line) => !/^\s*#/.test(line) && line.includes(target));
+}
+
 export async function planCompletion(shell: ShellKind, env: RuntimeEnv = process.env) {
   const path = getCompletionPath(shell, env);
 
-  const existing = await readFile(path, "utf8").catch(() => "");
+  const existing = (await readTextFileOrNull(path)) ?? "";
 
   const loader = COMPLETION_LOADERS[shell];
 
@@ -42,13 +49,27 @@ export async function planCompletion(shell: ShellKind, env: RuntimeEnv = process
     loader,
   );
 
-  const setUpByHand =
-    !existing.includes(COMPLETION_MARKER_START) && existing.includes(`kask completion ${shell}`);
+  const setUpByHand = hasHandWrittenCompletion(existing, shell);
 
   return {
     path,
     loader,
     installed: setUpByHand || !merged.changed,
-    write: () => writeTextFileAtomic(path, merged.content),
+    write: async () => {
+      const current = (await readTextFileOrNull(path)) ?? "";
+
+      if (hasHandWrittenCompletion(current, shell)) return;
+
+      const fresh = upsertFencedBlock(
+        current,
+        COMPLETION_MARKER_START,
+        COMPLETION_MARKER_END,
+        loader,
+      );
+
+      if (fresh.changed) {
+        await writeTextFileAtomic(path, fresh.content);
+      }
+    },
   };
 }

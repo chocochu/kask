@@ -65,6 +65,18 @@ export async function resolveOpenCodeConfigPath(env: RuntimeEnv) {
   return hasJsonc ? jsoncPath : join(dir, "opencode.json");
 }
 
+export async function readTextFileOrNull(filePath: string) {
+  try {
+    return await readFile(filePath, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") {
+      return null;
+    }
+
+    throw err;
+  }
+}
+
 export async function readJsoncObjectOrEmpty(filePath: string) {
   let raw: string;
 
@@ -140,7 +152,12 @@ export function upsertFencedBlock(
 
   if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
     const before = existing.slice(0, startIdx).replace(/\n+$/, "");
-    const after = existing.slice(endIdx + endMarker.length).replace(/^\n+/, "");
+
+    const after = existing
+      .slice(endIdx + endMarker.length)
+      .replace(/^\n+/, "")
+      .replace(/\n+$/, "");
+
     const parts = [before, block, after].filter((p) => p.length > 0);
 
     next = `${parts.join("\n\n")}\n`;
