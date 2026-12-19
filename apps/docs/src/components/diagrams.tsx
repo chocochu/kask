@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+
 import { AgentIcon, type AgentId } from "./agent-icons";
 import { TreeIcon } from "./files";
 

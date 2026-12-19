@@ -3,8 +3,9 @@
 import { Tabs } from "@base-ui/react/tabs";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
+
 import { AutoHeight } from "./auto-height";
-import { showcaseSteps, type ShowcaseStep, type TreeRow } from "./showcase-data";
+import { type ShowcaseStep, showcaseSteps, type TreeRow } from "./showcase-data";
 
 const kindIcons: Record<TreeRow["kind"], readonly string[]> = {
   dir: [

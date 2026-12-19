@@ -1,6 +1,8 @@
 import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
+
 import YAML from "yaml";
+
 import { KaskError } from "../core/errors";
 import { createDirSymlink } from "../core/fs";
 import { digestToDirName } from "../core/paths";
@@ -13,6 +15,7 @@ import {
   sanitizeSkillName,
 } from "../core/spec";
 import { assertTreePresent, putProjection } from "../core/store";
+import type { PackMemberRecord, RouterStrategy, RuntimeEnv } from "../types";
 import {
   inspectManualAgentsDir,
   linkSiblingEntries,
@@ -21,7 +24,6 @@ import {
   readTreeSkillMd,
   writeExclusiveFile,
 } from "./projection-fs";
-import type { PackMemberRecord, RouterStrategy, RuntimeEnv } from "../types";
 
 interface RouterProjectionResult {
   digest: string;

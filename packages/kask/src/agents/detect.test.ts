@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { readConfig } from "../core/config";
 import { getAgentCapability, needsAdapterLink, resolveAgentGlobalSkillsDir } from "./capabilities";
 import { buildAgentNotes, inspectAgents, resolveActiveAdapters } from "./detect";

@@ -1,11 +1,14 @@
 import { realpath } from "node:fs/promises";
+
 import { ProtocolError, ProtocolErrorCode, type Resource } from "@modelcontextprotocol/server";
 import {
-  SkillsExtension,
   type Skill,
+  SkillsExtension,
   type SkillSource,
 } from "@modelcontextprotocol/server/ext/skills";
+
 import { mapWithConcurrency } from "../../core/concurrency";
+import type { RuntimeEnv } from "../../types";
 import { readVaultLock } from "../../vault/catalog";
 import { isWithinCanonicalRoot } from "../boundary";
 import {
@@ -18,10 +21,10 @@ import {
   type SkillDescriptor,
 } from "./descriptors";
 import {
-  loadSkillFromDirectory,
-  readVerifiedSkillFile,
-  type LoadSkillResult,
   type LoadedSkillDir,
+  loadSkillFromDirectory,
+  type LoadSkillResult,
+  readVerifiedSkillFile,
 } from "./loader";
 import {
   canonicalizeSkillUri,
@@ -31,7 +34,6 @@ import {
   formatProjectSlug,
   type McpSkillsMode,
 } from "./uri";
-import type { RuntimeEnv } from "../../types";
 
 const PAGE_SIZE = 100;
 const LOAD_CONCURRENCY = 8;

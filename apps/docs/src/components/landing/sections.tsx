@@ -1,8 +1,9 @@
 import { Link } from "fumapress/client";
+
 import { AgentIcon, SUPPORTED_AGENTS } from "../agent-icons";
 import { KaskMark } from "../brand";
-import { invariants } from "./content";
 import { InlineCode } from "../inline-code";
+import { invariants } from "./content";
 import { InstallBox } from "./install-box";
 import { Reveal, RevealList, RevealListItem, Sequence, SequenceItem, SequenceLine } from "./motion";
 import { SkillDiscovery } from "./skill-discovery";

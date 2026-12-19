@@ -2,6 +2,7 @@ import { table } from "@crustjs/format";
 import { cyan, dim, green } from "@crustjs/style";
 import { defineCommand } from "crustjs";
 import { z } from "zod";
+
 import { getAgentCapability } from "../agents/capabilities";
 import { defaultConfig, readConfig, updateConfig } from "../core/config";
 import { KaskError } from "../core/errors";

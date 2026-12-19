@@ -1,12 +1,13 @@
 import { realpath, rm } from "node:fs/promises";
+
 import { throwIfAborted } from "../core/errors";
 import { runProgress } from "../core/progress";
 import { putTree } from "../core/store";
 import { getOwn } from "../schemas";
+import type { RuntimeEnv, VaultRepoRecord, VaultSkillRecord } from "../types";
 import { resolveLocalRepoIdentity } from "../vault/add";
 import { readVaultLock, withVaultLock, writeVaultLock } from "../vault/catalog";
 import type { LegacyLinkCandidate } from "./scan";
-import type { RuntimeEnv, VaultRepoRecord, VaultSkillRecord } from "../types";
 
 export interface MigrationApplyTarget {
   name: string;

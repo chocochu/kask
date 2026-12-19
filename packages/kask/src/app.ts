@@ -1,5 +1,5 @@
 import { createStore } from "@crustjs/store";
-import { Crust, defineExtension, execute, type AnyCrust, type ExecuteOptions } from "crustjs";
+import { type AnyCrust, Crust, defineExtension, execute, type ExecuteOptions } from "crustjs";
 import {
   confirmation,
   didYouMean,
@@ -9,11 +9,13 @@ import {
   nextSteps,
   noColor,
   updateNotifier,
-  version,
   type UpdateNotifierCacheAdapter,
+  version,
 } from "crustjs/extensions";
 import { prompts } from "crustjs/extensions/prompts";
 import { skills } from "crustjs/skills";
+
+import pkg from "../package.json" with { type: "json" };
 import { normalizeCliArgv } from "./argv";
 import { unuseCommand, upgradeCommand, useCommand } from "./commands/activate";
 import { addCommand } from "./commands/add";
@@ -39,7 +41,6 @@ import { rawOutput } from "./commands/vault-auto";
 import { getKaskHome } from "./core/paths";
 import { enterProgressScope } from "./core/progress";
 import { KASK_NPM_PACKAGE } from "./setup/mcp";
-import pkg from "../package.json" with { type: "json" };
 
 const KASK_VERSION = pkg.version;
 const KASK_DOCS_URL = "https://kask.chocology.dev";

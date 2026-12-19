@@ -1,11 +1,13 @@
 import { lstat, readdir, readlink } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+
 import { getProjectSkillsDir, getScopeRoot, getTreeDir } from "../core/paths";
 import { runProgress, runStep } from "../core/progress";
-import { displayRepo } from "../core/text";
 import { validateSkillDirectory } from "../core/spec";
 import { hasTree, verifyTree } from "../core/store";
+import { displayRepo } from "../core/text";
 import { getOwn } from "../schemas";
+import type { RuntimeEnv } from "../types";
 import { readVaultLock } from "../vault/catalog";
 import {
   checkDestinationOwnership,
@@ -14,7 +16,6 @@ import {
   readProjectState,
   resolveStateKeyPath,
 } from "./io";
-import type { RuntimeEnv } from "../types";
 
 interface DoctorIssue {
   severity: "error" | "warning";

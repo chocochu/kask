@@ -1,27 +1,28 @@
-import { mcp, toolResultFromOutcome, toolsFromSnapshot, type McpTool } from "@crustjs/mcp";
+import { mcp, type McpTool, toolResultFromOutcome, toolsFromSnapshot } from "@crustjs/mcp";
 import {
   McpServer,
   ProtocolError,
   ProtocolErrorCode,
   type Tool,
 } from "@modelcontextprotocol/server";
-import { StdioServerTransport, serveStdio } from "@modelcontextprotocol/server/stdio";
+import { serveStdio, StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import {
-  Crust,
-  run,
-  snapshot as snapshotApp,
   type AnyCrust,
   type CommandSnapshot,
+  Crust,
   type InvocationOptions,
+  run,
   type RunOutcome,
+  snapshot as snapshotApp,
 } from "crustjs";
 import { parseCommandInput, type RunInputPayload } from "crustjs/tooling";
+
+import type { RuntimeEnv } from "../types";
 import { resolveAllowedRoots } from "./boundary";
 import { createProjectMcpTools } from "./project-tools";
 import { createKaskSkillsSource, type KaskSkillsService } from "./skills/source";
-import { resolveMcpSkillsMode, type McpSkillsMode } from "./skills/uri";
+import { type McpSkillsMode, resolveMcpSkillsMode } from "./skills/uri";
 import { createVaultMcpTools } from "./vault-tools";
-import type { RuntimeEnv } from "../types";
 
 const OUTPUT_SCHEMA_UNMET =
   "The command finished without a JSON result for this tool's outputSchema; its stdout follows";

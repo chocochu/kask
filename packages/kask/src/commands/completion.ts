@@ -1,14 +1,16 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+
 import { confirm, select } from "@crustjs/prompts";
 import { dim, green } from "@crustjs/style";
-import { defineCommand, defineExtension, type CommandSnapshot } from "crustjs";
+import { type CommandSnapshot, defineCommand, defineExtension } from "crustjs";
 import {
   renderBashCompletion,
   renderFishCompletion,
   renderPowerShellCompletion,
   renderZshCompletion,
 } from "crustjs/completion";
+
 import { KaskError } from "../core/errors";
 import { COMPLETION_LOADERS, planCompletion } from "../setup/completion";
 import { detectUserShell } from "../setup/shell";

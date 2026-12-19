@@ -2,14 +2,15 @@ import { mapWithConcurrency } from "../core/concurrency";
 import { readConfig } from "../core/config";
 import { KaskError, throwIfAborted } from "../core/errors";
 import {
+  type GroupItemController,
   runProgress,
   runProgressGroup,
   runStep,
   sanitizeProgressTarget,
-  type GroupItemController,
 } from "../core/progress";
-import { displayRepo } from "../core/text";
 import { putTree, verifyTree } from "../core/store";
+import { displayRepo } from "../core/text";
+import type { KaskConfig, RuntimeEnv } from "../types";
 import { readVaultLock, rebuildVaultCatalog, withVaultLock } from "./catalog";
 import { fetchGitRepoToTemp } from "./git/index";
 import {
@@ -20,7 +21,6 @@ import {
   resolveContainedSkillDir,
 } from "./pinned";
 import { fetchPinnedWellKnownTree, parseWellKnownLocator } from "./site-pins";
-import type { KaskConfig, RuntimeEnv } from "../types";
 
 export interface PinnedSkillFetchRequest {
   source: {

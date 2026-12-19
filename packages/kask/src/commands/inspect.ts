@@ -2,6 +2,7 @@ import { table } from "@crustjs/format";
 import { bold, cyan, dim, green, red, yellow } from "@crustjs/style";
 import { defineCommand } from "crustjs";
 import { nextSteps } from "crustjs/extensions";
+
 import { formatTerminalValue, sanitizeTerminalLine } from "../core/text";
 import { runDoctor } from "../project/doctor";
 import { getProjectStatus } from "../project/status";

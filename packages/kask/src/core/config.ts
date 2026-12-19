@@ -1,7 +1,8 @@
 import { createStore, fileLock } from "@crustjs/store";
+
 import { KaskConfigSchema, PartialKaskConfigSchema, validateWithSchema } from "../schemas";
-import { getConfigPath, getKaskHome } from "./paths";
 import type { KaskConfig, RuntimeEnv } from "../types";
+import { getConfigPath, getKaskHome } from "./paths";
 
 export function defaultConfig(env: RuntimeEnv = process.env) {
   const config: KaskConfig = {

@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+
 import { parseAddress } from "../core/addressing";
 import { mapWithConcurrency } from "../core/concurrency";
 import { readConfig } from "../core/config";
@@ -6,17 +7,17 @@ import { computeTreeDigest, computeTreeFileDiff } from "../core/digest";
 import { KaskError, throwIfAborted } from "../core/errors";
 import { getTreeDir } from "../core/paths";
 import { reportProgress, runProgress, setProgressMessage } from "../core/progress";
-import { displayRepo } from "../core/text";
 import { hasTree, verifyTree } from "../core/store";
+import { displayRepo } from "../core/text";
 import { resolveGitOrWellKnownKey, WELL_KNOWN_REPO } from "../core/well-known-address";
 import { getOwn } from "../schemas";
+import type { KaskConfig, RuntimeEnv, VaultRepoRecord, VaultSkillRecord } from "../types";
 import { readVaultLock, withVaultLock, writeVaultLock } from "./catalog";
 import { fetchSource, storeDiscoveredSkills } from "./discover";
 import { checkUpstreamHead, needsGitInventoryRefresh } from "./git/index";
 import { DISCOVERY_VERSION } from "./git/tree";
 import { evaluateTrust, isLocalFilesystemLocator } from "./pinned";
 import { detectInstalledRouterSkill } from "./skill-match";
-import type { KaskConfig, RuntimeEnv, VaultRepoRecord, VaultSkillRecord } from "../types";
 
 const CHECK_UPDATES_CONCURRENCY = 6;
 const UPDATE_VAULT_CONCURRENCY = 4;

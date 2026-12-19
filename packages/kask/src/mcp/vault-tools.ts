@@ -1,9 +1,11 @@
 import { declareResult, defineCommand } from "crustjs";
+
 import { resolveVaultRef } from "../core/addressing";
 import { mapWithConcurrency } from "../core/concurrency";
 import { KaskError } from "../core/errors";
 import { readProjectLock } from "../project/io";
 import { getOwn } from "../schemas";
+import type { RuntimeEnv } from "../types";
 import { readVaultLock } from "../vault/catalog";
 import {
   activeSkillIds,
@@ -13,7 +15,6 @@ import {
 } from "../vault/query";
 import { assertAllowedProjectDir } from "./boundary";
 import type { KaskSkillsService } from "./skills/source";
-import type { RuntimeEnv } from "../types";
 
 const URI_CHECK_CONCURRENCY = 8;
 

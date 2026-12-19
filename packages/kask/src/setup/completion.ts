@@ -1,9 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { writeTextFileAtomic } from "../core/fs";
+import type { RuntimeEnv } from "../types";
 import { resolveXdgConfigHome, upsertFencedBlock } from "./fs";
 import { getShellRcPath, type ShellKind } from "./shell";
-import type { RuntimeEnv } from "../types";
 
 export const COMPLETION_MARKER_START = "# >>> kask completion";
 export const COMPLETION_MARKER_END = "# <<< kask completion";

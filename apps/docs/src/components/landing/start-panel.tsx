@@ -2,11 +2,12 @@
 
 import { Tabs } from "@base-ui/react/tabs";
 import { motion } from "motion/react";
-import { Fragment, useState, type ReactNode } from "react";
-import { AgentIcon, AGENT_MAP, type AgentId } from "../agent-icons";
-import { AutoHeight } from "./auto-height";
+import { Fragment, type ReactNode, useState } from "react";
+
+import { AGENT_MAP, AgentIcon, type AgentId } from "../agent-icons";
 import { CopyButton } from "../copy-button";
 import { InlineCode } from "../inline-code";
+import { AutoHeight } from "./auto-height";
 import { agentSetupParagraphs, agentSetupPrompt, quickstart } from "./content";
 
 type StartTab = "terminal" | "agent";

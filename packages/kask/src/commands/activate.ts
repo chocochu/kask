@@ -1,14 +1,16 @@
-import { bold, cyan, dim, green, yellow } from "@crustjs/style";
 import { multifilter } from "@crustjs/prompts";
+import { bold, cyan, dim, green, yellow } from "@crustjs/style";
 import { defineCommand } from "crustjs";
 import { confirmation, nextSteps } from "crustjs/extensions";
+
 import { readConfig } from "../core/config";
 import { KaskError } from "../core/errors";
 import { formatTerminalValue, sanitizeTerminalLine } from "../core/text";
 import { getProjectStatus } from "../project/status";
-import { syncProject, type SyncChange } from "../project/sync";
+import { type SyncChange, syncProject } from "../project/sync";
 import { unuseTargets } from "../project/unuse";
 import { useTargets } from "../project/use";
+import type { RouterStrategy } from "../types";
 import { readVaultLock } from "../vault/catalog";
 import {
   buildVaultTargetChoices,
@@ -18,7 +20,6 @@ import {
   promptWholeRepoActivationMode,
 } from "./interactive";
 import { displayPath, displayRepo, printActivation, printFileDiff } from "./output";
-import type { RouterStrategy } from "../types";
 
 function shortDigest(digest: string) {
   return digest.startsWith("sha256:") ? digest.slice(0, 19) : digest.slice(0, 12);

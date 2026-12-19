@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+
 import { expandTilde, getHomeDir } from "../core/paths";
-import { resolveXdgConfigHome } from "./fs";
 import type { RuntimeEnv } from "../types";
+import { resolveXdgConfigHome } from "./fs";
 
 export type ShellKind = "zsh" | "bash" | "fish";
 

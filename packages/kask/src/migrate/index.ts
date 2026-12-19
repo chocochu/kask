@@ -1,5 +1,6 @@
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
+
 import { computeTreeDigest } from "../core/digest";
 import {
   getBundledSkillsDir,
@@ -14,17 +15,17 @@ import { reportProgress, runStep } from "../core/progress";
 import { extractSkillTags, sanitizeSkillName, validateSkillDirectory } from "../core/spec";
 import { readProjectState } from "../project/io";
 import { getOwn } from "../schemas";
+import type { RuntimeEnv, VaultSkillRecord } from "../types";
 import { resolveLocalRepoIdentity } from "../vault/add";
 import { readVaultLock } from "../vault/catalog";
 import { applyMigrationImports, cleanDanglingAgentLinks } from "./apply";
 import {
+  type DiscoveredLockfileSource,
   isExternalManagedSymlink,
+  type LegacyLinkCandidate,
   scanLegacyAgentSymlinks,
   scanLegacyLockfiles,
-  type DiscoveredLockfileSource,
-  type LegacyLinkCandidate,
 } from "./scan";
-import type { RuntimeEnv, VaultSkillRecord } from "../types";
 
 interface MigrateItemPlan {
   name: string;

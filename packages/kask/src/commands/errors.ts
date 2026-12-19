@@ -1,7 +1,9 @@
 import { sep } from "node:path";
+
 import { bold, createStyle, cyan, red } from "@crustjs/style";
-import { CrustError, defineExtension, type CommandSnapshot, type OutputStream } from "crustjs";
+import { type CommandSnapshot, CrustError, defineExtension, type OutputStream } from "crustjs";
 import { isListed } from "crustjs/tooling";
+
 import { KaskError } from "../core/errors";
 import { getHomeDir, isFilesystemRoot } from "../core/paths";
 import { sanitizeTerminalLine, sanitizeTerminalText } from "../core/text";

@@ -1,10 +1,12 @@
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { getOwn } from "../schemas";
+import type { RuntimeEnv, VaultLock } from "../types";
 import { AMBIGUOUS_HINT, KaskError, VAULT_MISS_HINT } from "./errors";
 import { expandTilde } from "./paths";
 import { sanitizeSkillName } from "./spec";
 import { trimChar } from "./text";
-import { getOwn } from "../schemas";
 import {
   BARE_DOMAIN_RE,
   isHostLikeSegment,
@@ -14,7 +16,6 @@ import {
   WELL_KNOWN_REPO,
   wellKnownSource,
 } from "./well-known-address";
-import type { RuntimeEnv, VaultLock } from "../types";
 
 export type ParsedSource =
   | {

@@ -1,4 +1,5 @@
 import { join } from "node:path";
+
 import { buildAgentNotes, inspectAgents } from "../agents/detect";
 import { formatCanonicalSkillId, resolveVaultRef } from "../core/addressing";
 import { readConfig } from "../core/config";
@@ -7,10 +8,6 @@ import { getProjectSkillsDir, getScopeRoot } from "../core/paths";
 import { runStep, sanitizeProgressTarget } from "../core/progress";
 import { isValidSpecSkillName, sanitizeSkillName } from "../core/spec";
 import { getOwn } from "../schemas";
-import { readVaultLock } from "../vault/catalog";
-import { emptyProjectLock, readProjectLock, withProjectLock } from "./io";
-import { defaultPackPublicName } from "./pack-name";
-import { reconcileProject } from "./reconcile";
 import type {
   DeliveryMode,
   KaskConfig,
@@ -20,6 +17,10 @@ import type {
   RouterStrategy,
   RuntimeEnv,
 } from "../types";
+import { readVaultLock } from "../vault/catalog";
+import { emptyProjectLock, readProjectLock, withProjectLock } from "./io";
+import { defaultPackPublicName } from "./pack-name";
+import { reconcileProject } from "./reconcile";
 
 export interface UseTargetsOptions {
   projectDir?: string | undefined;
@@ -492,9 +493,6 @@ export async function useTargets(
           agentNotes,
         } satisfies UseTargetsResult;
       }),
-    {
-      done: (r) =>
-        `Activated ${r.activated.length} ${r.activated.length === 1 ? "entry" : "entries"}`,
-    },
+    { done: ({ activated: a }) => `Activated ${a.length} ${a.length === 1 ? "entry" : "entries"}` },
   );
 }

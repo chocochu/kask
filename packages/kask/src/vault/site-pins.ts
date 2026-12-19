@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { KaskError, throwIfAborted } from "../core/errors";
 import { putTree } from "../core/store";
 import {
@@ -8,6 +9,7 @@ import {
   WELL_KNOWN_OWNER,
   WELL_KNOWN_REPO,
 } from "../core/well-known-address";
+import type { KaskConfig, RuntimeEnv, VaultRepoRecord } from "../types";
 import { assertValidPinnedLocator, assertWellKnownArtifactTrusted } from "./pinned";
 import {
   type AssertUrl,
@@ -16,13 +18,12 @@ import {
   isHttpUrl,
   LEGACY_VERSION,
   loadWellKnownIndex,
-  MAX_INDEX_BYTES,
   materializeWellKnownSkill,
+  MAX_INDEX_BYTES,
   parseIndex,
   SHA256_RE,
   type WellKnownEntry,
 } from "./well-known";
-import type { KaskConfig, RuntimeEnv, VaultRepoRecord } from "../types";
 
 export function parseWellKnownLocator(locator: string) {
   const url = URL.parse(locator);

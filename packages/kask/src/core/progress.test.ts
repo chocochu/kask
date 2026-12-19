@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { stripVTControlCharacters } from "node:util";
+
 import { withTerminalIO } from "@crustjs/progress";
+
 import {
   emitProgressNote,
   reportProgress,

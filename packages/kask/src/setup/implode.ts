@@ -1,12 +1,16 @@
 import { lstat, readdir, readFile, readlink, realpath, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+
 import type { JSONPath } from "jsonc-parser/lib/esm/main.js";
+
 import { collectAllowedSkillRoots } from "../agents/detect";
 import { KaskError, throwIfAborted } from "../core/errors";
 import { writeTextFileAtomic } from "../core/fs";
 import { getHomeDir, getKaskHome, isFilesystemRoot } from "../core/paths";
 import { reportProgress, runProgress } from "../core/progress";
+import type { RuntimeEnv } from "../types";
 import { readKnownProjects } from "../vault/catalog";
+import { COMPLETION_MARKER_END, COMPLETION_MARKER_START, getCompletionPath } from "./completion";
 import { patchJsoncFileAtomic, readJsoncObjectOrEmpty, removeFencedBlock } from "./fs";
 import { getHookLocations, getOpenCodePluginPath, stripKaskFromHookEntries } from "./hooks";
 import {
@@ -15,9 +19,7 @@ import {
   getMcpConfigLocations,
   readJsonPath,
 } from "./mcp";
-import { COMPLETION_MARKER_END, COMPLETION_MARKER_START, getCompletionPath } from "./completion";
-import { SHELL_MARKER_END, SHELL_MARKER_START, getShellRcPath } from "./shell";
-import type { RuntimeEnv } from "../types";
+import { getShellRcPath, SHELL_MARKER_END, SHELL_MARKER_START } from "./shell";
 
 const KASK_HOME_MARKERS = [
   "bundled",

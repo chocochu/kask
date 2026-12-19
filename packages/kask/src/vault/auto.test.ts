@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { createBareGitSkillRepo, makeSkillMd } from "../../test/sandbox.test-utils";
 import { addToVault } from "./add";
 import {
   MAX_AUTO_INTERVAL_SECONDS,
@@ -9,11 +11,10 @@ import {
   parseIntervalSeconds,
   runVaultAutoLoop,
   runVaultAutoPass,
-  waitWithAbort,
   type VaultAutoPassResult,
+  waitWithAbort,
 } from "./auto";
 import { removeFromVault } from "./remove";
-import { createBareGitSkillRepo, makeSkillMd } from "../../test/sandbox.test-utils";
 
 const tempDirs: string[] = [];
 

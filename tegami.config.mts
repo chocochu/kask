@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
+
 import { PackagePublishTask, tegami } from "tegami";
 import type {
   PackagePublishTaskResult,

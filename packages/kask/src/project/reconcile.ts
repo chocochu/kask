@@ -1,5 +1,6 @@
 import { lstat, mkdir, rm } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
+
 import {
   collectAllowedSkillRoots,
   resolveActiveAdapters,
@@ -13,6 +14,14 @@ import { syncGitInfoExclude } from "../core/git-exclude";
 import { getProjectLockPath, getProjectSkillsDir, getProjectStatePath } from "../core/paths";
 import { reportProgress } from "../core/progress";
 import { assertTreePresent } from "../core/store";
+import type {
+  DeliveryMode,
+  KaskConfig,
+  ManagedPathRecord,
+  ProjectLock,
+  ProjectState,
+  RuntimeEnv,
+} from "../types";
 import { registerKnownProjectUnlocked, withVaultLock } from "../vault/catalog";
 import {
   assertDestinationWithinAllowedRoots,
@@ -24,20 +33,12 @@ import {
   ensureDirTrackingCreated,
   isDestinationWithinAllowedRoots,
   makeStateKey,
+  type OwnershipConflict,
   readProjectState,
   resolveStateKeyPath,
   writeJsonAtomic,
-  type OwnershipConflict,
 } from "./io";
 import { buildAliasProjection, buildManualProjection, buildRouterProjection } from "./projections";
-import type {
-  DeliveryMode,
-  KaskConfig,
-  ManagedPathRecord,
-  ProjectLock,
-  ProjectState,
-  RuntimeEnv,
-} from "../types";
 
 interface DesiredDestination {
   stateKey: string;

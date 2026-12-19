@@ -1,8 +1,10 @@
 import { lstat, readdir, readFile, readlink, realpath } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
+
 import YAML from "yaml";
-import { trimChar, trimEndChar } from "./text";
+
 import type { ParsedSkill, SkillFrontmatter, SpecValidationResult } from "../types";
+import { trimChar, trimEndChar } from "./text";
 
 const SKILL_NAME_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_SKILL_NAME_LENGTH = 64;

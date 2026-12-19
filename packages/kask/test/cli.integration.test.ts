@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { lstat, mkdir, readFile, readlink, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { readConfig } from "../src/core/config";
+import { readVaultLock } from "../src/vault/catalog";
+import { evaluateTrust } from "../src/vault/pinned";
 import {
   createBareGitSkillRepo,
   createTestSandbox,
   makeSkillMd,
   type TestSandbox,
 } from "./sandbox.test-utils";
-import { readVaultLock } from "../src/vault/catalog";
-import { evaluateTrust } from "../src/vault/pinned";
 
 const sandboxes: TestSandbox[] = [];
 

@@ -1,8 +1,9 @@
+import { defineDocs } from "fumadocs-mdx/macro";
 import { createPress, recommendedPreset, selectTreeRoot } from "fumapress";
 import { linkValidationPlugin } from "fumapress/plugins/link-validation";
 import takumiWasm from "fumapress/plugins/takumi.wasm";
 import { metaSchema, pageSchema } from "fumapress/schema";
-import { defineDocs } from "fumadocs-mdx/macro";
+
 import { KaskMark, OgCard } from "./src/components/brand";
 import { resolveDocIcon } from "./src/components/doc-icons";
 

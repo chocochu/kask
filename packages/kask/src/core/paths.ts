@@ -1,8 +1,9 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, parse, resolve } from "node:path";
-import { KaskError } from "./errors";
+
 import type { RuntimeEnv } from "../types";
+import { KaskError } from "./errors";
 
 function canonicalizeSyncOrResolve(absPath: string) {
   try {

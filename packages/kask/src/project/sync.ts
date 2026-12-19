@@ -6,11 +6,11 @@ import { getProjectLockPath, getScopeRoot, getTreeDir } from "../core/paths";
 import { reportProgress, runProgress, runStep } from "../core/progress";
 import { hasTree, verifyTree } from "../core/store";
 import { getOwn } from "../schemas";
-import { readVaultLock, registerKnownProjectUnlocked, withVaultLock } from "../vault/catalog";
+import type { ProjectLock, RuntimeEnv } from "../types";
 import { fetchPinnedSkillsToStore, type PinnedSkillFetchRequest } from "../vault/batch-fetch";
+import { readVaultLock, registerKnownProjectUnlocked, withVaultLock } from "../vault/catalog";
 import { readProjectLock, withProjectLock } from "./io";
 import { reconcileProject } from "./reconcile";
-import type { ProjectLock, RuntimeEnv } from "../types";
 
 export interface SyncChange {
   id: string;

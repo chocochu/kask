@@ -4,10 +4,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
+
 import { withTerminalIO } from "@crustjs/progress";
 import { createPromptIO } from "@crustjs/prompts/testing";
-import { captureExecute, withEnv, type CapturedExecute } from "crustjs/testing";
+import { type CapturedExecute, captureExecute, withEnv } from "crustjs/testing";
 import type { InteractiveKey, InteractiveRun } from "crustjs/testing/interactive";
+
 import { createApp, executeKask } from "../src/app";
 import { normalizeCliArgv } from "../src/argv";
 

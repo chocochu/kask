@@ -1,5 +1,7 @@
 [fmt]
 printWidth = 100
+sortImports = true
+sortPackageJson = true
 ignorePatterns = [
   "packages/kask/skills/**",
   "README.md",

@@ -1,5 +1,6 @@
 import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
+
 import { throwIfAborted } from "../core/errors";
 import { getHomeDir } from "../core/paths";
 import { reportProgress, runProgress, runStep } from "../core/progress";
@@ -9,9 +10,9 @@ import {
   removeStoredProjection,
   removeStoredTree,
 } from "../core/store";
+import type { RuntimeEnv } from "../types";
 import { readKnownProjects, readVaultLock, withVaultLock } from "../vault/catalog";
 import { readProjectLock, readProjectState } from "./io";
-import type { RuntimeEnv } from "../types";
 
 interface GcResult {
   dryRun: boolean;

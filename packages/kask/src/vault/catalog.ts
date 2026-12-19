@@ -1,5 +1,6 @@
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, unlink } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+
 import { KaskError } from "../core/errors";
 import { createDirSymlink, writeJsonAtomic } from "../core/fs";
 import { withFileLock } from "../core/lock";
@@ -11,7 +12,7 @@ import {
   getVaultDir,
   getVaultLockPath,
 } from "../core/paths";
-import { KnownProjectsRegistrySchema, VaultLockSchema, parsePersistedJson } from "../schemas";
+import { KnownProjectsRegistrySchema, parsePersistedJson, VaultLockSchema } from "../schemas";
 import type { KnownProjectsRegistry, RuntimeEnv, VaultLock, VaultRepoRecord } from "../types";
 
 function emptyVaultLock() {

@@ -2,15 +2,17 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { ProtocolError } from "@modelcontextprotocol/server";
 import { DIRECTORY_MIME_TYPE } from "@modelcontextprotocol/server/ext/skills";
+
 import { getVaultLockPath } from "../../core/paths";
 import { putTree } from "../../core/store";
 import { useTargets } from "../../project/use";
+import type { RuntimeEnv, VaultLock } from "../../types";
 import { writeVaultLock } from "../../vault/catalog";
 import { createKaskSkillsSource } from "./source";
 import { encodeSkillCursor, formatProjectSlug, formatVaultSkillUri } from "./uri";
-import type { RuntimeEnv, VaultLock } from "../../types";
 
 const tempDirs: string[] = [];
 

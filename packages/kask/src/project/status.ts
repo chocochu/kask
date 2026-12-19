@@ -1,5 +1,6 @@
 import { lstat, readdir, readlink, stat } from "node:fs/promises";
 import { join } from "node:path";
+
 import {
   buildAgentNotes,
   filterActiveAdapters,
@@ -10,9 +11,9 @@ import { readConfig } from "../core/config";
 import { getProjectSkillsDir, getScopeRoot } from "../core/paths";
 import { reportProgress, runStep } from "../core/progress";
 import { getOwn } from "../schemas";
+import type { DeliveryMode, RuntimeEnv } from "../types";
 import { readVaultLock } from "../vault/catalog";
 import { makeStateKey, readProjectLock, readProjectState } from "./io";
-import type { DeliveryMode, RuntimeEnv } from "../types";
 
 interface ExternalSkillEntry {
   name: string;

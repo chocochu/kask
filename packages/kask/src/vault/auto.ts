@@ -1,13 +1,13 @@
 import { KaskError, throwIfAborted } from "../core/errors";
 import { emitProgressNote, runProgress } from "../core/progress";
 import { displayRepo } from "../core/text";
+import type { RuntimeEnv } from "../types";
 import {
+  type CheckRepoResult,
   checkVaultUpdates,
   updateVault,
-  type CheckRepoResult,
   type VaultSkillUpdateDiff,
 } from "./maintain";
-import type { RuntimeEnv } from "../types";
 
 export const MIN_AUTO_INTERVAL_SECONDS = 60;
 export const MAX_AUTO_INTERVAL_SECONDS = 604_800;

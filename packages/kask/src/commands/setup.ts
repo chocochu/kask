@@ -2,6 +2,7 @@ import { confirm, input, multiselect, select } from "@crustjs/prompts";
 import { bold, cyan, dim, green } from "@crustjs/style";
 import { defineCommand } from "crustjs";
 import { confirmation, nextSteps } from "crustjs/extensions";
+
 import { inspectAgents } from "../agents/detect";
 import { readConfig } from "../core/config";
 import { KaskError } from "../core/errors";

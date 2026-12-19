@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { parseAddress } from "../core/addressing";
 import { assertWellKnownArtifactTrusted, evaluateTrust, isTrustAllowlisted } from "./pinned";
 import { parseWellKnownLocator } from "./site-pins";

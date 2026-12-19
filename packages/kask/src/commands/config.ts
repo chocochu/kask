@@ -3,6 +3,7 @@ import { multiselect, select } from "@crustjs/prompts";
 import { bold, dim, green } from "@crustjs/style";
 import { defineCommand } from "crustjs";
 import type {} from "crustjs/extensions/prompts";
+
 import { getAgentCapability, resolveAgentGlobalSkillsDir } from "../agents/capabilities";
 import { inspectAgents } from "../agents/detect";
 import { readConfig, updateConfig } from "../core/config";

@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+
 import { x } from "tinyexec";
+
 import { writeTextFileAtomic } from "./fs";
 import { withFileLock } from "./lock";
 import { toPosixPath } from "./paths";

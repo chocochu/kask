@@ -3,8 +3,10 @@ import { lstat, mkdtemp, readFile, readlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
+
 import { zipSync } from "fflate";
 import { packTar, type TarHeader } from "modern-tar";
+
 import { extractSkillArchive, MAX_UNPACKED_BYTES } from "./archive";
 
 const SKILL_MD = "---\nname: demo\ndescription: Demo skill.\n---\n\n# Demo\n";

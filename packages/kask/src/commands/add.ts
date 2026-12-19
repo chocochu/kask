@@ -3,15 +3,16 @@ import { bold, cyan, green, yellow } from "@crustjs/style";
 import { defineCommand } from "crustjs";
 import { nextSteps } from "crustjs/extensions";
 import type {} from "crustjs/extensions/prompts";
+
 import { KaskError, throwIfAborted } from "../core/errors";
 import { formatTerminalIdentifier, formatTerminalValue } from "../core/text";
 import { useTargets } from "../project/use";
+import type { RouterStrategy } from "../types";
 import { addToVault } from "../vault/add";
 import { useCommand } from "./activate";
 import { inspectCommand } from "./browse";
 import { canGuide, isJsonOutput, isTerminalSafeArg, truncateHint } from "./interactive";
 import { displayRepo, formatRows, plural, printActivation } from "./output";
-import type { RouterStrategy } from "../types";
 
 export const addCommand = defineCommand(
   "add",

@@ -1,9 +1,11 @@
 import { realpath } from "node:fs/promises";
-import { relative, isAbsolute } from "node:path";
+import { isAbsolute, relative } from "node:path";
+
 import { x } from "tinyexec";
+
 import { KaskError, throwIfAborted } from "../core/errors";
-import { isEphemeralCachePath, KASK_NPM_PACKAGE } from "./mcp";
 import type { RuntimeEnv } from "../types";
+import { isEphemeralCachePath, KASK_NPM_PACKAGE } from "./mcp";
 
 export type InstallMethod = "npm" | "pnpm" | "bun" | "yarn" | "ephemeral" | "source" | "unknown";
 

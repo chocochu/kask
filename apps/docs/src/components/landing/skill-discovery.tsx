@@ -2,7 +2,8 @@
 
 import { Tabs } from "@base-ui/react/tabs";
 import { motion, useInView, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import {
   CodeBlock,
@@ -21,15 +22,16 @@ import {
   TraceTitle,
 } from "@/components/ui/trace";
 import { cn } from "@/lib/utils";
+
 import { KaskMark } from "../brand";
 import { InlineCode } from "../inline-code";
 import {
+  type Candidate,
+  type DiscoveryProject,
   discoveryProjects,
   linkedSkills,
   shelfSize,
   skillRepo,
-  type Candidate,
-  type DiscoveryProject,
   type ToolPart,
   type TranscriptPart,
 } from "./discovery-data";

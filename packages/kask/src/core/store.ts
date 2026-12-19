@@ -1,5 +1,7 @@
 import { chmod, lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
+
+import type { RuntimeEnv } from "../types";
 import { computeTreeDigest, copySkillTree } from "./digest";
 import { KaskError } from "./errors";
 import {
@@ -11,7 +13,6 @@ import {
   getStoreTreesDir,
   getTreeDir,
 } from "./paths";
-import type { RuntimeEnv } from "../types";
 
 async function pathExists(p: string) {
   try {

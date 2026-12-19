@@ -1,14 +1,15 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { KaskError, throwIfAborted } from "../../core/errors";
 import { reportProgress } from "../../core/progress";
-import { assertSafeGitRef, buildGitArgsWithAuth, execQuiet, looksLikeCommitSha } from "./exec";
-import { extractGitTreeFromBareRepo } from "./objects";
+import type { KaskConfig, RuntimeEnv, VaultRepoRecord } from "../../types";
 import { assertValidPinnedLocator, isGitRepositoryPath } from "../pinned";
 import { checkWellKnownUpstream } from "../site-pins";
+import { assertSafeGitRef, buildGitArgsWithAuth, execQuiet, looksLikeCommitSha } from "./exec";
+import { extractGitTreeFromBareRepo } from "./objects";
 import { DISCOVERY_VERSION } from "./tree";
-import type { KaskConfig, RuntimeEnv, VaultRepoRecord } from "../../types";
 
 type BareGitRunner = (args: ReadonlyArray<string>) => ReturnType<typeof execQuiet>;
 

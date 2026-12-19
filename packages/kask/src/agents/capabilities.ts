@@ -1,4 +1,5 @@
 import { join } from "node:path";
+
 import { getHomeDir } from "../core/paths";
 import type { AgentCapability, RuntimeEnv } from "../types";
 

@@ -1,12 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { declareResult, defineCommand } from "crustjs";
+
 import { getProjectStatus } from "../project/status";
 import { unuseTargets } from "../project/unuse";
 import { useTargets } from "../project/use";
+import type { RouterStrategy, RuntimeEnv } from "../types";
 import { assertAllowedProjectDir } from "./boundary";
 import type { KaskSkillsService } from "./skills/source";
-import type { RouterStrategy, RuntimeEnv } from "../types";
 
 export function createProjectMcpTools(
   allowedRoots: ReadonlyArray<string>,

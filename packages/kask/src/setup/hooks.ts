@@ -1,9 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+
 import type { JSONPath } from "jsonc-parser/lib/esm/main.js";
+
 import { writeTextFileAtomic } from "../core/fs";
 import { getHomeDir } from "../core/paths";
+import type { DetectedAgent, RuntimeEnv } from "../types";
 import {
   patchJsoncFileAtomic,
   readJsoncObjectOrEmpty,
@@ -13,7 +16,6 @@ import {
   type SetupActionRecord,
 } from "./fs";
 import { resolveCliLaunch } from "./mcp";
-import type { DetectedAgent, RuntimeEnv } from "../types";
 
 const CURSOR_SHELL_MATCHER =
   "(^|[;&|(])\\s*(sudo\\s+)?(((npx|pnpx|bunx|pnpm\\s+dlx|bun\\s+x|yarn\\s+dlx|npm\\s+exec)(\\s+-\\S+)*\\s+skills(@\\S+)?)|skills)\\s+(add|install|i|update|remove|rm|find|search|list|ls|check)([\\s;&|)]|$)";

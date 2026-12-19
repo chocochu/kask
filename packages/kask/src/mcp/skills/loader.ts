@@ -2,18 +2,20 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
+
 import {
   ProtocolError,
   ProtocolErrorCode,
-  ResourceNotFoundError,
   type Resource,
+  ResourceNotFoundError,
 } from "@modelcontextprotocol/server";
 import {
   DIRECTORY_MIME_TYPE,
+  type Skill,
   SKILL_LIMITS,
   skillEntry,
-  type Skill,
 } from "@modelcontextprotocol/server/ext/skills";
+
 import {
   isInsideDir,
   isWithinOrEqualDir,

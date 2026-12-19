@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
+
 import { parseAddress, type ParsedSource } from "../core/addressing";
 import { readConfig } from "../core/config";
 import { KaskError, throwIfAborted } from "../core/errors";
@@ -7,6 +8,13 @@ import { runStep, sanitizeProgressTarget } from "../core/progress";
 import { displayRepo } from "../core/text";
 import { parseSubpathWellKnownCandidate } from "../core/well-known-address";
 import { getOwn } from "../schemas";
+import type {
+  KaskConfig,
+  RuntimeEnv,
+  VaultLock,
+  VaultRepoRecord,
+  VaultSkillRecord,
+} from "../types";
 import { readVaultLock, withVaultLock, writeVaultLock } from "./catalog";
 import { fetchSource, storeDiscoveredSkills } from "./discover";
 import { DISCOVERY_VERSION } from "./git/tree";
@@ -23,13 +31,6 @@ import {
   type SkillCatalogView,
 } from "./skill-match";
 import { errorMessage, loadWellKnownIndex } from "./well-known";
-import type {
-  KaskConfig,
-  RuntimeEnv,
-  VaultLock,
-  VaultRepoRecord,
-  VaultSkillRecord,
-} from "../types";
 
 export function resolveLocalRepoIdentity(
   vault: VaultLock,

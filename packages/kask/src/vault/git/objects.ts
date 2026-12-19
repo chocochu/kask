@@ -1,15 +1,16 @@
 import { spawn } from "node:child_process";
-import { chmod, mkdir, open, symlink, writeFile, type FileHandle } from "node:fs/promises";
+import { chmod, type FileHandle, mkdir, open, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+
 import { KaskError, throwIfAborted } from "../../core/errors";
 import { execGitLsTree } from "./exec";
 import {
   assertNoPathCollisions,
   decodeUtf8Strict,
   filterEntriesByExplicitPaths,
+  type GitTreeEntry,
   parseLsTreeOutput,
   selectRelevantTreeEntries,
-  type GitTreeEntry,
 } from "./tree";
 
 const MAX_TREE_FILES = 20_000;

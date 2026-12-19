@@ -6,6 +6,7 @@ import {
   CodeBlockTabsTrigger,
   Pre,
 } from "fumadocs-ui/components/codeblock";
+
 import { installCommands, packageManagers } from "./content";
 
 export function InstallBox() {

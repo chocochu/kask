@@ -1,10 +1,11 @@
 import {
-  forEachChild,
-  parse as parseBash,
   type Command,
   type CommandArgument,
+  forEachChild,
+  parse as parseBash,
   type SyntaxNode,
 } from "unbash";
+
 import type { RuntimeEnv } from "./types";
 
 export type HookAgent = "claude-code" | "cursor" | "codex" | "gemini-cli" | "opencode";

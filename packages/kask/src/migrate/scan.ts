@@ -1,6 +1,8 @@
 import { lstat, readdir, readFile, readlink, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+
 import { parse as parseToml } from "smol-toml";
+
 import { AGENT_CAPABILITIES, resolveAgentGlobalSkillsDir } from "../agents/capabilities";
 import {
   getBundledSkillsDir,

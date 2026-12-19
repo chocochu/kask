@@ -1,13 +1,15 @@
 import { lstat, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+
 import {
   applyEdits,
+  type JSONPath,
   modify,
   parse as parseJsonc,
-  printParseErrorCode,
-  type JSONPath,
   type ParseError,
+  printParseErrorCode,
 } from "jsonc-parser/lib/esm/main.js";
+
 import { writeTextFileAtomic } from "../core/fs";
 import { getHomeDir } from "../core/paths";
 import type { RuntimeEnv } from "../types";

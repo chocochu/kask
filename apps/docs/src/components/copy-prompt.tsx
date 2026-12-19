@@ -1,6 +1,7 @@
 "use client";
 
 import { MotionConfig } from "motion/react";
+
 import { CopyButton } from "./copy-button";
 import { InlineCode } from "./inline-code";
 

@@ -1,14 +1,15 @@
 import { resolve } from "node:path";
+
 import { formatCanonicalSkillId, parseAddress, resolveVaultRef } from "../core/addressing";
 import { readConfig } from "../core/config";
 import { AMBIGUOUS_HINT, KaskError } from "../core/errors";
 import { getProjectLockPath, getScopeRoot } from "../core/paths";
 import { runStep, sanitizeProgressTarget } from "../core/progress";
 import { BARE_DOMAIN_RE, resolveGitOrWellKnownKey } from "../core/well-known-address";
+import type { ProjectLock, RuntimeEnv } from "../types";
 import { readVaultLock } from "../vault/catalog";
 import { readProjectLock, withProjectLock } from "./io";
 import { reconcileProject } from "./reconcile";
-import type { ProjectLock, RuntimeEnv } from "../types";
 
 export interface UnuseOptions {
   projectDir?: string | undefined;

@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
 import { HomeLayout } from "fumadocs-ui/layouts/home";
 import { getPressContext, type WakuRouteProps } from "fumapress";
+import type { ReactNode } from "react";
+
 import type { app } from "../../press.config";
 
 export default async function Layout({

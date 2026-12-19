@@ -1,11 +1,12 @@
 import { lstat, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
+
 import { parseAddress, type ParsedSource } from "../core/addressing";
-import { isWellKnownOwner, WELL_KNOWN_OWNER } from "../core/well-known-address";
 import { KaskError } from "../core/errors";
 import { trimEndChar } from "../core/text";
-import { parseWellKnownLocator } from "./site-pins";
+import { isWellKnownOwner, WELL_KNOWN_OWNER } from "../core/well-known-address";
 import type { KaskConfig } from "../types";
+import { parseWellKnownLocator } from "./site-pins";
 
 export async function isGitRepositoryPath(absPath: string) {
   try {

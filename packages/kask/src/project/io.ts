@@ -1,5 +1,6 @@
 import { lstat, mkdir, readFile, readlink, realpath, rename, rm, rmdir } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+
 import { computeTreeDigest, copySkillTree, hasGitMetadata } from "../core/digest";
 import { KaskError } from "../core/errors";
 import { createDirSymlink, writeJsonAtomic } from "../core/fs";
@@ -12,7 +13,7 @@ import {
   toPosixPath,
 } from "../core/paths";
 import { isValidSpecSkillName } from "../core/spec";
-import { ProjectLockSchema, ProjectStateSchema, parsePersistedJson } from "../schemas";
+import { parsePersistedJson, ProjectLockSchema, ProjectStateSchema } from "../schemas";
 import type { ProjectLock, ProjectState } from "../types";
 
 export function emptyProjectLock() {

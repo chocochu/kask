@@ -1,7 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { writeSync } from "node:fs";
 import { isatty } from "node:tty";
+
 import { progress, progressGroup, spinner, type TerminalOutput } from "@crustjs/progress";
+
 import { displayRepo, formatTerminalValue } from "./text";
 
 interface ActiveSink {
@@ -70,23 +72,19 @@ function isCiEnv(env: Readonly<Record<string, string | undefined>> = process.env
   return Boolean(ci) && ci !== "0" && ci?.toLowerCase() !== "false";
 }
 
-function isDumbTerm(env: Readonly<Record<string, string | undefined>> = process.env) {
-  return (env.TERM ?? "").trim().toLowerCase() === "dumb";
-}
+const isDumbTerm = (env: Readonly<Record<string, string | undefined>> = process.env) =>
+  (env.TERM ?? "").trim().toLowerCase() === "dumb";
 
 function redactUrl(raw: string) {
   const parsed = URL.parse(raw);
 
   if (!parsed) return raw;
 
-  const cleanPath = parsed.pathname === "/" ? "" : parsed.pathname;
-
-  return `${parsed.protocol}//${parsed.host}${cleanPath}`;
+  return `${parsed.protocol}//${parsed.host}${parsed.pathname === "/" ? "" : parsed.pathname}`;
 }
 
-function sanitizeProgressText(text: string) {
-  return formatTerminalValue(text.replace(URL_TOKEN_RE, redactUrl));
-}
+const sanitizeProgressText = (text: string) =>
+  formatTerminalValue(text.replace(URL_TOKEN_RE, redactUrl));
 
 export function sanitizeProgressTarget(raw: string) {
   const trimmed = raw.trim();

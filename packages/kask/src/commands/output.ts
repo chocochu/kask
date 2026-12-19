@@ -1,6 +1,8 @@
 import { dirname, isAbsolute, relative, sep } from "node:path";
+
 import { padEnd, stringWidth, truncate as formatTruncate } from "@crustjs/format";
 import { bold, cyan, dim, green, yellow } from "@crustjs/style";
+
 import { AGENT_CAPABILITIES } from "../agents/capabilities";
 import { getHomeDir } from "../core/paths";
 import { displayRepo, formatTerminalValue, sanitizeTerminalLine } from "../core/text";

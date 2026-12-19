@@ -1,5 +1,6 @@
 import { lstat, readlink, realpath, symlink } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+
 import { writeFile } from "atomically";
 
 export async function writeTextFileAtomic(filePath: string, content: string) {

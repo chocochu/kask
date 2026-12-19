@@ -4,11 +4,12 @@ import { multiselect } from "@crustjs/prompts";
 import { bold, dim, green, yellow } from "@crustjs/style";
 import { defineCommand } from "crustjs";
 import { confirmation, nextSteps } from "crustjs/extensions";
+
 import { runStep, withProgressScope } from "../core/progress";
 import { formatTerminalValue, sanitizeTerminalLine } from "../core/text";
 import { serveKaskMcpStdio } from "../mcp/index";
 import { MCP_SKILLS_MODES } from "../mcp/skills/uri";
-import { runMigrate, type MigrateReport } from "../migrate/index";
+import { type MigrateReport, runMigrate } from "../migrate/index";
 import { resolveMcpLaunch } from "../setup/mcp";
 import { canGuide, isTerminalSafeArg } from "./interactive";
 

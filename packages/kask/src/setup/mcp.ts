@@ -1,22 +1,24 @@
 import { readFile, realpath } from "node:fs/promises";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+
 import { currentLaunch } from "@crustjs/mcp";
 import { parse as parseToml } from "smol-toml";
 import { x } from "tinyexec";
 import which from "which";
+
 import { writeTextFileAtomic } from "../core/fs";
 import { expandTilde, getHomeDir } from "../core/paths";
+import type { DetectedAgent, RuntimeEnv } from "../types";
 import {
   patchJsoncFileAtomic,
   readJsoncObjectOrEmpty,
   resolveClaudeUserConfigPath,
   resolveCodexHome,
   resolveOpenCodeConfigPath,
-  upsertFencedBlock,
   type SetupActionRecord,
+  upsertFencedBlock,
 } from "./fs";
-import type { DetectedAgent, RuntimeEnv } from "../types";
 
 export const CODEX_MCP_MARKER_START = "# >>> kask mcp";
 export const CODEX_MCP_MARKER_END = "# <<< kask mcp";

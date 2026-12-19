@@ -1,10 +1,12 @@
 import { stat } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
+
 import which from "which";
+
 import { resolveCanonicalPath } from "../core/fs";
 import { getHomeDir, getProjectSkillsDir } from "../core/paths";
-import { AGENT_CAPABILITIES, needsAdapterLink, resolveAgentGlobalSkillsDir } from "./capabilities";
 import type { AgentCapability, DetectedAgent, KaskConfig, RuntimeEnv } from "../types";
+import { AGENT_CAPABILITIES, needsAdapterLink, resolveAgentGlobalSkillsDir } from "./capabilities";
 
 async function isDirectory(p: string) {
   try {

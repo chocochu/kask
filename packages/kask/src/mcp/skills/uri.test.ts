@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
+
 import { KaskError } from "../../core/errors";
 import {
-  MCP_SKILLS_MODES,
   canonicalizeSkillUri,
   compareSkillUris,
   decodeSkillCursor,
@@ -11,6 +11,7 @@ import {
   formatBundledSkillUri,
   formatProjectSlug,
   formatVaultSkillUri,
+  MCP_SKILLS_MODES,
   mimeTypeForSkillFile,
   resolveMcpSkillsMode,
   skillRootFromUri,

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { classifyInstall, isUpToDate } from "./self-update";
 
 const NPM_ROOT = "/opt/homebrew/lib/node_modules";

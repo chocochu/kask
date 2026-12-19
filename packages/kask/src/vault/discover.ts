@@ -1,6 +1,7 @@
 import { lstat, mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
+
 import type { ParsedSource } from "../core/addressing";
 import { mapWithConcurrency } from "../core/concurrency";
 import { KaskError, throwIfAborted } from "../core/errors";
@@ -9,6 +10,7 @@ import { reportProgress, runProgress } from "../core/progress";
 import { extractSkillTags, validateSkillDirectory } from "../core/spec";
 import { putTree, verifyTree } from "../core/store";
 import { getOwn } from "../schemas";
+import type { KaskConfig, RuntimeEnv, SpecValidationResult, VaultSkillRecord } from "../types";
 import { fetchGitRepoToTemp } from "./git/index";
 import { isRootSkillsContainer, MAX_DISCOVERY_DEPTH, shouldSkipDiscoveryChild } from "./git/tree";
 import {
@@ -18,15 +20,14 @@ import {
 } from "./pinned";
 import { parseWellKnownLocator } from "./site-pins";
 import {
+  type AssertUrl,
   errorMessage,
   loadWellKnownIndex,
   materializeWellKnownSkill,
   WELL_KNOWN_COMMIT,
-  type AssertUrl,
   type WellKnownEntry,
   type WellKnownIndex,
 } from "./well-known";
-import type { KaskConfig, RuntimeEnv, SpecValidationResult, VaultSkillRecord } from "../types";
 
 type FetchableSource = Extract<ParsedSource, { kind: "git" | "local" | "well-known" }>;
 

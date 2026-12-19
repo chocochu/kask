@@ -1,8 +1,9 @@
 import { access, realpath } from "node:fs/promises";
 import { join } from "node:path";
+
 import {
-  getProjectSkillsDir,
   getProjectionDir,
+  getProjectSkillsDir,
   getStoreProjectionsDir,
   getStoreTreesDir,
   getTreeDir,
@@ -10,8 +11,10 @@ import {
 import { makeStateKey, readProjectLock, readProjectState } from "../../project/io";
 import { getOwn } from "../../schemas";
 import { resolveBundledSkillSources } from "../../setup/skills";
+import type { DeliveryMode, ProjectLock, ProjectState, RuntimeEnv, VaultLock } from "../../types";
 import { readKnownProjects } from "../../vault/catalog";
 import { isWithinCanonicalRoot } from "../boundary";
+import type { SkillRootPolicy } from "./loader";
 import {
   compareSkillUris,
   formatActiveSkillUri,
@@ -20,8 +23,6 @@ import {
   formatVaultSkillUri,
   skillRootFromUri,
 } from "./uri";
-import type { SkillRootPolicy } from "./loader";
-import type { DeliveryMode, ProjectLock, ProjectState, RuntimeEnv, VaultLock } from "../../types";
 
 export interface SkillDescriptor {
   readonly uri: string;

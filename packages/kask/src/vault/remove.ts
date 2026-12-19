@@ -1,9 +1,9 @@
 import { resolveVaultRef } from "../core/addressing";
 import { KaskError } from "../core/errors";
 import { getOwn } from "../schemas";
+import type { RuntimeEnv } from "../types";
 import { readVaultLock, withVaultLock, writeVaultLock } from "./catalog";
 import { detectInstalledRouterSkill } from "./skill-match";
-import type { RuntimeEnv } from "../types";
 
 export async function removeFromVault(
   rawRef: string,

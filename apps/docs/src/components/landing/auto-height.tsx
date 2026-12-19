@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 export function AutoHeight({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);

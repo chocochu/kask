@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import MiniSearch from "minisearch";
+
 import { listSkillTreeFiles } from "../core/digest";
 import { KaskError } from "../core/errors";
 import { getTreeDir } from "../core/paths";

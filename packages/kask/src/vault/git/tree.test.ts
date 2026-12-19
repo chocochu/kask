@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
+
 import {
   assertNoPathCollisions,
   decodeUtf8Strict,
+  type GitTreeEntry,
   parseLsTreeOutput,
   selectRelevantTreeEntries,
   shouldSkipDiscoveryChild,
-  type GitTreeEntry,
 } from "./tree";
 
 function encodeLsTree(

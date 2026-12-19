@@ -1,21 +1,22 @@
 import { readFile } from "node:fs/promises";
+
 import { inspectAgents } from "../agents/detect";
 import { readConfig } from "../core/config";
 import { writeTextFileAtomic } from "../core/fs";
 import { runProgress, runStep } from "../core/progress";
-import { upsertFencedBlock, type SetupActionRecord } from "./fs";
+import type { KaskConfig, RuntimeEnv } from "../types";
+import { type SetupActionRecord, upsertFencedBlock } from "./fs";
 import { setupHooks } from "./hooks";
 import { setupMcpConfigs } from "./mcp";
 import {
-  SHELL_MARKER_END,
-  SHELL_MARKER_START,
   detectUserShell,
   generateShellShim,
   getShellRcPath,
+  SHELL_MARKER_END,
+  SHELL_MARKER_START,
   type ShellKind,
 } from "./shell";
 import { setupBundledSkills } from "./skills";
-import type { KaskConfig, RuntimeEnv } from "../types";
 
 export interface SetupReport {
   dryRun: boolean;

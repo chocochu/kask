@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { KaskError } from "./core/errors";
 
 const AgentModeSchema = z.enum(["auto", "pinned"]);

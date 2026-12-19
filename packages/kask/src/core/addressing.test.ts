@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { parseAddress, resolveVaultRef } from "./addressing";
 import { parseSubpathWellKnownCandidate } from "./well-known-address";
 

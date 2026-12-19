@@ -2,11 +2,11 @@
   "name": "kask-workspace",
   "private": true,
   "license": "MIT",
-  "type": "module",
   "workspaces": [
     "packages/*",
     "apps/*"
   ],
+  "type": "module",
   "scripts": {
     "format": "bun fmt",
     "lint": "bun lint --no-script --type-aware --max-warnings=0",
