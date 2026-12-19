@@ -39,7 +39,7 @@ Run from the repository root:
 
 Preserve these contracts whenever changing `packages/kask`:
 
-1. **No implicit global pollution** — Vault operations touch only `~/.kask/` (overridable via `KASK_HOME`). Never modify `~/.agents/skills/` without explicit `-g`/`--global` or `kask setup`.
+1. **No implicit global pollution** — Vault operations touch only `~/.kask/` (overridable via `KASK_HOME`). Never modify `~/.agents/skills/` without explicit `-g`/`--global`, `kask setup`, or `kask implode`.
 2. **Immutable content-addressed store** — Never mutate trees in `store/trees/sha256-<digest>` or projections in `store/projections/sha256-<digest>`. Tree digests hash normalized POSIX paths, user-exec bit, byte lengths, and raw file/symlink bytes (rejecting symlinks that escape the skill root).
 3. **Self-sufficient lockfiles & strict ownership** — `.agents/skills-lock.json` must reproduce a project on a clean machine with an empty vault (`kask install --frozen`). Track managed entries in git-excluded `.agents/.kask-state.json`, use `lstat` preflight, atomic staging/renames, per-scope advisory locks, and exact entries in `.git/info/exclude` (never edit `.gitignore`).
 4. **Zero phantom tool folders** — Universal agents read `.agents/skills/` directly. Only link non-universal adapter directories when detected on the machine or pinned in `config.json`.

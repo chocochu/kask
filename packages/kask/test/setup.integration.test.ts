@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { lstat, mkdir, readFile, readlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, readlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse as parseJsonc } from "jsonc-parser/lib/esm/main.js";
-import { createTestSandbox, type TestSandbox } from "./sandbox.test-utils";
+import { createTestSandbox, makeSkillMd, type TestSandbox } from "./sandbox.test-utils";
 
 const sandboxes: TestSandbox[] = [];
 
@@ -384,5 +384,110 @@ PATH="${fakeBinNoKask}" npx skills add vercel-labs/agent-skills
     expect(lines[3]).toBe("NPX_CALLED:skills init my-skill");
     expect(lines[4]).toBe("VAR_A:keep");
     expect(lines[5]).toBe("NPX_NO_KASK:skills add vercel-labs/agent-skills");
+  });
+});
+
+describe("implode", () => {
+  test("removes setup integrations, vault skill links, and KASK_HOME while keeping user config", async () => {
+    const sb = await makeSandbox();
+
+    const exists = (p: string) =>
+      lstat(p)
+        .then(() => true)
+        .catch(() => false);
+
+    await mkdir(join(sb.home, ".claude"), { recursive: true });
+
+    await mkdir(join(sb.home, ".config", "opencode"), { recursive: true });
+
+    await writeFile(
+      join(sb.home, ".claude.json"),
+      JSON.stringify({ mcpServers: { other: { command: "echo" } } }),
+    );
+
+    await writeFile(join(sb.home, ".zshrc"), "export KEEP=1\n");
+
+    const skillSrc = join(sb.root, "skill-src", "demo");
+
+    await mkdir(skillSrc, { recursive: true });
+
+    await writeFile(join(skillSrc, "SKILL.md"), makeSkillMd("demo", "Demo skill", "# Demo\n"));
+
+    const project = await sb.makeProject("proj", { git: true });
+
+    for (const argv of [
+      ["setup", "--skills", "--mcp", "--hooks"],
+      ["setup", "--shell", "zsh", "--write"],
+      ["add", join(sb.root, "skill-src")],
+      ["use", "demo", "-g"],
+    ]) {
+      expect((await sb.runCli(argv)).exitCode).toBe(0);
+    }
+
+    expect((await sb.runCli(["use", "demo"], { cwd: project })).exitCode).toBe(0);
+
+    const links = [
+      join(sb.home, ".agents", "skills", "kask"),
+      join(sb.home, ".agents", "skills", "demo"),
+      join(sb.home, ".claude", "skills", "demo"),
+      join(project, ".agents", "skills", "demo"),
+    ];
+
+    const dryRun = await sb.runCli(["implode", "--dry-run", "--json"]);
+
+    expect(dryRun.exitCode).toBe(0);
+
+    const plan = JSON.parse(dryRun.stdout) as {
+      removed: Array<{ path: string }>;
+      install: { uninstallCommand: string | null };
+    };
+
+    expect(plan.install.uninstallCommand).toBeNull();
+    expect(plan.removed.map((r) => r.path)).toContain(sb.kaskHome);
+
+    expect(await exists(sb.kaskHome)).toBe(true);
+
+    expect((await sb.runCli(["implode"])).exitCode).not.toBe(0);
+
+    expect(await exists(sb.kaskHome)).toBe(true);
+
+    expect((await sb.runCli(["implode", "--yes"])).exitCode).toBe(0);
+
+    expect(await exists(sb.kaskHome)).toBe(false);
+
+    for (const link of links) expect(await exists(link)).toBe(false);
+
+    expect(await exists(join(sb.home, ".config", "opencode", "plugins", "kask-reroute.ts"))).toBe(
+      false,
+    );
+
+    expect(JSON.parse(await readFile(join(sb.home, ".claude.json"), "utf8"))).toEqual({
+      mcpServers: { other: { command: "echo" } },
+    });
+
+    expect(await readFile(join(sb.home, ".claude", "settings.json"), "utf8")).not.toContain(
+      "hook-reroute",
+    );
+
+    expect(
+      parseJsonc(await readFile(join(sb.home, ".config", "opencode", "opencode.json"), "utf8")),
+    ).not.toHaveProperty("mcp.servers.kask");
+
+    expect(await readFile(join(sb.home, ".zshrc"), "utf8")).toBe("export KEEP=1\n");
+
+    expect(await exists(join(project, ".agents", "skills-lock.json"))).toBe(true);
+
+    expect((await sb.runCli(["implode", "--yes"])).stdout).toContain("Nothing to remove.");
+  });
+
+  test("refuses a KASK_HOME that contains the home directory", async () => {
+    const sb = await makeSandbox();
+
+    const res = await sb.runCli(["implode", "--yes"], { env: { KASK_HOME: sb.root } });
+
+    expect(res.exitCode).not.toBe(0);
+    expect(res.stderr).toContain("Refusing to delete KASK_HOME");
+
+    expect(await readdir(sb.root)).toContain("home");
   });
 });

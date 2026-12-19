@@ -198,3 +198,4 @@ All CLI (`--json`) and MCP errors return structured codes from the following set
 | `CONFIRMATION_REQUIRED` | Interactive confirmation was declined or unavailable without `-y` / `--yes` |
 | `INVALID_SCHEMA` | Persisted JSON state or lockfile failed strict Zod validation |
 | `SELF_UPDATE_FAILED` | `kask self-update` could not detect an updatable install, or the package manager command failed |
+| `UNINSTALL_FAILED` | `kask implode` removed kask's files, but the package manager's uninstall command failed |

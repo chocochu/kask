@@ -4,7 +4,7 @@ import {
   detectInstall,
   fetchLatestVersion,
   isUpToDate,
-  runUpdateCommand,
+  runPackageManager,
   unsupportedInstallError,
 } from "../setup/self-update";
 
@@ -68,7 +68,7 @@ export function createSelfUpdateCommand(currentVersion: string) {
 
           stderr(dim(`Updating kask ${target} via ${install.method}: ${commandLine}`));
 
-          await runUpdateCommand(install.command, process.env);
+          await runPackageManager(install.command, process.env, "SELF_UPDATE_FAILED");
 
           stdout(green(`Updated kask${latestVersion ? ` to ${latestVersion}` : ""}.`));
 

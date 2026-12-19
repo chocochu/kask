@@ -266,6 +266,15 @@ Update `kask` itself to the latest npm release with the package manager it was i
 | --- | --- |
 | `--dry-run` | Show the detected install method and update command without running it |
 
+### `kask implode`
+
+Uninstall kask. Removes what `kask setup` wrote (MCP entries, reroute hooks, shell shims), skill links that point into the vault in `~/.agents/skills`, global agent skill folders, and known projects, then deletes `KASK_HOME`, and finally runs the package manager's global uninstall (npm, pnpm, Bun, or Yarn). Lockfiles and copied skills are kept. It lists everything first and asks for confirmation; non-interactive runs need `-y` / `--yes`. Refuses a `KASK_HOME` that contains your home directory, and leaves one that doesn't look like a kask home. A failed package manager command exits with `UNINSTALL_FAILED`.
+
+| Option | Description |
+| --- | --- |
+| `--dry-run` | List what would be removed without changing anything |
+| `-y`, `--yes` | Skip the confirmation prompt |
+
 ### Utilities
 
 | Command | Description |

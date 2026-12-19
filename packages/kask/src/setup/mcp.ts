@@ -18,8 +18,8 @@ import {
 } from "./fs";
 import type { DetectedAgent, RuntimeEnv } from "../types";
 
-const CODEX_MCP_MARKER_START = "# >>> kask mcp";
-const CODEX_MCP_MARKER_END = "# <<< kask mcp";
+export const CODEX_MCP_MARKER_START = "# >>> kask mcp";
+export const CODEX_MCP_MARKER_END = "# <<< kask mcp";
 
 const EPHEMERAL_CACHE_RE =
   /(?:^|[\\/])(?:_npx|bunx-[^\\/]*|pnpm-dlx[^\\/]*|pnpm[\\/]dlx)(?:[\\/]|$)/i;
@@ -144,7 +144,7 @@ export async function resolveMcpLaunch(env: RuntimeEnv = process.env) {
   };
 }
 
-function readJsonPath(data: Record<string, unknown>, path: ReadonlyArray<string>) {
+export function readJsonPath(data: Record<string, unknown>, path: ReadonlyArray<string>) {
   let current: unknown = data;
 
   for (const key of path) {
@@ -243,12 +243,25 @@ async function syncJsoncMcpEntry(options: {
   return makeRecord("installed");
 }
 
+export async function getMcpConfigLocations(env: RuntimeEnv) {
+  const home = getHomeDir(env);
+
+  return {
+    "claude-code": resolveClaudeUserConfigPath(env),
+    cursor: join(home, ".cursor", "mcp.json"),
+    codex: join(resolveCodexHome(env), "config.toml"),
+    "gemini-cli": join(home, ".gemini", "settings.json"),
+    opencode: await resolveOpenCodeConfigPath(env),
+  };
+}
+
 export async function setupMcpConfigs(
   detected: DetectedAgent[],
   options: { dryRun: boolean; allowRoots?: ReadonlyArray<string> | undefined; env: RuntimeEnv },
 ) {
   const actions: SetupActionRecord[] = [];
-  const home = getHomeDir(options.env);
+
+  const locations = await getMcpConfigLocations(options.env);
 
   const detectedIds = new Set(
     detected.filter((a) => (a.detected || a.active) && !a.disabled).map((a) => a.capability.id),
@@ -276,7 +289,7 @@ export async function setupMcpConfigs(
     actions.push(
       await syncJsoncMcpEntry({
         target: "claude-code",
-        filePath: resolveClaudeUserConfigPath(options.env),
+        filePath: locations["claude-code"],
         sectionPath: ["mcpServers"],
         entry: stdioEntry,
         ...(ephemeralNote ? { note: ephemeralNote } : {}),
@@ -289,7 +302,7 @@ export async function setupMcpConfigs(
     actions.push(
       await syncJsoncMcpEntry({
         target: "cursor",
-        filePath: join(home, ".cursor", "mcp.json"),
+        filePath: locations.cursor,
         sectionPath: ["mcpServers"],
         entry: stdioEntry,
         ...(ephemeralNote ? { note: ephemeralNote } : {}),
@@ -299,7 +312,7 @@ export async function setupMcpConfigs(
   }
 
   if (detectedIds.has("codex")) {
-    const filePath = join(resolveCodexHome(options.env), "config.toml");
+    const filePath = locations.codex;
 
     const existing = await readFile(filePath, "utf8").catch(() => "");
 
@@ -399,7 +412,7 @@ export async function setupMcpConfigs(
     actions.push(
       await syncJsoncMcpEntry({
         target: "gemini-cli",
-        filePath: join(home, ".gemini", "settings.json"),
+        filePath: locations["gemini-cli"],
         sectionPath: ["mcpServers"],
         entry: { command: launch.command, args: mcpArgs },
         ...(ephemeralNote ? { note: ephemeralNote } : {}),
@@ -409,7 +422,7 @@ export async function setupMcpConfigs(
   }
 
   if (detectedIds.has("opencode")) {
-    const filePath = await resolveOpenCodeConfigPath(options.env);
+    const filePath = locations.opencode;
 
     const { data } = await readJsoncObjectOrEmpty(filePath);
 

@@ -72,7 +72,7 @@ function isKaskHandlerObject(handler: unknown) {
   return typeof cmd === "string" && cmd.includes(HOOK_REROUTE_MARKER);
 }
 
-function stripKaskFromHookEntries(existingList: ReadonlyArray<unknown>) {
+export function stripKaskFromHookEntries(existingList: ReadonlyArray<unknown>) {
   const preserved: unknown[] = [];
   const exactKaskGroups: unknown[] = [];
   let removedAny = false;
@@ -116,6 +116,24 @@ function stripKaskFromHookEntries(existingList: ReadonlyArray<unknown>) {
   }
 
   return { preserved, exactKaskGroups, removedAny };
+}
+
+export function getHookLocations(env: RuntimeEnv) {
+  const home = getHomeDir(env);
+
+  return {
+    "claude-code": {
+      filePath: join(resolveClaudeConfigDir(env), "settings.json"),
+      eventKey: "PreToolUse",
+    },
+    cursor: { filePath: join(home, ".cursor", "hooks.json"), eventKey: "beforeShellExecution" },
+    codex: { filePath: join(resolveCodexHome(env), "hooks.json"), eventKey: "PreToolUse" },
+    "gemini-cli": { filePath: join(home, ".gemini", "settings.json"), eventKey: "BeforeTool" },
+  };
+}
+
+export function getOpenCodePluginPath(env: RuntimeEnv) {
+  return join(resolveXdgConfigHome(env), "opencode", "plugins", "kask-reroute.ts");
 }
 
 async function syncJsoncHookEntry(options: {
@@ -183,9 +201,7 @@ export async function setupHooks(
   options: { dryRun: boolean; env: RuntimeEnv },
 ) {
   const actions: SetupActionRecord[] = [];
-  const home = getHomeDir(options.env);
-  const xdgConfig = resolveXdgConfigHome(options.env);
-  const claudeDir = resolveClaudeConfigDir(options.env);
+  const locations = getHookLocations(options.env);
 
   const detectedIds = new Set(
     detected.filter((a) => (a.detected || a.active) && !a.disabled).map((a) => a.capability.id),
@@ -201,8 +217,7 @@ export async function setupHooks(
     actions.push(
       await syncJsoncHookEntry({
         target: "claude-code",
-        filePath: join(claudeDir, "settings.json"),
-        eventKey: "PreToolUse",
+        ...locations["claude-code"],
         entry: {
           matcher: "Bash",
           hooks: [
@@ -222,8 +237,7 @@ export async function setupHooks(
     actions.push(
       await syncJsoncHookEntry({
         target: "cursor",
-        filePath: join(home, ".cursor", "hooks.json"),
-        eventKey: "beforeShellExecution",
+        ...locations["cursor"],
         entry: {
           command: formatHookCommand(launch.command, launch.baseArgs, "cursor"),
           matcher: CURSOR_SHELL_MATCHER,
@@ -241,8 +255,7 @@ export async function setupHooks(
     actions.push(
       await syncJsoncHookEntry({
         target: "codex",
-        filePath: join(resolveCodexHome(options.env), "hooks.json"),
-        eventKey: "PreToolUse",
+        ...locations["codex"],
         entry: {
           matcher: "Bash",
           hooks: [
@@ -262,8 +275,7 @@ export async function setupHooks(
     actions.push(
       await syncJsoncHookEntry({
         target: "gemini-cli",
-        filePath: join(home, ".gemini", "settings.json"),
-        eventKey: "BeforeTool",
+        ...locations["gemini-cli"],
         entry: {
           matcher: "^run_shell_command$",
           hooks: [
@@ -280,7 +292,7 @@ export async function setupHooks(
   }
 
   if (detectedIds.has("opencode")) {
-    const filePath = join(xdgConfig, "opencode", "plugins", "kask-reroute.ts");
+    const filePath = getOpenCodePluginPath(options.env);
     const expected = generateOpenCodePluginSource();
 
     const existing = await readFile(filePath, "utf8").catch(() => null);

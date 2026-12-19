@@ -16,6 +16,7 @@ import { unuseCommand, upgradeCommand, useCommand } from "./commands/activate";
 import { addCommand } from "./commands/add";
 import { inspectCommand, listCommand, searchCommand } from "./commands/browse";
 import { agentsCommand, presetCommand } from "./commands/config";
+import { implodeCommand } from "./commands/implode";
 import { doctorCommand, installCommand, statusCommand } from "./commands/inspect";
 import { createMcpCommand, migrateCommand } from "./commands/integrations";
 import {
@@ -164,7 +165,13 @@ export function createApp() {
     )
     .add(hookRerouteCommand)
     .group("Configuration", (g) =>
-      g.add(configCommand, agentsCommand, presetCommand, createSelfUpdateCommand(KASK_VERSION)),
+      g.add(
+        configCommand,
+        agentsCommand,
+        presetCommand,
+        createSelfUpdateCommand(KASK_VERSION),
+        implodeCommand,
+      ),
     );
 
   const originalExecute = app.execute.bind(app);

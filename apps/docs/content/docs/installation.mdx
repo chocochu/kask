@@ -51,6 +51,17 @@ It can't update a `kask` started through `npx`/`bunx`/`pnpm dlx` (use `npx @choc
 
 This updates the CLI only. To refresh skills in your vault, use [`kask update`](/docs/reference/commands#kask-update-repo).
 
+## Uninstalling
+
+Remove kask and everything it set up with:
+
+```sh
+kask implode --dry-run   # see what would be removed
+kask implode
+```
+
+`kask implode` removes the MCP entries, reroute hooks, and shell shims that `kask setup` wrote, every skill link that points into the vault (globally and in projects kask knows about), and `~/.kask` itself. It then uninstalls the CLI with the package manager that installed it. Your other agent settings stay untouched, and skill lockfiles are kept, so reinstalling kask and running `kask install` brings a project's skills back.
+
 ## Install from Source
 
 Clone the repository and install workspace dependencies:

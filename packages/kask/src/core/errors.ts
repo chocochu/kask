@@ -14,7 +14,8 @@ export type KaskErrorCode =
   | "BOUNDARY_VIOLATION"
   | "INVALID_ARGS"
   | "INVALID_SCHEMA"
-  | "SELF_UPDATE_FAILED";
+  | "SELF_UPDATE_FAILED"
+  | "UNINSTALL_FAILED";
 
 export class KaskError extends Error {
   readonly code: KaskErrorCode;

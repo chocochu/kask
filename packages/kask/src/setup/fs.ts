@@ -150,3 +150,21 @@ export function upsertFencedBlock(
 
   return { content: next, changed: next !== existing };
 }
+
+export function removeFencedBlock(existing: string, startMarker: string, endMarker: string) {
+  const startIdx = existing.indexOf(startMarker);
+  const endIdx = startIdx === -1 ? -1 : existing.indexOf(endMarker, startIdx);
+
+  if (endIdx === -1) return null;
+
+  const before = existing.slice(0, startIdx).replace(/\n+$/, "");
+
+  const after = existing
+    .slice(endIdx + endMarker.length)
+    .replace(/^\n+/, "")
+    .replace(/\n+$/, "");
+
+  const parts = [before, after].filter((p) => p.length > 0);
+
+  return parts.length > 0 ? `${parts.join("\n\n")}\n` : "";
+}

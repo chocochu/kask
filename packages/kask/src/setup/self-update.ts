@@ -1,7 +1,7 @@
 import { realpath } from "node:fs/promises";
 import { relative, isAbsolute } from "node:path";
 import { x } from "tinyexec";
-import { KaskError } from "../core/errors";
+import { KaskError, throwIfAborted } from "../core/errors";
 import { isEphemeralCachePath, KASK_NPM_PACKAGE } from "./mcp";
 import type { RuntimeEnv } from "../types";
 
@@ -14,6 +14,13 @@ const UPDATE_COMMANDS: Partial<Record<InstallMethod, string[]>> = {
   pnpm: ["pnpm", "add", "-g", PACKAGE_SPEC],
   bun: ["bun", "add", "-g", PACKAGE_SPEC],
   yarn: ["yarn", "global", "add", PACKAGE_SPEC],
+};
+
+const UNINSTALL_COMMANDS: Partial<Record<InstallMethod, string[]>> = {
+  npm: ["npm", "uninstall", "-g", KASK_NPM_PACKAGE],
+  pnpm: ["pnpm", "remove", "-g", KASK_NPM_PACKAGE],
+  bun: ["bun", "remove", "-g", KASK_NPM_PACKAGE],
+  yarn: ["yarn", "global", "remove", KASK_NPM_PACKAGE],
 };
 
 const GLOBAL_LAYOUTS = [
@@ -44,24 +51,33 @@ export function classifyInstall(entryPath: string, npmGlobalRoot: string | null)
   return "unknown";
 }
 
-async function readNpmGlobalRoot(env: RuntimeEnv) {
+async function readNpmGlobalRoot(env: RuntimeEnv, signal?: AbortSignal) {
+  throwIfAborted(signal);
+
   try {
     const res = await x("npm", ["root", "-g"], {
       timeout: 10_000,
+      ...(signal ? { signal } : {}),
       throwOnError: false,
       nodePath: false,
       nodeOptions: { env, stdio: ["ignore", "pipe", "pipe"] },
     });
 
+    throwIfAborted(signal);
+
     if (res.exitCode !== 0) return null;
 
     return await realpath(res.stdout.trim());
   } catch {
+    throwIfAborted(signal);
+
     return null;
   }
 }
 
-export async function detectInstall(env: RuntimeEnv = process.env) {
+export async function detectInstall(env: RuntimeEnv = process.env, signal?: AbortSignal) {
+  throwIfAborted(signal);
+
   const entry = process.argv[1] ?? "";
 
   const entryPath = entry ? await realpath(entry).catch(() => entry) : entry;
@@ -69,13 +85,25 @@ export async function detectInstall(env: RuntimeEnv = process.env) {
   const quick = classifyInstall(entryPath, null);
 
   const method: InstallMethod =
-    quick === "unknown" ? classifyInstall(entryPath, await readNpmGlobalRoot(env)) : quick;
+    quick === "unknown" ? classifyInstall(entryPath, await readNpmGlobalRoot(env, signal)) : quick;
 
-  return { method, entryPath, command: UPDATE_COMMANDS[method] ?? null };
+  return {
+    method,
+    entryPath,
+    command: UPDATE_COMMANDS[method] ?? null,
+    uninstallCommand: UNINSTALL_COMMANDS[method] ?? null,
+  };
 }
 
-export async function fetchLatestVersion() {
-  const res = await fetch(REGISTRY_LATEST_URL, { signal: AbortSignal.timeout(10_000) });
+export async function fetchLatestVersion(signal?: AbortSignal) {
+  throwIfAborted(signal);
+
+  const timeoutSignal = AbortSignal.timeout(10_000);
+  const fetchSignal = signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal;
+
+  const res = await fetch(REGISTRY_LATEST_URL, { signal: fetchSignal });
+
+  throwIfAborted(signal);
 
   if (!res.ok) throw new Error(`npm registry responded with HTTP ${res.status}`);
 
@@ -101,27 +129,39 @@ export function unsupportedInstallError(method: InstallMethod, entryPath: string
   return new KaskError("SELF_UPDATE_FAILED", hint, { details: { method, entryPath } });
 }
 
-export async function runUpdateCommand(command: ReadonlyArray<string>, env: RuntimeEnv) {
+export async function runPackageManager(
+  command: ReadonlyArray<string>,
+  env: RuntimeEnv,
+  code: "SELF_UPDATE_FAILED" | "UNINSTALL_FAILED",
+  signal?: AbortSignal,
+) {
+  throwIfAborted(signal);
+
   const [bin = "", ...args] = command;
 
   let res;
 
   try {
     res = await x(bin, args, {
+      ...(signal ? { signal } : {}),
       throwOnError: false,
       nodePath: false,
       nodeOptions: { env, stdio: ["ignore", 2, 2] },
     });
   } catch (error) {
-    throw new KaskError("SELF_UPDATE_FAILED", `Could not run \`${bin}\`: is it on your PATH?`, {
+    throwIfAborted(signal);
+
+    throw new KaskError(code, `Could not run \`${bin}\`: is it on your PATH?`, {
       details: { command },
       cause: error,
     });
   }
 
+  throwIfAborted(signal);
+
   if (res.exitCode !== 0) {
     throw new KaskError(
-      "SELF_UPDATE_FAILED",
+      code,
       `\`${command.join(" ")}\` exited with code ${res.exitCode ?? "unknown"}. Re-run it manually to see the full error (global installs may need elevated permissions).`,
       { details: { command, exitCode: res.exitCode } },
     );
