@@ -59,6 +59,24 @@ describe("extractSkillArchive", () => {
     expect(await readlink(join(dest, "references/b.md"))).toBe("a.md");
   });
 
+  test("unpacks a Bun.Archive tar.gz skill", async () => {
+    const dest = await makeDest();
+
+    const archiveBytes = await new Bun.Archive(
+      {
+        "SKILL.md": SKILL_MD,
+        "references/guide.md": "Guide content\n",
+      },
+      { compress: "gzip" },
+    ).bytes();
+
+    await extractSkillArchive(archiveBytes, dest);
+
+    expect(await readFile(join(dest, "SKILL.md"), "utf8")).toBe(SKILL_MD);
+
+    expect(await readFile(join(dest, "references/guide.md"), "utf8")).toBe("Guide content\n");
+  });
+
   test("unpacks a zip skill", async () => {
     const dest = await makeDest();
 

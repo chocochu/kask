@@ -2,10 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
 
 import { zipSync } from "fflate";
-import { packTar } from "modern-tar";
 
 import {
   createBareGitSkillRepo,
@@ -31,14 +29,13 @@ async function startPublisher() {
   const alphaV1 = new TextEncoder().encode(makeSkillMd("alpha", "Alpha skill", "# Alpha v1\n"));
   const betaBody = makeSkillMd("beta", "Beta skill", "# Beta\n\nSee references/guide.md.\n");
 
-  const betaArchive = new Uint8Array(
-    gzipSync(
-      await packTar([
-        { header: { name: "SKILL.md", size: Buffer.byteLength(betaBody) }, body: betaBody },
-        { header: { name: "references/guide.md", size: 5 }, body: "Guide" },
-      ]),
-    ),
-  );
+  const betaArchive = await new Bun.Archive(
+    {
+      "SKILL.md": betaBody,
+      "references/guide.md": "Guide",
+    },
+    { compress: "gzip" },
+  ).bytes();
 
   const state = {
     artifacts: new Map<string, Uint8Array>([
