@@ -1,6 +1,6 @@
 ---
 packages:
-  "@chocockc/kask": minor
+  "@chocockc/kask": patch
 ---
 
 ## Live TTY progress across CLI commands

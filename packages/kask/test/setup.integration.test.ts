@@ -400,6 +400,8 @@ describe("implode", () => {
 
     await mkdir(join(sb.home, ".config", "opencode"), { recursive: true });
 
+    await writeFile(join(sb.home, ".config", "opencode", "opencode.json"), "{}\n");
+
     await writeFile(
       join(sb.home, ".claude.json"),
       JSON.stringify({ mcpServers: { other: { command: "echo" } } }),
