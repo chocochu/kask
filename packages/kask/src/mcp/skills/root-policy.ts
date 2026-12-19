@@ -3,7 +3,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 
 import { computeTreeDigest } from "../../core/digest";
 
-export interface AllowedProjectionTree {
+interface AllowedProjectionTree {
   readonly dir: string;
   readonly expectedDigest: string;
 }

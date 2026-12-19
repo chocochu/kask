@@ -12,7 +12,7 @@ import {
 } from "../setup/self-update";
 import { isJsonOutput } from "./interactive";
 
-export interface SelfUpdateResult {
+interface SelfUpdateResult {
   readonly method: string;
   readonly entryPath: string;
   readonly command: ReadonlyArray<string>;
