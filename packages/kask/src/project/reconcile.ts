@@ -11,6 +11,7 @@ import { KaskError } from "../core/errors";
 import { resolveCanonicalPath } from "../core/fs";
 import { syncGitInfoExclude } from "../core/git-exclude";
 import { getProjectLockPath, getProjectSkillsDir, getProjectStatePath } from "../core/paths";
+import { reportProgress } from "../core/progress";
 import { assertTreePresent } from "../core/store";
 import { registerKnownProjectUnlocked, withVaultLock } from "../vault/catalog";
 import {
@@ -75,6 +76,8 @@ export async function reconcileProject(options: {
   } = options;
 
   const currentState = await readProjectState(scopeRoot);
+
+  reportProgress("detecting active adapters");
 
   const adapters = await resolveActiveAdapters(config, globalScope, env);
 
@@ -348,6 +351,8 @@ export async function reconcileProject(options: {
     let mutatedAny = false;
 
     try {
+      reportProgress("materializing skills and links");
+
       for (const dest of desired.values()) {
         const prev = currentState.managed[dest.stateKey];
         let createdDirs = prev?.createdDirs ?? [];
@@ -453,6 +458,8 @@ export async function reconcileProject(options: {
 
     const nextState: ProjectState = { version: 1, managed: nextManaged };
 
+    reportProgress("writing lockfile and state");
+
     await assertProjectMetadataWritable(scopeRoot, metadataPaths);
 
     await writeJsonAtomic(statePath, nextState);
@@ -470,6 +477,8 @@ export async function reconcileProject(options: {
             .filter(([key, rec]) => rec.kind !== "copy" && !isAbsolute(key))
             .map(([key]) => key),
         ];
+
+        reportProgress("updating git exclude");
 
         await syncGitInfoExclude(scopeRoot, excludePaths);
       }

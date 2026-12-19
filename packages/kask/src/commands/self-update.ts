@@ -1,5 +1,7 @@
 import { declareOutput, defineCommand } from "@crustjs/core";
 import { bold, dim, green, yellow } from "@crustjs/style";
+import { throwIfAborted } from "../core/errors";
+import { reportProgress, runStep } from "../core/progress";
 import {
   detectInstall,
   fetchLatestVersion,
@@ -24,20 +26,45 @@ export function createSelfUpdateCommand(currentVersion: string) {
           },
         })
         .output(declareOutput<Record<string, unknown>>())
-        .action(async ({ flags, stdout, stderr }) => {
-          const install = await detectInstall();
+        .action(async ({ flags, stdout, stderr, signal }) => {
+          const { install, latestVersion, checkWarning } = await runStep(
+            "Checking installed kask",
+            async () => {
+              reportProgress("detecting package manager");
+
+              const detected = await detectInstall(process.env, signal);
+
+              if (!detected.command) {
+                throw unsupportedInstallError(detected.method, detected.entryPath);
+              }
+
+              reportProgress("checking npm registry for latest version");
+
+              let warning: string | null = null;
+
+              const latest = await fetchLatestVersion(signal).catch((error: unknown) => {
+                throwIfAborted(signal);
+
+                warning = `warning: could not check the latest version (${error instanceof Error ? error.message : String(error)}); updating anyway.`;
+
+                return null;
+              });
+
+              return { install: detected, latestVersion: latest, checkWarning: warning };
+            },
+            {
+              done: (res) =>
+                res.latestVersion
+                  ? `Latest kask version is ${res.latestVersion}`
+                  : "Checked kask installation",
+            },
+          );
+
+          throwIfAborted(signal);
+
+          if (checkWarning) stderr(yellow(checkWarning));
 
           if (!install.command) throw unsupportedInstallError(install.method, install.entryPath);
-
-          const latestVersion = await fetchLatestVersion().catch((error: unknown) => {
-            stderr(
-              yellow(
-                `warning: could not check the latest version (${error instanceof Error ? error.message : String(error)}); updating anyway.`,
-              ),
-            );
-
-            return null;
-          });
 
           const result = {
             method: install.method,
@@ -66,9 +93,11 @@ export function createSelfUpdateCommand(currentVersion: string) {
             return result;
           }
 
+          throwIfAborted(signal);
+
           stderr(dim(`Updating kask ${target} via ${install.method}: ${commandLine}`));
 
-          await runPackageManager(install.command, process.env, "SELF_UPDATE_FAILED");
+          await runPackageManager(install.command, process.env, "SELF_UPDATE_FAILED", signal);
 
           stdout(green(`Updated kask${latestVersion ? ` to ${latestVersion}` : ""}.`));
 

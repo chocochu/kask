@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { inspectAgents } from "../agents/detect";
 import { readConfig } from "../core/config";
 import { writeTextFileAtomic } from "../core/fs";
+import { runProgress, runStep } from "../core/progress";
 import { upsertFencedBlock, type SetupActionRecord } from "./fs";
 import { setupHooks } from "./hooks";
 import { setupMcpConfigs } from "./mcp";
@@ -14,7 +15,7 @@ import {
   type ShellKind,
 } from "./shell";
 import { setupBundledSkills } from "./skills";
-import type { RuntimeEnv } from "../types";
+import type { KaskConfig, RuntimeEnv } from "../types";
 
 export interface SetupReport {
   dryRun: boolean;
@@ -33,6 +34,12 @@ export interface RunSetupOptions {
   dryRun?: boolean | undefined;
   force?: boolean | undefined;
   allowRoots?: ReadonlyArray<string> | undefined;
+  preloadedAgents?:
+    | {
+        config: KaskConfig;
+        detected: Awaited<ReturnType<typeof inspectAgents>>;
+      }
+    | undefined;
   env?: RuntimeEnv | undefined;
 }
 
@@ -41,9 +48,26 @@ export async function runSetup(options: RunSetupOptions) {
   const dryRun = Boolean(options.dryRun);
   const force = Boolean(options.force);
 
-  const config = await readConfig(env);
+  const doSkills = Boolean(options.skills || options.all);
+  const doMcp = Boolean(options.mcp || options.all);
+  const doHooks = Boolean(options.hooks || options.all);
 
-  const detected = await inspectAgents(config, env);
+  const shellOnlyPrint =
+    !doSkills && !doMcp && !doHooks && Boolean(options.shell) && !options.writeShell;
+
+  const loadAgents = async () => {
+    const cfg = await readConfig(env);
+
+    const det = await inspectAgents(cfg, env);
+
+    return { config: cfg, detected: det };
+  };
+
+  const { config, detected } = options.preloadedAgents
+    ? options.preloadedAgents
+    : shellOnlyPrint
+      ? await loadAgents()
+      : await runStep("Detecting coding agents", loadAgents, { done: "Detected coding agents" });
 
   const detectedAgents = detected
     .filter((a) => (a.detected || a.active) && !a.disabled)
@@ -52,80 +76,102 @@ export async function runSetup(options: RunSetupOptions) {
   const actions: SetupActionRecord[] = [];
   let shellSnippet: string | undefined;
 
-  const doSkills = Boolean(options.skills || options.all);
-  const doMcp = Boolean(options.mcp || options.all);
-  const doHooks = Boolean(options.hooks || options.all);
+  const stepCount = shellOnlyPrint
+    ? 0
+    : [doSkills, doMcp, doHooks, Boolean(options.shell)].filter(Boolean).length;
 
-  if (doSkills) {
-    actions.push(...(await setupBundledSkills(detected, { config, dryRun, force, env })));
-  }
+  await runProgress(
+    stepCount,
+    dryRun ? "Planning setup changes" : "Configuring kask integrations",
+    async (tracker) => {
+      if (doSkills) {
+        const res = await tracker.track(
+          dryRun ? "Checking bundled skills" : "Installing bundled skills",
+          () => setupBundledSkills(detected, { config, dryRun, force, env }),
+        );
 
-  if (doMcp) {
-    actions.push(
-      ...(await setupMcpConfigs(detected, {
-        dryRun,
-        allowRoots: options.allowRoots,
-        env,
-      })),
-    );
-  }
-
-  if (doHooks) {
-    actions.push(...(await setupHooks(detected, { dryRun, env })));
-  }
-
-  if (options.shell) {
-    const resolvedShell: ShellKind =
-      options.shell === "auto" ? detectUserShell(env) : options.shell;
-
-    shellSnippet = generateShellShim(resolvedShell);
-
-    const rcPath = getShellRcPath(resolvedShell, env);
-
-    if (options.writeShell) {
-      const existing = await readFile(rcPath, "utf8").catch(() => "");
-
-      const merged = upsertFencedBlock(
-        existing,
-        SHELL_MARKER_START,
-        SHELL_MARKER_END,
-        shellSnippet,
-      );
-
-      if (!merged.changed) {
-        actions.push({
-          component: "shell",
-          target: resolvedShell,
-          path: rcPath,
-          status: "up-to-date",
-        });
-      } else if (dryRun) {
-        actions.push({
-          component: "shell",
-          target: resolvedShell,
-          path: rcPath,
-          status: "planned",
-        });
-      } else {
-        await writeTextFileAtomic(rcPath, merged.content);
-
-        actions.push({
-          component: "shell",
-          target: resolvedShell,
-          path: rcPath,
-          status: "installed",
-        });
+        actions.push(...res);
       }
-    } else {
-      actions.push({
-        component: "shell",
-        target: resolvedShell,
-        path: rcPath,
-        status: "planned",
-        note: "Printed shim snippet to stdout (pass --write to append fenced block to shell rc).",
-      });
-    }
-  }
+
+      if (doMcp) {
+        const res = await tracker.track(
+          dryRun ? "Checking MCP server configs" : "Configuring MCP servers",
+          () => setupMcpConfigs(detected, { dryRun, allowRoots: options.allowRoots, env }),
+        );
+
+        actions.push(...res);
+      }
+
+      if (doHooks) {
+        const res = await tracker.track(
+          dryRun ? "Checking reroute hooks" : "Installing reroute hooks",
+          () => setupHooks(detected, { dryRun, env }),
+        );
+
+        actions.push(...res);
+      }
+
+      if (options.shell) {
+        const runShell = async () => {
+          const resolvedShell: ShellKind =
+            options.shell === "auto" ? detectUserShell(env) : options.shell!;
+
+          shellSnippet = generateShellShim(resolvedShell);
+
+          const rcPath = getShellRcPath(resolvedShell, env);
+
+          if (options.writeShell) {
+            const existing = await readFile(rcPath, "utf8").catch(() => "");
+
+            const merged = upsertFencedBlock(
+              existing,
+              SHELL_MARKER_START,
+              SHELL_MARKER_END,
+              shellSnippet,
+            );
+
+            if (!merged.changed) {
+              actions.push({
+                component: "shell",
+                target: resolvedShell,
+                path: rcPath,
+                status: "up-to-date",
+              });
+            } else if (dryRun) {
+              actions.push({
+                component: "shell",
+                target: resolvedShell,
+                path: rcPath,
+                status: "planned",
+              });
+            } else {
+              await writeTextFileAtomic(rcPath, merged.content);
+
+              actions.push({
+                component: "shell",
+                target: resolvedShell,
+                path: rcPath,
+                status: "installed",
+              });
+            }
+          } else {
+            actions.push({
+              component: "shell",
+              target: resolvedShell,
+              path: rcPath,
+              status: "planned",
+              note: "Printed shim snippet to stdout (pass --write to append fenced block to shell rc).",
+            });
+          }
+        };
+
+        if (shellOnlyPrint) await runShell();
+        else
+          await tracker.track(dryRun ? "Checking shell shim" : "Configuring shell shim", runShell);
+      }
+    },
+    dryRun ? "Planned setup changes" : "Configured kask integrations",
+  );
 
   return {
     dryRun,

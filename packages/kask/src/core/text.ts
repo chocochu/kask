@@ -66,3 +66,7 @@ export const formatTerminalIdentifier = (v: string) =>
 
 export const sanitizeTerminalLine = (v: string) =>
   sanitizeTerminalText(v).replace(/\s+/g, " ").trim();
+
+export function displayRepo(repoKey: string) {
+  return repoKey.startsWith("github.com/") ? repoKey.slice("github.com/".length) : repoKey;
+}

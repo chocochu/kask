@@ -3,20 +3,24 @@ import { resolve } from "node:path";
 import { parseAddress, type ParsedSource } from "../core/addressing";
 import { readConfig } from "../core/config";
 import { KaskError, throwIfAborted } from "../core/errors";
+import { runStep, sanitizeProgressTarget } from "../core/progress";
+import { displayRepo } from "../core/text";
 import { parseSubpathWellKnownCandidate } from "../core/well-known-address";
 import { getOwn } from "../schemas";
 import { readVaultLock, withVaultLock, writeVaultLock } from "./catalog";
-import { detectInstalledRouterSkill, fetchSource, storeDiscoveredSkills } from "./discover";
+import { fetchSource, storeDiscoveredSkills } from "./discover";
 import { DISCOVERY_VERSION } from "./git/tree";
 import { assertWellKnownArtifactTrusted, evaluateTrust } from "./pinned";
 import { parseWellKnownLocator } from "./site-pins";
 import {
   applySkillExclusions,
+  assertPatternsMatched,
   assertSkillsNotAllExcluded,
-  isGlobPattern,
+  detectInstalledRouterSkill,
   matchSkillPatterns,
   parseSkillPatterns,
   pickFromEligibleSkills,
+  type SkillCatalogView,
 } from "./skill-match";
 import { errorMessage, loadWellKnownIndex } from "./well-known";
 import type {
@@ -61,41 +65,6 @@ export interface AddToVaultOptions {
   signal?: AbortSignal | undefined;
   cwd?: string | undefined;
   env?: RuntimeEnv | undefined;
-}
-
-interface SkillCatalogView {
-  repoKey: string;
-  availableSkills: ReadonlyArray<string>;
-  invalidSkills: ReadonlyArray<{ name?: string; errors: string[] }>;
-}
-
-function assertPatternsMatched(unmatched: ReadonlyArray<string>, catalog: SkillCatalogView) {
-  const invalidNames = catalog.invalidSkills
-    .map((x) => x.name)
-    .filter((n): n is string => n !== undefined);
-
-  for (const pat of unmatched) {
-    const matchedInvalid = matchSkillPatterns(invalidNames, [pat]).matched[0];
-
-    const failure = matchedInvalid
-      ? catalog.invalidSkills.find((x) => x.name === matchedInvalid)
-      : undefined;
-
-    if (failure)
-      throw new KaskError(
-        "SPEC_INVALID",
-        `Skill "${failure.name ?? pat}" from "${catalog.repoKey}" could not be added: ${failure.errors.join("; ")}`,
-      );
-
-    const prefix = isGlobPattern(pat)
-      ? `Skill pattern "${pat}" matched no skills`
-      : `Skill "${pat}" not found`;
-
-    throw new KaskError(
-      "NOT_FOUND",
-      `${prefix} in "${catalog.repoKey}". Available: ${catalog.availableSkills.join(", ")}.`,
-    );
-  }
 }
 
 async function selectSkillsToAdd(
@@ -155,11 +124,10 @@ function loadTrustedWellKnownIndex(
 ) {
   const locator = parseWellKnownLocator(rawLocator).locator;
 
-  return loadWellKnownIndex(
-    locator,
-    (url) => assertWellKnownArtifactTrusted(allowUntrusted ? undefined : config, locator, url),
-    signal,
-  );
+  const assertUrl = (url: string) =>
+    assertWellKnownArtifactTrusted(allowUntrusted ? undefined : config, locator, url);
+
+  return loadWellKnownIndex(locator, assertUrl, signal);
 }
 
 type FetchableSource = Extract<ParsedSource, { kind: "git" | "local" | "well-known" }>;
@@ -185,7 +153,11 @@ async function resolveAddSource(
 
     const preloadedIndex =
       parsed.kind === "well-known"
-        ? await loadTrustedWellKnownIndex(parsed.locator, config, allowUntrusted, signal)
+        ? await runStep(
+            `Loading index from ${sanitizeProgressTarget(parsed.locator)}`,
+            () => loadTrustedWellKnownIndex(parsed.locator, config, allowUntrusted, signal),
+            { done: `Loaded index from ${sanitizeProgressTarget(parsed.locator)}` },
+          )
         : undefined;
 
     return { source: parsed, preloadedIndex, wkProbeError: undefined };
@@ -205,37 +177,54 @@ async function resolveAddSource(
   let wkProbeError: unknown;
 
   if (wkAllowed) {
-    try {
-      const preloadedIndex = await loadTrustedWellKnownIndex(
-        wkCandidate.locator,
-        config,
-        allowUntrusted,
-        signal,
-      );
+    const target = sanitizeProgressTarget(wkCandidate.locator);
 
+    const probe = await runStep(
+      `Checking ${target}`,
+      async () => {
+        try {
+          const index = await loadTrustedWellKnownIndex(
+            wkCandidate.locator,
+            config,
+            allowUntrusted,
+            signal,
+          );
+
+          return { ok: true as const, index };
+        } catch (err) {
+          if (signal?.aborted || !gitAllowed) throw err;
+
+          if (
+            err instanceof KaskError &&
+            (err.code === "TRUST_DENIED" ||
+              (err.code === "INVALID_SCHEMA" && err.details?.["schema"] !== undefined))
+          )
+            throw err;
+
+          const existingVault = await readVaultLock(env).catch(() => null);
+
+          const existingWk = existingVault
+            ? getOwn(existingVault.repos, wkCandidate.repoKey)
+            : undefined;
+
+          if (existingWk?.sourceType === "well-known") throw err;
+
+          return { ok: false as const, error: err };
+        }
+      },
+      {
+        delayMs: 120,
+        done: (res) => (res.ok ? `Loaded index from ${target}` : `Using git for ${target}`),
+      },
+    );
+
+    if (probe.ok) {
       if (wkTrust.action === "warn" && wkTrust.reason) warnings.push(wkTrust.reason);
 
-      return { source: wkCandidate, preloadedIndex, wkProbeError: undefined };
-    } catch (err) {
-      if (signal?.aborted || !gitAllowed) throw err;
-
-      if (
-        err instanceof KaskError &&
-        (err.code === "TRUST_DENIED" ||
-          (err.code === "INVALID_SCHEMA" && err.details?.["schema"] !== undefined))
-      )
-        throw err;
-
-      const existingVault = await readVaultLock(env).catch(() => null);
-
-      const existingWk = existingVault
-        ? getOwn(existingVault.repos, wkCandidate.repoKey)
-        : undefined;
-
-      if (existingWk?.sourceType === "well-known") throw err;
-
-      wkProbeError = err;
+      return { source: wkCandidate, preloadedIndex: probe.index, wkProbeError: undefined };
     }
+
+    wkProbeError = probe.error;
   }
 
   if (gitTrust.action === "warn" && gitTrust.reason) warnings.push(gitTrust.reason);
@@ -248,16 +237,13 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
   const cwd = options.cwd ?? process.cwd();
   const parsed = parseAddress(rawSource, { cwd, env });
 
-  if (parsed.kind === "preset" || parsed.kind === "shorthand") {
+  if (parsed.kind === "preset" || parsed.kind === "shorthand")
     throw new KaskError(
       "INVALID_REF",
       `Cannot add "${rawSource}": specify a repository (<owner>/<repo>, git URL, or local path) or a website publishing /.well-known/agent-skills/ (<domain> or https://<domain>[/<path>]).`,
     );
-  }
 
-  const config = await readConfig(env);
-
-  const warnings: string[] = [];
+  const [config, warnings] = [await readConfig(env), [] as string[]];
 
   const { source, preloadedIndex, wkProbeError } = await resolveAddSource(
     rawSource,
@@ -294,21 +280,34 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
         )
       : undefined;
 
+  const only =
+    preloadedSelection && !preloadedSelection.isWholeRepoRequest
+      ? { only: preloadedSelection.targetSkillNames }
+      : {};
+
+  const exclude =
+    preloadedSelection?.isWholeRepoRequest && preloadedSelection.excludedSkillNames.length > 0
+      ? { exclude: preloadedSelection.excludedSkillNames }
+      : {};
+
+  const fetchOpts = {
+    env,
+    skipFailedSkills: true,
+    ...(options.allowUntrusted ? {} : { config }),
+    ...(options.signal ? { signal: options.signal } : {}),
+    ...(preloadedIndex ? { preloadedIndex } : {}),
+    ...only,
+    ...exclude,
+  };
+
   let fetched: Awaited<ReturnType<typeof fetchSource>>;
 
   try {
-    fetched = await fetchSource(source, {
-      env,
-      skipFailedSkills: true,
-      ...(options.allowUntrusted ? {} : { config }),
-      ...(options.signal ? { signal: options.signal } : {}),
-      ...(preloadedIndex ? { preloadedIndex } : {}),
-      ...(preloadedSelection && !preloadedSelection.isWholeRepoRequest
-        ? { only: preloadedSelection.targetSkillNames }
-        : {}),
-      ...(preloadedSelection?.isWholeRepoRequest && preloadedSelection.excludedSkillNames.length > 0
-        ? { exclude: preloadedSelection.excludedSkillNames }
-        : {}),
+    const label = displayRepo(source.repoKey);
+
+    fetched = await runStep(`Fetching ${label}`, () => fetchSource(source, fetchOpts), {
+      done: (res) =>
+        `Fetched ${label} (${res.skills.length} skill${res.skills.length === 1 ? "" : "s"})`,
     });
   } catch (err) {
     if (wkProbeError !== undefined && err instanceof KaskError && err.code === "FETCH_FAILED") {
@@ -391,12 +390,11 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
 
       const vault = await readVaultLock(env);
 
-      const identity =
+      const { repoKey: targetRepoKey, repoName } =
         fetched.host === "local"
           ? resolveLocalRepoIdentity(vault, fetched.repoKey, fetched.repo, fetched.locator)
           : { repoKey: fetched.repoKey, repoName: fetched.repo };
 
-      const targetRepoKey = identity.repoKey;
       const existingRepo = getOwn(vault.repos, targetRepoKey);
 
       const storedNewSkills = await storeDiscoveredSkills(
@@ -461,7 +459,7 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
         sourceType: fetched.sourceType,
         host: fetched.host,
         owner: fetched.owner,
-        repo: identity.repoName,
+        repo: repoName,
         ref: fetched.ref,
         commitSha: fetched.commitSha,
         selection: nextSelection,

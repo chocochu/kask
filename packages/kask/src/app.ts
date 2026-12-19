@@ -15,7 +15,7 @@ import { normalizeCliArgv } from "./argv";
 import { unuseCommand, upgradeCommand, useCommand } from "./commands/activate";
 import { addCommand } from "./commands/add";
 import { inspectCommand, listCommand, searchCommand } from "./commands/browse";
-import { agentsCommand, presetCommand } from "./commands/config";
+import { agentsCommand } from "./commands/config";
 import { implodeCommand } from "./commands/implode";
 import { doctorCommand, installCommand, statusCommand } from "./commands/inspect";
 import { createMcpCommand, migrateCommand } from "./commands/integrations";
@@ -26,10 +26,12 @@ import {
   updateCommand,
   vaultCommand,
 } from "./commands/maintain";
+import { presetCommand } from "./commands/preset";
 import { createSelfUpdateCommand } from "./commands/self-update";
 import { configCommand } from "./commands/settings";
 import { hookRerouteCommand, setupCommand } from "./commands/setup";
 import { rawOutput } from "./commands/vault-auto";
+import { withProgressScope } from "./core/progress";
 import { sanitizeTerminalLine, sanitizeTerminalText } from "./core/text";
 import pkg from "../package.json" with { type: "json" };
 
@@ -181,19 +183,46 @@ export function createApp() {
     const jsonRequested = hasTypedJsonFlag(argv);
     const input = options?.io?.stdin ?? process.stdin;
     const keypressTty = !jsonRequested && isKeypressTty(input) ? input : undefined;
-    const baseStderr = options?.io?.stderr ?? process.stderr;
+    const customStderr = options?.io?.stderr;
 
     const io = jsonRequested
-      ? {
-          ...options?.io,
-          stderr: { write: (chunk: string | Uint8Array) => baseStderr.write(chunk), isTTY: false },
-        }
+      ? (() => {
+          const baseStderr = customStderr ?? process.stderr;
+
+          return {
+            ...options?.io,
+            stderr: {
+              write: (chunk: string | Uint8Array) => baseStderr.write(chunk),
+              isTTY: false,
+            },
+          };
+        })()
       : options?.io;
+
+    const progressSink = customStderr
+      ? {
+          get isTTY() {
+            return customStderr.isTTY;
+          },
+          get columns() {
+            return customStderr.columns;
+          },
+          write(text: string) {
+            customStderr.write(text);
+          },
+        }
+      : undefined;
 
     if (keypressTty) keypressTty.prependListener("keypress", normalizeCtrlNav);
 
     try {
-      return await originalExecute({ ...options, ...(io ? { io } : {}), argv });
+      return await withProgressScope(
+        {
+          enabled: !jsonRequested,
+          sink: progressSink,
+        },
+        () => originalExecute({ ...options, ...(io ? { io } : {}), argv }),
+      );
     } finally {
       if (keypressTty) keypressTty.removeListener("keypress", normalizeCtrlNav);
     }

@@ -1,6 +1,8 @@
 import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
+import { throwIfAborted } from "../core/errors";
 import { getHomeDir } from "../core/paths";
+import { reportProgress, runProgress, runStep } from "../core/progress";
 import {
   listStoredProjections,
   listStoredTrees,
@@ -22,102 +24,132 @@ interface GcResult {
 export async function runGarbageCollect(options?: {
   dryRun?: boolean | undefined;
   extraProjectDirs?: ReadonlyArray<string> | undefined;
+  signal?: AbortSignal | undefined;
   env?: RuntimeEnv | undefined;
 }) {
   const env = options?.env ?? process.env;
   const dryRun = options?.dryRun ?? false;
+  const signal = options?.signal;
 
   return withVaultLock(async () => {
-    const referencedTrees = new Set<string>();
-    const referencedProjections = new Set<string>();
+    const { allTrees, allProjections, unreferencedTrees, unreferencedProjections } = await runStep(
+      "Scanning vault and project store references",
+      async () => {
+        const referencedTrees = new Set<string>();
+        const referencedProjections = new Set<string>();
 
-    const vault = await readVaultLock(env);
+        const vault = await readVaultLock(env);
 
-    for (const repoRec of Object.values(vault.repos)) {
-      for (const skill of Object.values(repoRec.skills)) {
-        referencedTrees.add(skill.treeDigest);
-      }
-    }
-
-    const scopesToInspect = new Set<string>([
-      getHomeDir(env),
-      ...(await readKnownProjects(env)),
-      ...(options?.extraProjectDirs ?? []).map((p) => resolve(p)),
-    ]);
-
-    for (const scopeRoot of scopesToInspect) {
-      let exists = true;
-
-      try {
-        const st = await stat(scopeRoot);
-
-        exists = st.isDirectory();
-      } catch (err) {
-        const code = (err as NodeJS.ErrnoException)?.code;
-
-        if (code === "ENOENT") {
-          exists = false;
-        } else {
-          throw err;
+        for (const repoRec of Object.values(vault.repos)) {
+          for (const skill of Object.values(repoRec.skills)) {
+            referencedTrees.add(skill.treeDigest);
+          }
         }
-      }
 
-      if (!exists) continue;
+        const scopesToInspect = new Set<string>([
+          getHomeDir(env),
+          ...(await readKnownProjects(env)),
+          ...(options?.extraProjectDirs ?? []).map((p) => resolve(p)),
+        ]);
 
-      const lock = await readProjectLock(scopeRoot);
+        reportProgress(`checking ${scopesToInspect.size} scope(s)`);
 
-      if (lock) {
-        for (const entry of lock.entries) {
-          if (entry.kind === "skill") {
-            referencedTrees.add(entry.treeDigest);
-          } else {
-            if (entry.projectionDigest) {
-              referencedProjections.add(entry.projectionDigest);
+        for (const scopeRoot of scopesToInspect) {
+          let exists = true;
+
+          try {
+            const st = await stat(scopeRoot);
+
+            exists = st.isDirectory();
+          } catch (err) {
+            const code = (err as NodeJS.ErrnoException)?.code;
+
+            if (code === "ENOENT") {
+              exists = false;
+            } else {
+              throw err;
             }
+          }
 
-            for (const m of entry.members) {
-              referencedTrees.add(m.treeDigest);
+          if (!exists) continue;
+
+          const lock = await readProjectLock(scopeRoot);
+
+          if (lock) {
+            for (const entry of lock.entries) {
+              if (entry.kind === "skill") {
+                referencedTrees.add(entry.treeDigest);
+              } else {
+                if (entry.projectionDigest) {
+                  referencedProjections.add(entry.projectionDigest);
+                }
+
+                for (const m of entry.members) {
+                  referencedTrees.add(m.treeDigest);
+                }
+              }
+            }
+          }
+
+          const state = await readProjectState(scopeRoot);
+
+          for (const rec of Object.values(state.managed)) {
+            if (rec.kind === "projection") {
+              referencedProjections.add(rec.treeDigest);
+            } else if (rec.treeDigest) {
+              referencedTrees.add(rec.treeDigest);
             }
           }
         }
-      }
 
-      const state = await readProjectState(scopeRoot);
+        reportProgress("listing store entries");
 
-      for (const rec of Object.values(state.managed)) {
-        if (rec.kind === "projection") {
-          referencedProjections.add(rec.treeDigest);
-        } else if (rec.treeDigest) {
-          referencedTrees.add(rec.treeDigest);
-        }
-      }
-    }
+        const storedTrees = await listStoredTrees(env);
 
-    const allTrees = await listStoredTrees(env);
+        const storedProjections = await listStoredProjections(env);
 
-    const allProjections = await listStoredProjections(env);
+        return {
+          allTrees: storedTrees,
+          allProjections: storedProjections,
+          unreferencedTrees: storedTrees.filter((digest) => !referencedTrees.has(digest)),
+          unreferencedProjections: storedProjections.filter(
+            (digest) => !referencedProjections.has(digest),
+          ),
+        };
+      },
+      {
+        done: (res) =>
+          `Scanned ${res.allTrees.length} tree(s) and ${res.allProjections.length} projection(s)`,
+      },
+    );
 
-    const prunedTrees: string[] = [];
-    const prunedProjections: string[] = [];
+    const prunedTrees: string[] = [...unreferencedTrees];
+    const prunedProjections: string[] = [...unreferencedProjections];
+    const pruneTotal = prunedTrees.length + prunedProjections.length;
 
-    for (const digest of allTrees) {
-      if (!referencedTrees.has(digest)) {
-        prunedTrees.push(digest);
+    if (!dryRun && pruneTotal > 0) {
+      await runProgress(
+        pruneTotal,
+        "Pruning unreferenced store entries",
+        async (tracker) => {
+          for (const digest of prunedTrees) {
+            throwIfAborted(signal);
 
-        if (!dryRun) {
-          await removeStoredTree(digest, env);
-        }
-      }
-    }
+            await tracker.track(`Removing tree ${digest.slice(0, 19)}`, () =>
+              removeStoredTree(digest, env),
+            );
+          }
 
-    for (const digest of allProjections) {
-      if (!referencedProjections.has(digest)) {
-        prunedProjections.push(digest);
+          for (const digest of prunedProjections) {
+            throwIfAborted(signal);
 
-        if (!dryRun) {
-          await removeStoredProjection(digest, env);
-        }
-      }
+            await tracker.track(`Removing projection ${digest.slice(0, 19)}`, () =>
+              removeStoredProjection(digest, env),
+            );
+          }
+        },
+        pruneTotal === 1 ? "Pruned store entry" : "Pruned store entries",
+      );
     }
 
     return {

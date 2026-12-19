@@ -1,10 +1,8 @@
 import { dirname, isAbsolute, relative, sep } from "node:path";
-import { spinner } from "@crustjs/progress";
 import { bold, cyan, dim, green, padEnd, stringWidth, yellow } from "@crustjs/style";
 import { AGENT_CAPABILITIES } from "../agents/capabilities";
 import { getHomeDir } from "../core/paths";
-import { formatTerminalValue, sanitizeTerminalLine } from "../core/text";
-import { canGuide } from "./interactive";
+import { displayRepo, formatTerminalValue, sanitizeTerminalLine } from "../core/text";
 import type { useTargets } from "../project/use";
 import type { VaultSkillUpdateDiff } from "../vault/maintain";
 
@@ -77,9 +75,7 @@ export function displayPath(path: string) {
   return homePath(path);
 }
 
-export function displayRepo(repoKey: string) {
-  return repoKey.startsWith("github.com/") ? repoKey.slice("github.com/".length) : repoKey;
-}
+export { displayRepo };
 
 function shortDigest(digest: string) {
   return digest.startsWith("sha256:") ? digest.slice(0, 19) : digest.slice(0, 12);
@@ -153,40 +149,6 @@ export function agentName(id: string) {
 
 export function plural(count: number, singular: string, pluralForm = `${singular}s`) {
   return `${count} ${count === 1 ? singular : pluralForm}`;
-}
-
-export function startSpinner(flags: object, message: string) {
-  if (!canGuide(flags) || !process.stderr.isTTY) return undefined;
-
-  const handle = spinner({ message: formatTerminalValue(message) });
-
-  handle.start();
-
-  return {
-    stop(status: "success" | "error", doneMessage?: string) {
-      handle.stop(status, doneMessage === undefined ? undefined : formatTerminalValue(doneMessage));
-    },
-  };
-}
-
-export async function withSpinner<T>(
-  flags: object,
-  messages: { running: string; done: string },
-  task: () => Promise<T>,
-) {
-  const handle = startSpinner(flags, messages.running);
-
-  try {
-    const result = await task();
-
-    handle?.stop("success", messages.done);
-
-    return result;
-  } catch (error) {
-    handle?.stop("error");
-
-    throw error;
-  }
 }
 
 export function printActivation(

@@ -1,4 +1,6 @@
 import { KaskError, throwIfAborted } from "../core/errors";
+import { emitProgressNote, runProgress } from "../core/progress";
+import { displayRepo } from "../core/text";
 import {
   checkVaultUpdates,
   updateVault,
@@ -107,6 +109,16 @@ export function waitWithAbort(ms: number, signal?: AbortSignal) {
   });
 }
 
+function formatIntervalLabel(seconds: number) {
+  if (seconds % 86_400 === 0) return `${seconds / 86_400}d`;
+
+  if (seconds % 3_600 === 0) return `${seconds / 3_600}h`;
+
+  if (seconds % 60 === 0) return `${seconds / 60}m`;
+
+  return `${seconds}s`;
+}
+
 export async function runVaultAutoPass(options: {
   pass: number;
   repoFilter?: string | undefined;
@@ -138,43 +150,78 @@ export async function runVaultAutoPass(options: {
 
   if (options.apply) {
     const toUpdate = repos.filter((repo) => repo.status === "update-available");
+    let succeeded = 0;
+    let failed = 0;
 
-    for (const repo of toUpdate) {
-      if (options.signal?.aborted) {
-        if (updates.length === 0) throwIfAborted(options.signal);
+    await runProgress(
+      toUpdate.length,
+      "Updating outdated repositories",
+      async (tracker) => {
+        for (const repo of toUpdate) {
+          if (options.signal?.aborted) {
+            if (updates.length === 0) throwIfAborted(options.signal);
 
-        interrupted = true;
+            interrupted = true;
 
-        break;
-      }
+            break;
+          }
 
-      try {
-        const result = await updateVault(repo.repoKey, {
-          diff: options.diff,
-          allowUntrusted: options.allowUntrusted,
-          exactRepoKey: true,
-          signal: options.signal,
-          env,
-        });
+          await tracker.track(`Updating ${displayRepo(repo.repoKey)}`, async () => {
+            try {
+              const result = await updateVault(repo.repoKey, {
+                diff: options.diff,
+                allowUntrusted: options.allowUntrusted,
+                exactRepoKey: true,
+                signal: options.signal,
+                env,
+              });
 
-        updates.push(...result.updates);
+              succeeded += 1;
 
-        warnings.push(...result.warnings);
-      } catch (err) {
-        if (options.signal?.aborted) {
-          if (updates.length === 0) throw err;
+              updates.push(...result.updates);
 
-          interrupted = true;
+              warnings.push(...result.warnings);
+            } catch (err) {
+              if (options.signal?.aborted) {
+                if (updates.length === 0) throw err;
 
-          break;
+                interrupted = true;
+
+                return;
+              }
+
+              failed += 1;
+
+              errors.push({
+                repoKey: repo.repoKey,
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }
+          });
+
+          if (interrupted) break;
+        }
+      },
+      () => {
+        const unit = toUpdate.length === 1 ? "repository" : "repositories";
+
+        if (interrupted) {
+          return {
+            outcome: "error",
+            message: `Updated ${succeeded} of ${toUpdate.length} ${unit} (interrupted)`,
+          };
         }
 
-        errors.push({
-          repoKey: repo.repoKey,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
+        if (failed > 0) {
+          return {
+            outcome: "error",
+            message: `Updated ${succeeded} of ${toUpdate.length} ${unit} (${failed} failed)`,
+          };
+        }
+
+        return `Updated ${unit}`;
+      },
+    );
   }
 
   return {
@@ -260,6 +307,10 @@ export async function* runVaultAutoLoop(options: VaultAutoOptions) {
 
       break;
     }
+
+    emitProgressNote(
+      `Waiting ${formatIntervalLabel(options.intervalSeconds)} until pass ${passes + 1}...`,
+    );
 
     const completedWait = await wait(options.intervalSeconds * 1_000, options.signal);
 

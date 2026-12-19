@@ -1,11 +1,12 @@
-import { lstat, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import { lstat, mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
 import type { ParsedSource } from "../core/addressing";
 import { mapWithConcurrency } from "../core/concurrency";
 import { KaskError, throwIfAborted } from "../core/errors";
 import { getTreeDir, toPosixPath } from "../core/paths";
-import { extractSkillTags, parseSkillMarkdown, validateSkillDirectory } from "../core/spec";
+import { reportProgress, runProgress } from "../core/progress";
+import { extractSkillTags, validateSkillDirectory } from "../core/spec";
 import { putTree, verifyTree } from "../core/store";
 import { getOwn } from "../schemas";
 import { fetchGitRepoToTemp } from "./git/index";
@@ -75,9 +76,10 @@ async function discoverSkillsInDirectory(rootDir: string, rootName?: string) {
 
     const skillMd = join(dir, "SKILL.md");
 
-    const hasSkillMd = await lstat(skillMd)
-      .then((s) => s.isFile())
-      .catch(() => false);
+    const hasSkillMd = await lstat(skillMd).then(
+      (s) => s.isFile(),
+      () => false,
+    );
 
     if (hasSkillMd) {
       const relPath = toPosixPath(relative(rootDir, dir)) || ".";
@@ -155,49 +157,6 @@ async function discoverSkillsInDirectory(rootDir: string, rootName?: string) {
   return { skills, invalid, warnings };
 }
 
-export async function detectInstalledRouterSkill(
-  skills: Record<string, VaultSkillRecord>,
-  owner: string | undefined,
-  env: RuntimeEnv = process.env,
-) {
-  const records = Object.values(skills).sort((a, b) =>
-    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
-  );
-
-  if (records.length < 2) return null;
-
-  const skillNames = records.map((s) => s.name);
-  let bestCandidate: { name: string; score: number } | null = null;
-
-  for (const rec of records) {
-    const raw = await readFile(join(getTreeDir(rec.treeDigest, env), "SKILL.md"), "utf8").catch(
-      () => null,
-    );
-
-    const parsed = raw ? parseSkillMarkdown(raw).parsed : undefined;
-    const desc = parsed?.frontmatter.description ?? rec.description;
-    const text = `${desc}\n${parsed?.body ?? ""}`.toLowerCase();
-    const otherNames = skillNames.filter((n) => n !== rec.name);
-    const referencedCount = otherNames.filter((other) => text.includes(other.toLowerCase())).length;
-    let score = referencedCount >= 2 ? referencedCount * 10 : 0;
-
-    if (
-      rec.name.startsWith("ask-") ||
-      rec.name.endsWith("-router") ||
-      rec.name === "router" ||
-      (owner && rec.name === owner.toLowerCase())
-    )
-      score += 15;
-
-    if (rec.sourcePath === ".") score += 10;
-
-    if (score >= 20 && (!bestCandidate || score > bestCandidate.score))
-      bestCandidate = { name: rec.name, score };
-  }
-
-  return bestCandidate?.name ?? null;
-}
-
 interface FetchedRepoResult {
   repoKey: string;
   sourceType: "git" | "local" | "well-known";
@@ -273,7 +232,9 @@ async function fetchWellKnownSource(
   const assertUrl = (url: string) => assertWellKnownArtifactTrusted(options.config, locator, url);
 
   const index =
-    options.preloadedIndex ?? (await loadWellKnownIndex(locator, assertUrl, options.signal));
+    options.preloadedIndex ??
+    (reportProgress("loading well-known index"),
+    await loadWellKnownIndex(locator, assertUrl, options.signal));
 
   const excluded = new Set(options.exclude ?? []);
   const only = options.only ? new Set(options.only) : null;
@@ -301,17 +262,38 @@ async function fetchWellKnownSource(
   };
 
   try {
-    const outcomes = await mapWithConcurrency(wanted, 6, loadEntry, options.signal);
+    const outcomes = await runProgress(
+      wanted.length,
+      `Downloading skills from ${parsed.repoKey}`,
+      (tracker) =>
+        mapWithConcurrency(
+          wanted,
+          6,
+          (entry, idx, sig) =>
+            tracker.track(`Downloading ${entry.name}`, () => loadEntry(entry, idx, sig)),
+          options.signal,
+        ),
+      (res) => {
+        const failed = res.filter(({ loaded }) => !("skill" in loaded && loaded.skill)).length;
 
-    const skills = outcomes.flatMap(({ loaded }) =>
-      "skill" in loaded && loaded.skill ? [loaded.skill] : [],
+        return failed === 0
+          ? wanted.length === 1
+            ? "Downloaded skill"
+            : "Downloaded skills"
+          : {
+              outcome: "error",
+              message: `Downloaded ${res.length - failed} of ${res.length} skills (${failed} failed)`,
+            };
+      },
     );
 
-    const invalid = outcomes.flatMap(({ entry, loaded }) =>
-      "skill" in loaded && loaded.skill
-        ? []
-        : [{ path: entry.url, name: entry.name, errors: loaded.errors ?? [] }],
-    );
+    const skills: DiscoveredSkill[] = [];
+    const invalid: Array<{ path: string; errors: string[]; name?: string }> = [];
+
+    for (const { entry, loaded } of outcomes) {
+      if ("skill" in loaded && loaded.skill) skills.push(loaded.skill);
+      else invalid.push({ path: entry.url, name: entry.name, errors: loaded.errors ?? [] });
+    }
 
     return {
       repoKey: parsed.repoKey,
@@ -336,35 +318,20 @@ async function fetchWellKnownSource(
 }
 
 async function fetchAndDiscoverGitRepo(
-  meta: {
-    repoKey: string;
-    locator: string;
-    host: string;
-    owner: string;
-    repo: string;
+  meta: Pick<
+    Extract<ParsedSource, { kind: "git" }>,
+    "repoKey" | "locator" | "host" | "owner" | "repo"
+  > & {
     ref?: string | undefined;
   },
   options: FetchSourceOptions,
   env: RuntimeEnv,
 ) {
-  await assertValidPinnedLocator(
-    {
-      type: "git",
-      locator: meta.locator,
-      host: meta.host,
-      owner: meta.owner,
-      repo: meta.repo,
-    },
-    options.config,
-  );
+  await assertValidPinnedLocator({ type: "git", ...meta }, options.config);
 
   const localName = basename(meta.locator);
-
-  const strippedLocal = localName.toLowerCase().endsWith(".git")
-    ? localName.slice(0, -4)
-    : localName;
-
-  const rootName = meta.host === "local" ? strippedLocal || meta.repo : meta.repo;
+  const stripped = localName.toLowerCase().endsWith(".git") ? localName.slice(0, -4) : localName;
+  const rootName = meta.host === "local" ? stripped || meta.repo : meta.repo;
 
   const fetched = await fetchGitRepoToTemp(
     meta.locator,
@@ -377,6 +344,8 @@ async function fetchAndDiscoverGitRepo(
 
   try {
     throwIfAborted(options.signal);
+
+    reportProgress("discovering skills");
 
     const { skills, invalid, warnings } = await discoverSkillsInDirectory(fetched.dir, rootName);
 
@@ -406,9 +375,10 @@ export async function fetchSource(parsed: FetchableSource, options: FetchSourceO
   if (parsed.kind === "local") {
     const absPath = resolve(parsed.localPath);
 
-    const exists = await stat(absPath)
-      .then((s) => s.isDirectory())
-      .catch(() => false);
+    const exists = await stat(absPath).then(
+      (s) => s.isDirectory(),
+      () => false,
+    );
 
     if (!exists)
       throw new KaskError(
@@ -454,7 +424,7 @@ export async function storeDiscoveredSkills(
   const now = new Date().toISOString();
   const stored: Record<string, VaultSkillRecord> = {};
 
-  for (const skill of discovered) {
+  const storeOne = async (skill: DiscoveredSkill) => {
     throwIfAborted(signal);
 
     const { digest } = await putTree(skill.absDir, env);
@@ -462,23 +432,30 @@ export async function storeDiscoveredSkills(
     throwIfAborted(signal);
 
     const prev = existingSkills ? getOwn(existingSkills, skill.name) : undefined;
+    const sha = skill.version ?? commitSha;
 
     stored[skill.name] = {
       name: skill.name,
       sourcePath: skill.sourcePath,
-      commitSha: skill.version ?? commitSha,
+      commitSha: sha,
       treeDigest: digest,
       description: skill.description,
       hasScripts: skill.hasScripts,
       hasNativeInvocationFeatures: skill.hasNativeInvocationFeatures,
       installedAt: prev?.installedAt ?? now,
-      updatedAt:
-        prev && prev.treeDigest === digest && prev.commitSha === (skill.version ?? commitSha)
-          ? prev.updatedAt
-          : now,
+      updatedAt: prev?.treeDigest === digest && prev.commitSha === sha ? prev.updatedAt : now,
       ...(skill.tags.length > 0 ? { tags: skill.tags } : {}),
     };
-  }
+  };
+
+  await runProgress(
+    discovered.length,
+    "Storing skills",
+    async (tracker) => {
+      for (const s of discovered) await tracker.track(`Storing ${s.name}`, () => storeOne(s));
+    },
+    discovered.length === 1 ? "Stored skill" : "Stored skills",
+  );
 
   return stored;
 }

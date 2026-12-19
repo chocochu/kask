@@ -1,6 +1,8 @@
 import { declareOutput, defineCommand } from "@crustjs/core";
 import { confirmation } from "@crustjs/extensions";
 import { bold, dim, green, yellow } from "@crustjs/style";
+import { throwIfAborted } from "../core/errors";
+import { reportProgress, runStep } from "../core/progress";
 import { applyImplode, planImplode } from "../setup/implode";
 import { detectInstall, runPackageManager } from "../setup/self-update";
 import { displayPath } from "./output";
@@ -27,10 +29,24 @@ export const implodeCommand = defineCommand(
         },
       })
       .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ flags, ctx, stdout, stderr }) => {
-        const { steps, warnings } = await planImplode();
+      .action(async ({ flags, ctx, stdout, stderr, signal }) => {
+        const { steps, warnings, install } = await runStep(
+          "Scanning kask installation",
+          async () => {
+            const plan = await planImplode(process.env, signal);
 
-        const install = await detectInstall();
+            throwIfAborted(signal);
+
+            reportProgress("detecting CLI install method");
+
+            const detected = await detectInstall(process.env, signal);
+
+            return { ...plan, install: detected };
+          },
+          { done: "Scanned kask installation" },
+        );
+
+        throwIfAborted(signal);
 
         const dryRun = flags["dry-run"] === true;
         const uninstall = install.uninstallCommand?.join(" ") ?? null;
@@ -70,10 +86,17 @@ export const implodeCommand = defineCommand(
 
         await ask("Remove kask and everything listed above?");
 
-        await applyImplode(steps);
+        await applyImplode(steps, signal);
+
+        throwIfAborted(signal);
 
         if (install.uninstallCommand) {
-          await runPackageManager(install.uninstallCommand, process.env, "UNINSTALL_FAILED");
+          await runPackageManager(
+            install.uninstallCommand,
+            process.env,
+            "UNINSTALL_FAILED",
+            signal,
+          );
         }
 
         stdout(green("kask has been removed."));

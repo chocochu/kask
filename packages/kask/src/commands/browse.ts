@@ -4,6 +4,7 @@ import { filter, input } from "@crustjs/prompts";
 import { bold, cyan, dim, green, yellow } from "@crustjs/style";
 import { resolveVaultRef } from "../core/addressing";
 import { KaskError } from "../core/errors";
+import { runStep } from "../core/progress";
 import { formatTerminalValue, sanitizeTerminalLine, sanitizeTerminalText } from "../core/text";
 import { readProjectLock } from "../project/io";
 import { getOwn } from "../schemas";
@@ -58,9 +59,23 @@ export const listCommand = defineCommand(
       })
       .output(declareOutput<Record<string, unknown>>())
       .action(async ({ args, stdout }) => {
-        const vault = await readVaultLock();
+        const { vault, skills } = await runStep(
+          "Loading vault catalog",
+          async () => {
+            const loaded = await readVaultLock();
 
-        const skills = flattenVaultSkills(vault, args.group);
+            return { vault: loaded, skills: flattenVaultSkills(loaded, args.group) };
+          },
+          {
+            delayMs: 120,
+            done: (res) =>
+              res.skills.length === 0
+                ? Object.keys(res.vault.repos).length === 0
+                  ? "Vault is empty"
+                  : "No matching skills"
+                : `Loaded ${plural(res.skills.length, "skill")}`,
+          },
+        );
 
         if (skills.length === 0) {
           stdout(dim("Vault is empty. Add skills with `kask add <owner>/<repo>`."));
@@ -223,7 +238,10 @@ export const inspectCommand = defineCommand(
       })
       .output(declareOutput<Record<string, unknown>>())
       .action(async ({ args, flags, stdout }) => {
-        const vault = await readVaultLock();
+        const vault = await runStep("Loading vault catalog", () => readVaultLock(), {
+          delayMs: 120,
+          done: "Loaded vault catalog",
+        });
 
         let ref = args.ref;
 
@@ -298,9 +316,17 @@ export const inspectCommand = defineCommand(
           );
         }
 
-        const info = await inspectVaultSkill(resolved.repoKey, repoRec, skill, {
-          includeBody: flags.body,
-        });
+        const info = await runStep(
+          `Inspecting ${displayRepo(resolved.repoKey)}#${skillName}`,
+          () =>
+            inspectVaultSkill(resolved.repoKey, repoRec, skill, {
+              includeBody: flags.body,
+            }),
+          {
+            delayMs: 120,
+            done: `Inspected ${displayRepo(resolved.repoKey)}#${skillName}`,
+          },
+        );
 
         stdout(`${bold(sanitizeTerminalLine(info.id))}`);
 

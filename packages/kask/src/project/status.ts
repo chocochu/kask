@@ -8,6 +8,7 @@ import {
 } from "../agents/detect";
 import { readConfig } from "../core/config";
 import { getProjectSkillsDir, getScopeRoot } from "../core/paths";
+import { reportProgress, runStep } from "../core/progress";
 import { getOwn } from "../schemas";
 import { readVaultLock } from "../vault/catalog";
 import { makeStateKey, readProjectLock, readProjectState } from "./io";
@@ -50,154 +51,166 @@ export async function getProjectStatus(options?: {
   const globalScope = options?.global ?? false;
   const scopeRoot = getScopeRoot(options?.projectDir, globalScope, env);
 
-  const config = await readConfig(env);
+  return runStep(
+    globalScope ? "Inspecting global skills" : "Inspecting project status",
+    async () => {
+      const config = await readConfig(env);
 
-  const vault = await readVaultLock(env);
+      const vault = await readVaultLock(env);
 
-  const lock = await readProjectLock(scopeRoot);
+      const lock = await readProjectLock(scopeRoot);
 
-  const state = await readProjectState(scopeRoot);
+      const state = await readProjectState(scopeRoot);
 
-  const detectedAgents = await inspectAgents(config, env);
+      reportProgress("detecting coding agents");
 
-  const adapters = filterActiveAdapters(detectedAgents, config, globalScope).map((cap) => cap.id);
+      const detectedAgents = await inspectAgents(config, env);
 
-  const entries: ProjectStatusEntry[] = [];
+      const adapters = filterActiveAdapters(detectedAgents, config, globalScope).map(
+        (cap) => cap.id,
+      );
 
-  if (lock) {
-    for (const entry of lock.entries) {
-      const notes = buildAgentNotes(entry.publicName, entry.mode, detectedAgents, {
-        config,
-        globalScope,
-      });
+      reportProgress("checking lockfile and active skills");
 
-      if (entry.kind === "skill") {
-        const [repoKey, skillName] = entry.id.split("#");
+      const entries: ProjectStatusEntry[] = [];
 
-        const vaultSkill =
-          repoKey && skillName
-            ? getOwn(getOwn(vault.repos, repoKey)?.skills, skillName)
-            : undefined;
+      if (lock) {
+        for (const entry of lock.entries) {
+          const notes = buildAgentNotes(entry.publicName, entry.mode, detectedAgents, {
+            config,
+            globalScope,
+          });
 
-        const drift = !vaultSkill
-          ? "not-in-vault"
-          : vaultSkill.treeDigest === entry.treeDigest
-            ? "in-sync"
-            : "behind-vault";
+          if (entry.kind === "skill") {
+            const [repoKey, skillName] = entry.id.split("#");
 
-        entries.push({
-          id: entry.id,
-          publicName: entry.publicName,
-          kind: "skill",
-          mode: entry.mode,
-          delivery: entry.delivery,
-          path: join(getProjectSkillsDir(scopeRoot), entry.publicName),
-          treeDigest: entry.treeDigest,
-          drift,
-          ...(vaultSkill !== undefined ? { vaultDigest: vaultSkill.treeDigest } : {}),
-          triggers: notes.triggers,
-        });
-      } else {
-        const repoRec = getOwn(vault.repos, entry.id);
-        let anyBehind = false;
-        let allMissing = true;
+            const vaultSkill =
+              repoKey && skillName
+                ? getOwn(getOwn(vault.repos, repoKey)?.skills, skillName)
+                : undefined;
 
-        const members = entry.members.map((m) => {
-          const vs = getOwn(repoRec?.skills, m.name);
+            const drift = !vaultSkill
+              ? "not-in-vault"
+              : vaultSkill.treeDigest === entry.treeDigest
+                ? "in-sync"
+                : "behind-vault";
 
-          if (vs) allMissing = false;
+            entries.push({
+              id: entry.id,
+              publicName: entry.publicName,
+              kind: "skill",
+              mode: entry.mode,
+              delivery: entry.delivery,
+              path: join(getProjectSkillsDir(scopeRoot), entry.publicName),
+              treeDigest: entry.treeDigest,
+              drift,
+              ...(vaultSkill !== undefined ? { vaultDigest: vaultSkill.treeDigest } : {}),
+              triggers: notes.triggers,
+            });
+          } else {
+            const repoRec = getOwn(vault.repos, entry.id);
+            let anyBehind = false;
+            let allMissing = true;
 
-          const mDrift: "in-sync" | "behind-vault" | "not-in-vault" = !vs
-            ? "not-in-vault"
-            : vs.treeDigest === m.treeDigest
-              ? "in-sync"
-              : "behind-vault";
+            const members = entry.members.map((m) => {
+              const vs = getOwn(repoRec?.skills, m.name);
 
-          if (mDrift === "behind-vault") anyBehind = true;
+              if (vs) allMissing = false;
 
-          return {
-            name: m.name,
-            promoted: m.promoted,
-            treeDigest: m.treeDigest,
-            drift: mDrift,
-          };
-        });
+              const mDrift: "in-sync" | "behind-vault" | "not-in-vault" = !vs
+                ? "not-in-vault"
+                : vs.treeDigest === m.treeDigest
+                  ? "in-sync"
+                  : "behind-vault";
 
-        entries.push({
-          id: entry.id,
-          publicName: entry.publicName,
-          kind: "pack",
-          mode: "router",
-          delivery: entry.delivery,
-          path: join(getProjectSkillsDir(scopeRoot), entry.publicName),
-          ...(entry.projectionDigest !== undefined
-            ? { projectionDigest: entry.projectionDigest }
-            : {}),
-          drift: allMissing ? "not-in-vault" : anyBehind ? "behind-vault" : "in-sync",
-          members,
-          triggers: notes.triggers,
-        });
+              if (mDrift === "behind-vault") anyBehind = true;
+
+              return {
+                name: m.name,
+                promoted: m.promoted,
+                treeDigest: m.treeDigest,
+                drift: mDrift,
+              };
+            });
+
+            entries.push({
+              id: entry.id,
+              publicName: entry.publicName,
+              kind: "pack",
+              mode: "router",
+              delivery: entry.delivery,
+              path: join(getProjectSkillsDir(scopeRoot), entry.publicName),
+              ...(entry.projectionDigest !== undefined
+                ? { projectionDigest: entry.projectionDigest }
+                : {}),
+              drift: allMissing ? "not-in-vault" : anyBehind ? "behind-vault" : "in-sync",
+              members,
+              triggers: notes.triggers,
+            });
+          }
+        }
       }
-    }
-  }
 
-  const external: ExternalSkillEntry[] = [];
-  const skillsDir = getProjectSkillsDir(scopeRoot);
+      const external: ExternalSkillEntry[] = [];
+      const skillsDir = getProjectSkillsDir(scopeRoot);
 
-  const diskEntries = (await readdir(skillsDir).catch(() => [] as string[])).sort();
+      const diskEntries = (await readdir(skillsDir).catch(() => [] as string[])).sort();
 
-  for (const name of diskEntries) {
-    if (name.startsWith(".")) continue;
+      for (const name of diskEntries) {
+        if (name.startsWith(".")) continue;
 
-    const absPath = join(skillsDir, name);
-    const stateKey = makeStateKey(scopeRoot, absPath);
+        const absPath = join(skillsDir, name);
+        const stateKey = makeStateKey(scopeRoot, absPath);
 
-    if (state.managed[stateKey]) continue;
+        if (state.managed[stateKey]) continue;
 
-    const st = await lstat(absPath).catch(() => null);
+        const st = await lstat(absPath).catch(() => null);
 
-    if (!st) continue;
+        if (!st) continue;
 
-    if (st.isSymbolicLink()) {
-      const target = await readlink(absPath);
+        if (st.isSymbolicLink()) {
+          const target = await readlink(absPath);
 
-      const exists = await stat(absPath)
-        .then(() => true)
-        .catch(() => false);
+          const exists = await stat(absPath)
+            .then(() => true)
+            .catch(() => false);
 
-      external.push({
-        name,
-        path: absPath,
-        kind: "symlink",
-        target,
-        dangling: !exists,
-      });
-    } else if (st.isDirectory()) {
-      external.push({
-        name,
-        path: absPath,
-        kind: "directory",
-      });
-    }
-  }
+          external.push({
+            name,
+            path: absPath,
+            kind: "symlink",
+            target,
+            dangling: !exists,
+          });
+        } else if (st.isDirectory()) {
+          external.push({
+            name,
+            path: absPath,
+            kind: "directory",
+          });
+        }
+      }
 
-  return {
-    scopeRoot,
-    global: globalScope,
-    hasLockfile: lock !== null,
-    entries,
-    external,
-    adapters,
-    detectedAgents: detectedAgents
-      .map((a) => ({ entry: a, active: isAgentEffectiveInScope(a, config, globalScope) }))
-      .filter(({ entry, active }) => entry.detected || active)
-      .map(({ entry, active }) => ({
-        id: entry.capability.id,
-        name: entry.capability.name,
-        universal: entry.capability.universal,
-        active,
-        promptPicker: entry.capability.promptPicker,
-        discoveryBehavior: entry.capability.discoveryBehavior,
-      })),
-  };
+      return {
+        scopeRoot,
+        global: globalScope,
+        hasLockfile: lock !== null,
+        entries,
+        external,
+        adapters,
+        detectedAgents: detectedAgents
+          .map((a) => ({ entry: a, active: isAgentEffectiveInScope(a, config, globalScope) }))
+          .filter(({ entry, active }) => entry.detected || active)
+          .map(({ entry, active }) => ({
+            id: entry.capability.id,
+            name: entry.capability.name,
+            universal: entry.capability.universal,
+            active,
+            promptPicker: entry.capability.promptPicker,
+            discoveryBehavior: entry.capability.discoveryBehavior,
+          })),
+      };
+    },
+    { done: globalScope ? "Inspected global skills" : "Inspected project status" },
+  );
 }

@@ -5,6 +5,7 @@ import { bold, cyan, dim, green } from "@crustjs/style";
 import { inspectAgents } from "../agents/detect";
 import { readConfig } from "../core/config";
 import { KaskError } from "../core/errors";
+import { runStep, withProgressScope } from "../core/progress";
 import { evaluateHookPayload } from "../hooks";
 import { runSetup, type SetupReport } from "../setup/index";
 import { detectUserShell, getShellRcPath, type ShellKind } from "../setup/shell";
@@ -61,11 +62,19 @@ async function promptSetupPlan(options: {
   writeFlag?: boolean | undefined;
   stderr: (line: string) => void;
 }) {
-  const config = await readConfig();
+  const preloadedAgents = await runStep(
+    "Detecting coding agents",
+    async () => {
+      const config = await readConfig();
 
-  const detected = await inspectAgents(config);
+      return { config, detected: await inspectAgents(config) };
+    },
+    { done: "Detected coding agents" },
+  );
 
-  const detectedIds = detected.filter((a) => a.detected || a.active).map((a) => a.capability.id);
+  const detectedIds = preloadedAgents.detected
+    .filter((a) => a.detected || a.active)
+    .map((a) => a.capability.id);
 
   options.stderr(
     `${bold("Detected agents:")} ${detectedIds.length > 0 ? detectedIds.join(", ") : dim("(none)")}`,
@@ -153,7 +162,7 @@ async function promptSetupPlan(options: {
     }
   }
 
-  return { skills, mcp, hooks, shell, writeShell, allowRoots };
+  return { skills, mcp, hooks, shell, writeShell, allowRoots, preloadedAgents };
 }
 
 export const setupCommand = defineCommand(
@@ -236,16 +245,19 @@ export const setupCommand = defineCommand(
             stderr,
           });
 
-          const preview = await runSetup({
-            skills: plan.skills,
-            mcp: plan.mcp,
-            hooks: plan.hooks,
-            shell: plan.shell,
-            writeShell: plan.writeShell,
-            dryRun: true,
-            force: flags.force,
-            allowRoots: plan.allowRoots,
-          });
+          const preview = await withProgressScope({ enabled: false }, () =>
+            runSetup({
+              skills: plan.skills,
+              mcp: plan.mcp,
+              hooks: plan.hooks,
+              shell: plan.shell,
+              writeShell: plan.writeShell,
+              dryRun: true,
+              force: flags.force,
+              allowRoots: plan.allowRoots,
+              preloadedAgents: plan.preloadedAgents,
+            }),
+          );
 
           const hasPlannedWrites = preview.actions.some(
             (a) => a.status === "planned" && (a.component !== "shell" || plan.writeShell),
@@ -286,6 +298,7 @@ export const setupCommand = defineCommand(
             dryRun: false,
             force: flags.force,
             allowRoots: plan.allowRoots,
+            preloadedAgents: plan.preloadedAgents,
           });
 
           printSetupReport(report, plan.writeShell, stdout);
@@ -367,18 +380,20 @@ export const hookRerouteCommand = defineCommand(
         },
       })
       .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ flags, stdin, stdout }) => {
-        const rawInput =
-          flags.command !== undefined
-            ? JSON.stringify({ command: flags.command })
-            : await stdin.text();
+      .action(async ({ flags, stdin, stdout }) =>
+        withProgressScope({ enabled: false }, async () => {
+          const rawInput =
+            flags.command !== undefined
+              ? JSON.stringify({ command: flags.command })
+              : await stdin.text();
 
-        const evaluated = evaluateHookPayload(rawInput, {
-          agent: flags.agent,
-        });
+          const evaluated = evaluateHookPayload(rawInput, {
+            agent: flags.agent,
+          });
 
-        stdout(JSON.stringify(evaluated.response));
+          stdout(JSON.stringify(evaluated.response));
 
-        return evaluated.response;
-      }),
+          return evaluated.response;
+        }),
+      ),
 );

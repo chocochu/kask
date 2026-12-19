@@ -8,7 +8,7 @@ import { installFromLockfile } from "../project/sync";
 import { upgradeCommand, useCommand } from "./activate";
 import { searchCommand } from "./browse";
 import { canGuide, isTerminalSafeArg } from "./interactive";
-import { agentName, displayRepo, homePath, plural, withSpinner } from "./output";
+import { agentName, displayRepo, homePath, plural } from "./output";
 
 export const installCommand = defineCommand(
   "install",
@@ -41,18 +41,13 @@ export const installCommand = defineCommand(
       })
       .output(declareOutput<Record<string, unknown>>())
       .action(async ({ flags, stdout, stderr, signal }) => {
-        const result = await withSpinner(
-          flags,
-          { running: "Restoring skills from lockfile", done: "Restored skills from lockfile" },
-          () =>
-            installFromLockfile({
-              projectDir: flags.project,
-              global: flags.global,
-              frozen: flags.frozen,
-              force: flags.force,
-              signal,
-            }),
-        );
+        const result = await installFromLockfile({
+          projectDir: flags.project,
+          global: flags.global,
+          frozen: flags.frozen,
+          force: flags.force,
+          signal,
+        });
 
         for (const warning of result.warnings) {
           stderr(yellow(`warning: ${formatTerminalValue(warning)}`));

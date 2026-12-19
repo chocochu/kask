@@ -2,9 +2,10 @@ import { lstat, readdir, readFile, readlink, realpath, rm } from "node:fs/promis
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { JSONPath } from "jsonc-parser/lib/esm/main.js";
 import { collectAllowedSkillRoots } from "../agents/detect";
-import { KaskError } from "../core/errors";
+import { KaskError, throwIfAborted } from "../core/errors";
 import { writeTextFileAtomic } from "../core/fs";
 import { getHomeDir, getKaskHome, isFilesystemRoot } from "../core/paths";
+import { reportProgress, runProgress } from "../core/progress";
 import { readKnownProjects } from "../vault/catalog";
 import { patchJsoncFileAtomic, readJsoncObjectOrEmpty, removeFencedBlock } from "./fs";
 import { getHookLocations, getOpenCodePluginPath, stripKaskFromHookEntries } from "./hooks";
@@ -253,21 +254,42 @@ async function planKaskHome(kaskHome: string, env: RuntimeEnv, warnings: string[
   ];
 }
 
-export async function planImplode(env: RuntimeEnv = process.env) {
+export async function planImplode(env: RuntimeEnv = process.env, signal?: AbortSignal) {
+  throwIfAborted(signal);
+
   const warnings: string[] = [];
   const kaskHome = getKaskHome(env);
 
+  reportProgress("scanning agent configs and shims");
+
   const configSteps = await planAgentConfigs(env, warnings);
 
+  throwIfAborted(signal);
+
+  reportProgress("scanning skill links");
+
   const linkSteps = await planSkillLinks([kaskHome, await canonical(kaskHome)], env, warnings);
+
+  throwIfAborted(signal);
+
+  reportProgress("checking kask home");
 
   const homeSteps = await planKaskHome(kaskHome, env, warnings);
 
   return { steps: [...configSteps, ...linkSteps, ...homeSteps], warnings };
 }
 
-export async function applyImplode(steps: ReadonlyArray<PlannedStep>) {
-  for (const step of steps) {
-    await step.apply();
-  }
+export async function applyImplode(steps: ReadonlyArray<PlannedStep>, signal?: AbortSignal) {
+  await runProgress(
+    steps.length,
+    "Removing kask files and integrations",
+    async (tracker) => {
+      for (const step of steps) {
+        throwIfAborted(signal);
+
+        await tracker.track(`Removing ${step.what}`, () => step.apply());
+      }
+    },
+    steps.length === 1 ? "Removed kask item" : "Removed kask items",
+  );
 }

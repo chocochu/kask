@@ -1,18 +1,21 @@
 import { resolve } from "node:path";
-import { parseAddress, resolveVaultRef } from "../core/addressing";
+import { parseAddress } from "../core/addressing";
 import { mapWithConcurrency } from "../core/concurrency";
 import { readConfig } from "../core/config";
 import { computeTreeDigest, computeTreeFileDiff } from "../core/digest";
 import { KaskError, throwIfAborted } from "../core/errors";
 import { getTreeDir } from "../core/paths";
+import { reportProgress, runProgress, setProgressMessage } from "../core/progress";
+import { displayRepo } from "../core/text";
 import { hasTree, verifyTree } from "../core/store";
 import { resolveGitOrWellKnownKey, WELL_KNOWN_REPO } from "../core/well-known-address";
 import { getOwn } from "../schemas";
 import { readVaultLock, withVaultLock, writeVaultLock } from "./catalog";
-import { detectInstalledRouterSkill, fetchSource, storeDiscoveredSkills } from "./discover";
+import { fetchSource, storeDiscoveredSkills } from "./discover";
 import { checkUpstreamHead, needsGitInventoryRefresh } from "./git/index";
 import { DISCOVERY_VERSION } from "./git/tree";
 import { evaluateTrust, isLocalFilesystemLocator } from "./pinned";
+import { detectInstalledRouterSkill } from "./skill-match";
 import type { KaskConfig, RuntimeEnv, VaultRepoRecord, VaultSkillRecord } from "../types";
 
 const CHECK_UPDATES_CONCURRENCY = 6;
@@ -104,46 +107,65 @@ export async function checkVaultUpdates(
     Boolean(getOwn(vault.repos, k)),
   );
 
-  return mapWithConcurrency(
-    repoKeys,
-    CHECK_UPDATES_CONCURRENCY,
-    async (repoKey, _index, workerSignal) => {
-      throwIfAborted(workerSignal);
+  return runProgress(
+    repoKeys.length,
+    "Checking upstream repositories",
+    (tracker) =>
+      mapWithConcurrency(
+        repoKeys,
+        CHECK_UPDATES_CONCURRENCY,
+        (repoKey, _index, workerSignal) =>
+          tracker.track(`Checking ${displayRepo(repoKey)}`, async () => {
+            throwIfAborted(workerSignal);
 
-      const r = getOwn(vault.repos, repoKey)!;
-      const skillShas = Object.values(r.skills).map((s) => s.commitSha);
-      const rawShas = skillShas.length > 0 ? skillShas : r.commitSha ? [r.commitSha] : [];
-      const base = { repoKey, ref: r.ref, currentShas: [...new Set(rawShas)].sort() };
+            const r = getOwn(vault.repos, repoKey)!;
+            const skillShas = Object.values(r.skills).map((s) => s.commitSha);
+            const rawShas = skillShas.length > 0 ? skillShas : r.commitSha ? [r.commitSha] : [];
+            const base = { repoKey, ref: r.ref, currentShas: [...new Set(rawShas)].sort() };
 
-      if (!options?.allowUntrusted) {
-        const trust = evaluateTrust(toParsedUpdateSource(repoKey, r), config);
+            if (!options?.allowUntrusted) {
+              const trust = evaluateTrust(toParsedUpdateSource(repoKey, r), config);
 
-        if (trust.action === "deny")
-          return {
-            ...base,
-            status: "error",
-            latestSha: null,
-            error: trust.reason ?? `Untrusted source "${repoKey}".`,
-          } satisfies CheckRepoResult;
-      }
+              if (trust.action === "deny")
+                return {
+                  ...base,
+                  status: "error",
+                  latestSha: null,
+                  error: trust.reason ?? `Untrusted source "${repoKey}".`,
+                } satisfies CheckRepoResult;
+            }
 
-      try {
-        return {
-          ...base,
-          ...(await checkUpstreamHead(r, env, { config: effectiveConfig, signal: workerSignal })),
-        } satisfies CheckRepoResult;
-      } catch (err) {
-        if (workerSignal.aborted) throw err;
+            try {
+              const res = await checkUpstreamHead(r, env, {
+                config: effectiveConfig,
+                signal: workerSignal,
+              });
 
-        return {
-          ...base,
-          status: "error",
-          latestSha: null,
-          error: err instanceof Error ? err.message : String(err),
-        } satisfies CheckRepoResult;
-      }
+              return { ...base, ...res } satisfies CheckRepoResult;
+            } catch (err) {
+              if (workerSignal.aborted) throw err;
+
+              return {
+                ...base,
+                status: "error",
+                latestSha: null,
+                error: err instanceof Error ? err.message : String(err),
+              } satisfies CheckRepoResult;
+            }
+          }),
+        options?.signal,
+      ),
+    (results) => {
+      const failed = results.filter((r) => r.status === "error").length;
+      const unit = results.length === 1 ? "repository" : "repositories";
+
+      return failed > 0
+        ? {
+            outcome: "error",
+            message: `Checked ${results.length - failed} of ${results.length} ${unit} (${failed} failed)`,
+          }
+        : `Checked ${unit}`;
     },
-    options?.signal,
   );
 }
 
@@ -198,26 +220,30 @@ export async function updateVault(
     env?: RuntimeEnv | undefined;
   },
 ) {
+  const { diff, dryRun = false, allowUntrusted, exactRepoKey, signal } = options ?? {};
   const env = options?.env ?? process.env;
-  const dryRun = options?.dryRun ?? false;
-  const signal = options?.signal;
 
   const config = await readConfig(env);
 
   return withVaultLock(async () => {
     const vault = await readVaultLock(env);
 
-    if (options?.exactRepoKey && repoFilter !== undefined && !getOwn(vault.repos, repoFilter))
+    if (exactRepoKey && repoFilter !== undefined && !getOwn(vault.repos, repoFilter))
       throw new KaskError("NOT_FOUND", `Repository "${repoFilter}" not found in the local vault.`);
 
     const repoKeys =
-      options?.exactRepoKey && repoFilter !== undefined
+      exactRepoKey && repoFilter !== undefined
         ? [repoFilter]
         : filterRepoKeys(vault.repos, repoFilter);
 
     const warnings: string[] = [];
     const updates: VaultSkillUpdateDiff[] = [];
-    const targets = [];
+
+    const targets: Array<{
+      repoKey: string;
+      repoRec: VaultRepoRecord;
+      parsedSource: ReturnType<typeof toParsedUpdateSource>;
+    }> = [];
 
     for (const repoKey of repoKeys) {
       throwIfAborted(signal);
@@ -229,7 +255,7 @@ export async function updateVault(
       const parsedSource = toParsedUpdateSource(repoKey, repoRec);
       const trust = evaluateTrust(parsedSource, config);
 
-      if (trust.action === "deny" && !options?.allowUntrusted)
+      if (trust.action === "deny" && !allowUntrusted)
         throw new KaskError("TRUST_DENIED", trust.reason ?? `Untrusted repo "${repoKey}".`);
 
       if (trust.action === "warn" && trust.reason) warnings.push(trust.reason);
@@ -237,168 +263,184 @@ export async function updateVault(
       targets.push({ repoKey, repoRec, parsedSource });
     }
 
-    const effectiveConfig = options?.allowUntrusted ? undefined : config;
+    const effectiveConfig = allowUntrusted ? undefined : config;
 
-    const repoResults = await mapWithConcurrency(
-      targets,
-      UPDATE_VAULT_CONCURRENCY,
-      async ({ repoKey, repoRec, parsedSource }, _index, workerSignal) => {
-        throwIfAborted(workerSignal);
-
-        const isGitRepo = parsedSource.kind === "git" || repoRec.sourceType === "git";
-
-        if (
-          isGitRepo &&
-          (await isGitRepoAlreadyUpToDate(repoRec, env, effectiveConfig, workerSignal))
-        )
-          return { repoKey, updates: [], warnings: [], nextRepoRec: undefined };
-
-        const fetched = await fetchSource(parsedSource, {
-          env,
-          ...(effectiveConfig ? { config: effectiveConfig } : {}),
-          signal: workerSignal,
-          known: repoRec.skills,
-          ...(repoRec.selection === "all"
-            ? { exclude: repoRec.excludedSkills ?? [] }
-            : { only: repoRec.selection }),
-        });
-
-        try {
-          const excludedSet = new Set(repoRec.excludedSkills ?? []);
-
-          const selected =
-            repoRec.selection === "all"
-              ? fetched.skills.filter((s) => !excludedSet.has(s.name))
-              : fetched.skills.filter((s) => repoRec.selection.includes(s.name));
-
-          const discoveredByName = new Map(selected.map((s) => [s.name, s]));
-          let nextSkills: Record<string, VaultSkillRecord>;
-
-          throwIfAborted(workerSignal);
-
-          if (dryRun) {
-            const now = new Date().toISOString();
-
-            nextSkills = {};
-
-            for (const s of selected) {
+    const repoResults = await runProgress(
+      targets.length,
+      "Updating vault repositories",
+      (tracker) =>
+        mapWithConcurrency(
+          targets,
+          UPDATE_VAULT_CONCURRENCY,
+          ({ repoKey, repoRec, parsedSource }, _index, workerSignal) =>
+            tracker.track(`Checking ${displayRepo(repoKey)}`, async () => {
               throwIfAborted(workerSignal);
 
-              const treeDigest = await computeTreeDigest(s.absDir);
+              const isGitRepo = parsedSource.kind === "git" || repoRec.sourceType === "git";
 
-              throwIfAborted(workerSignal);
+              if (
+                isGitRepo &&
+                (await isGitRepoAlreadyUpToDate(repoRec, env, effectiveConfig, workerSignal))
+              )
+                return { repoKey, updates: [], warnings: [], nextRepoRec: undefined };
 
-              const prev = getOwn(repoRec.skills, s.name);
+              setProgressMessage(`Fetching ${displayRepo(repoKey)}`);
 
-              nextSkills[s.name] = {
-                name: s.name,
-                sourcePath: s.sourcePath,
-                commitSha: s.version ?? fetched.commitSha,
-                treeDigest,
-                description: s.description,
-                hasScripts: s.hasScripts,
-                hasNativeInvocationFeatures: s.hasNativeInvocationFeatures,
-                installedAt: prev?.installedAt ?? now,
-                updatedAt: now,
-                ...(s.tags.length > 0 ? { tags: s.tags } : {}),
-              };
-            }
-          } else
-            nextSkills = await storeDiscoveredSkills(
-              selected,
-              fetched.commitSha,
-              env,
-              repoRec.skills,
-              workerSignal,
-            );
-
-          const repoUpdates: VaultSkillUpdateDiff[] = [];
-          const repoWarnings: string[] = [...fetched.discoveryWarnings];
-
-          for (const name of Object.keys(nextSkills).sort()) {
-            const prev = getOwn(repoRec.skills, name);
-            const next = getOwn(nextSkills, name)!;
-            const discovered = discoveredByName.get(name);
-
-            for (const warning of discovered?.warnings ?? [])
-              if (!warning.startsWith("Skill contains a scripts/ directory"))
-                repoWarnings.push(`Skill "${repoKey}#${name}": ${warning}`);
-
-            if (next.hasScripts && (!prev || prev.treeDigest !== next.treeDigest))
-              repoWarnings.push(
-                `Skill "${repoKey}#${name}" contains scripts/ (${prev ? "updated" : "new"}); review before syncing.`,
-              );
-
-            if (!prev) {
-              repoUpdates.push({
-                repoKey,
-                skillName: name,
-                change: "added",
-                toDigest: next.treeDigest,
-                toCommit: next.commitSha,
-                hasScripts: next.hasScripts,
+              const fetched = await fetchSource(parsedSource, {
+                env,
+                ...(effectiveConfig ? { config: effectiveConfig } : {}),
+                signal: workerSignal,
+                known: repoRec.skills,
+                ...(repoRec.selection === "all"
+                  ? { exclude: repoRec.excludedSkills ?? [] }
+                  : { only: repoRec.selection }),
               });
-            } else if (prev.treeDigest !== next.treeDigest || prev.commitSha !== next.commitSha) {
-              const newDir = dryRun ? discovered?.absDir : getTreeDir(next.treeDigest, env);
 
-              const fileDiff =
-                options?.diff && newDir && (await hasTree(prev.treeDigest, env))
-                  ? await computeTreeFileDiff(getTreeDir(prev.treeDigest, env), newDir)
-                  : undefined;
+              try {
+                const excludedSet = new Set(repoRec.excludedSkills ?? []);
 
-              repoUpdates.push({
-                repoKey,
-                skillName: name,
-                change: "updated",
-                fromDigest: prev.treeDigest,
-                toDigest: next.treeDigest,
-                fromCommit: prev.commitSha,
-                toCommit: next.commitSha,
-                hasScripts: next.hasScripts,
-                ...(fileDiff ? { fileDiff } : {}),
-              });
-            }
-          }
+                const selected =
+                  repoRec.selection === "all"
+                    ? fetched.skills.filter((s) => !excludedSet.has(s.name))
+                    : fetched.skills.filter((s) => repoRec.selection.includes(s.name));
 
-          for (const name of Object.keys(repoRec.skills).sort()) {
-            if (Object.hasOwn(nextSkills, name)) continue;
+                const discoveredByName = new Map(selected.map((s) => [s.name, s]));
+                let nextSkills: Record<string, VaultSkillRecord>;
 
-            const prev = getOwn(repoRec.skills, name)!;
+                throwIfAborted(workerSignal);
 
-            repoUpdates.push({
-              repoKey,
-              skillName: name,
-              change: "removed",
-              fromDigest: prev.treeDigest,
-              fromCommit: prev.commitSha,
-            });
-          }
+                if (dryRun) {
+                  reportProgress("hashing skills");
 
-          const routerOwner = repoRec.sourceType === "well-known" ? undefined : repoRec.owner;
+                  const now = new Date().toISOString();
 
-          const detectedRouter = dryRun
-            ? null
-            : await detectInstalledRouterSkill(nextSkills, routerOwner, env);
+                  nextSkills = {};
 
-          const nextRepoRec = dryRun
-            ? undefined
-            : ({
-                ...repoRec,
-                sourceType: fetched.sourceType,
-                ref: fetched.ref,
-                commitSha: fetched.commitSha,
-                discoveryVersion: DISCOVERY_VERSION,
-                detectedRouter,
-                availableSkills: fetched.availableSkills,
-                skills: nextSkills,
-              } satisfies VaultRepoRecord);
+                  for (const s of selected) {
+                    throwIfAborted(workerSignal);
 
-          return { repoKey, updates: repoUpdates, warnings: repoWarnings, nextRepoRec };
-        } finally {
-          await fetched.cleanup();
-        }
-      },
-      signal,
+                    const treeDigest = await computeTreeDigest(s.absDir);
+
+                    throwIfAborted(workerSignal);
+
+                    const prev = getOwn(repoRec.skills, s.name);
+
+                    nextSkills[s.name] = {
+                      name: s.name,
+                      sourcePath: s.sourcePath,
+                      commitSha: s.version ?? fetched.commitSha,
+                      treeDigest,
+                      description: s.description,
+                      hasScripts: s.hasScripts,
+                      hasNativeInvocationFeatures: s.hasNativeInvocationFeatures,
+                      installedAt: prev?.installedAt ?? now,
+                      updatedAt: now,
+                      ...(s.tags.length > 0 ? { tags: s.tags } : {}),
+                    };
+                  }
+                } else
+                  nextSkills = await storeDiscoveredSkills(
+                    selected,
+                    fetched.commitSha,
+                    env,
+                    repoRec.skills,
+                    workerSignal,
+                  );
+
+                const repoUpdates: VaultSkillUpdateDiff[] = [];
+                const repoWarnings: string[] = [...fetched.discoveryWarnings];
+
+                for (const name of Object.keys(nextSkills).sort()) {
+                  const [prev, next, discovered] = [
+                    getOwn(repoRec.skills, name),
+                    getOwn(nextSkills, name)!,
+                    discoveredByName.get(name),
+                  ];
+
+                  for (const warning of discovered?.warnings ?? [])
+                    if (!warning.startsWith("Skill contains a scripts/ directory"))
+                      repoWarnings.push(`Skill "${repoKey}#${name}": ${warning}`);
+
+                  if (next.hasScripts && (!prev || prev.treeDigest !== next.treeDigest))
+                    repoWarnings.push(
+                      `Skill "${repoKey}#${name}" contains scripts/ (${prev ? "updated" : "new"}); review before syncing.`,
+                    );
+
+                  if (!prev) {
+                    repoUpdates.push({
+                      repoKey,
+                      skillName: name,
+                      change: "added",
+                      toDigest: next.treeDigest,
+                      toCommit: next.commitSha,
+                      hasScripts: next.hasScripts,
+                    });
+                  } else if (
+                    prev.treeDigest !== next.treeDigest ||
+                    prev.commitSha !== next.commitSha
+                  ) {
+                    const newDir = dryRun ? discovered?.absDir : getTreeDir(next.treeDigest, env);
+
+                    const fileDiff =
+                      diff && newDir && (await hasTree(prev.treeDigest, env))
+                        ? await computeTreeFileDiff(getTreeDir(prev.treeDigest, env), newDir)
+                        : undefined;
+
+                    repoUpdates.push({
+                      repoKey,
+                      skillName: name,
+                      change: "updated",
+                      fromDigest: prev.treeDigest,
+                      toDigest: next.treeDigest,
+                      fromCommit: prev.commitSha,
+                      toCommit: next.commitSha,
+                      hasScripts: next.hasScripts,
+                      ...(fileDiff ? { fileDiff } : {}),
+                    });
+                  }
+                }
+
+                for (const name of Object.keys(repoRec.skills).sort()) {
+                  if (Object.hasOwn(nextSkills, name)) continue;
+
+                  const prev = getOwn(repoRec.skills, name)!;
+
+                  repoUpdates.push({
+                    repoKey,
+                    skillName: name,
+                    change: "removed",
+                    fromDigest: prev.treeDigest,
+                    fromCommit: prev.commitSha,
+                  });
+                }
+
+                const owner = repoRec.sourceType === "well-known" ? undefined : repoRec.owner;
+
+                const detectedRouter = dryRun
+                  ? null
+                  : await detectInstalledRouterSkill(nextSkills, owner, env);
+
+                const nextRepoRec = dryRun
+                  ? undefined
+                  : ({
+                      ...repoRec,
+                      sourceType: fetched.sourceType,
+                      ref: fetched.ref,
+                      commitSha: fetched.commitSha,
+                      discoveryVersion: DISCOVERY_VERSION,
+                      detectedRouter,
+                      availableSkills: fetched.availableSkills,
+                      skills: nextSkills,
+                    } satisfies VaultRepoRecord);
+
+                return { repoKey, updates: repoUpdates, warnings: repoWarnings, nextRepoRec };
+              } finally {
+                await fetched.cleanup();
+              }
+            }),
+          signal,
+        ),
+      targets.length === 1 ? "Checked repository" : "Checked repositories",
     );
 
     throwIfAborted(signal);
@@ -414,61 +456,5 @@ export async function updateVault(
     if (!dryRun) await writeVaultLock(vault, env);
 
     return { dryRun, updates, warnings };
-  }, env);
-}
-
-export async function removeFromVault(
-  rawRef: string,
-  options?: { cwd?: string; env?: RuntimeEnv },
-) {
-  const env = options?.env ?? process.env;
-  const cwd = options?.cwd ?? process.cwd();
-
-  return withVaultLock(async () => {
-    const vault = await readVaultLock(env);
-
-    const resolved = resolveVaultRef(rawRef, vault, { cwd, env });
-    const repoRec = getOwn(vault.repos, resolved.repoKey);
-
-    if (!repoRec)
-      throw new KaskError(
-        "NOT_FOUND",
-        `Repository "${resolved.repoKey}" was not found in the local vault.`,
-      );
-
-    const removed: string[] = [];
-
-    if (resolved.kind === "repo")
-      removed.push(
-        ...Object.keys(repoRec.skills)
-          .sort()
-          .map((n) => `${resolved.repoKey}#${n}`),
-      );
-    else if (resolved.skillName) {
-      delete repoRec.skills[resolved.skillName];
-
-      removed.push(`${resolved.repoKey}#${resolved.skillName}`);
-
-      if (Array.isArray(repoRec.selection))
-        repoRec.selection = repoRec.selection.filter((n) => n !== resolved.skillName);
-      else if (repoRec.selection === "all")
-        repoRec.excludedSkills = [
-          ...new Set([...(repoRec.excludedSkills ?? []), resolved.skillName]),
-        ].sort();
-    }
-
-    const repoRemoved = resolved.kind === "repo" || Object.keys(repoRec.skills).length === 0;
-
-    if (repoRemoved) {
-      delete vault.repos[resolved.repoKey];
-    } else if (resolved.skillName) {
-      const routerOwner = repoRec.sourceType === "well-known" ? undefined : repoRec.owner;
-
-      repoRec.detectedRouter = await detectInstalledRouterSkill(repoRec.skills, routerOwner, env);
-    }
-
-    await writeVaultLock(vault, env);
-
-    return { removed, repoRemoved };
   }, env);
 }

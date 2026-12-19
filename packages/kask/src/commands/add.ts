@@ -10,7 +10,7 @@ import { addToVault } from "../vault/add";
 import { useCommand } from "./activate";
 import { inspectCommand } from "./browse";
 import { canGuide, isJsonOutput, isTerminalSafeArg, truncateHint } from "./interactive";
-import { displayRepo, formatRows, plural, printActivation, startSpinner } from "./output";
+import { displayRepo, formatRows, plural, printActivation } from "./output";
 import type { RouterStrategy } from "../types";
 
 export const addCommand = defineCommand(
@@ -145,59 +145,44 @@ export const addCommand = defineCommand(
           }
         }
 
-        const fetching = startSpinner(flags, `Fetching ${args.source}`);
-        const fetched = `Fetched ${args.source}`;
+        const result = await addToVault(args.source, {
+          skills: flags.skill,
+          exclude: flags.exclude,
+          all: flags.all,
+          allowUntrusted: flags["allow-untrusted"],
+          signal,
+          pickSkills:
+            flags.pick || (canGuide(flags) && !flags.all)
+              ? async (available) => {
+                  const mode = flags.pick
+                    ? "choose"
+                    : await select({
+                        message: `${formatTerminalValue(displayRepo(args.source))} has ${available.length} skills`,
+                        choices: [
+                          {
+                            label: `Add all ${available.length} skills`,
+                            value: "all" as const,
+                            hint: "also picks up new skills on `kask update`",
+                          },
+                          { label: "Choose skills…", value: "choose" as const },
+                        ],
+                      });
 
-        let result: Awaited<ReturnType<typeof addToVault>>;
+                  if (mode === "all") return "all";
 
-        try {
-          result = await addToVault(args.source, {
-            skills: flags.skill,
-            exclude: flags.exclude,
-            all: flags.all,
-            allowUntrusted: flags["allow-untrusted"],
-            signal,
-            pickSkills:
-              flags.pick || (canGuide(flags) && !flags.all)
-                ? async (available) => {
-                    fetching?.stop("success", fetched);
-
-                    const mode = flags.pick
-                      ? "choose"
-                      : await select({
-                          message: `${formatTerminalValue(displayRepo(args.source))} has ${available.length} skills`,
-                          choices: [
-                            {
-                              label: `Add all ${available.length} skills`,
-                              value: "all" as const,
-                              hint: "also picks up new skills on `kask update`",
-                            },
-                            { label: "Choose skills…", value: "choose" as const },
-                          ],
-                        });
-
-                    if (mode === "all") return "all";
-
-                    return multifilter({
-                      message: `Select skills to add from ${formatTerminalValue(args.source)}`,
-                      placeholder: "Type to filter, space to select, enter to confirm",
-                      choices: available.map((s) => ({
-                        label: formatTerminalIdentifier(s.name),
-                        value: s.name,
-                        hint: truncateHint(s.description),
-                      })),
-                      required: true,
-                    });
-                  }
-                : undefined,
-          });
-        } catch (error) {
-          fetching?.stop("error");
-
-          throw error;
-        }
-
-        fetching?.stop("success", fetched);
+                  return multifilter({
+                    message: `Select skills to add from ${formatTerminalValue(args.source)}`,
+                    placeholder: "Type to filter, space to select, enter to confirm",
+                    choices: available.map((s) => ({
+                      label: formatTerminalIdentifier(s.name),
+                      value: s.name,
+                      hint: truncateHint(s.description),
+                    })),
+                    required: true,
+                  });
+                }
+              : undefined,
+        });
 
         throwIfAborted(signal);
 

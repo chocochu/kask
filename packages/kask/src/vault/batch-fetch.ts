@@ -1,6 +1,14 @@
 import { mapWithConcurrency } from "../core/concurrency";
 import { readConfig } from "../core/config";
 import { KaskError, throwIfAborted } from "../core/errors";
+import {
+  runProgress,
+  runProgressGroup,
+  runStep,
+  sanitizeProgressTarget,
+  type GroupItemController,
+} from "../core/progress";
+import { displayRepo } from "../core/text";
 import { putTree, verifyTree } from "../core/store";
 import { readVaultLock, rebuildVaultCatalog, withVaultLock } from "./catalog";
 import { fetchGitRepoToTemp } from "./git/index";
@@ -40,6 +48,23 @@ type FetchTask =
   | { kind: "local"; item: PinnedSkillFetchRequest }
   | GitGroup;
 
+function formatTaskLabel(task: FetchTask) {
+  const sample = task.kind === "git-group" ? task.items[0] : task.item;
+  const src = sample?.source;
+
+  if (src?.host === "local" && src.owner && src.repo) return `${src.owner}/${src.repo}`;
+
+  if (src?.type === "well-known" && src.host) return src.host;
+
+  if (src?.host && src.owner && src.repo) {
+    return displayRepo(`${src.host}/${src.owner}/${src.repo}`);
+  }
+
+  return sanitizeProgressTarget(
+    task.kind === "git-group" ? task.locator : task.item.source.locator,
+  );
+}
+
 async function runGitGroup(
   task: GitGroup,
   env: RuntimeEnv,
@@ -47,6 +72,7 @@ async function runGitGroup(
     config?: KaskConfig | undefined;
     repair?: boolean | undefined;
     signal?: AbortSignal | undefined;
+    progress?: GroupItemController | undefined;
   },
 ) {
   const hasRoot = task.items.some((i) => !i.source.sourcePath || i.source.sourcePath === ".");
@@ -83,6 +109,8 @@ async function runGitGroup(
 
         throw err;
       }
+
+      options?.progress?.advance();
     }
   } finally {
     await fetched.cleanup();
@@ -163,33 +191,49 @@ export async function fetchPinnedSkillsToStore(
 
   const repairOpt = repair ? { repair: true } : {};
 
-  await mapWithConcurrency(
-    tasks,
-    4,
-    async (task, _i, sig) => {
-      throwIfAborted(sig);
+  await runProgressGroup(
+    tasks.length,
+    `Fetching ${tasks.length} pinned source${tasks.length === 1 ? "" : "s"}`,
+    (group) =>
+      mapWithConcurrency(
+        tasks,
+        4,
+        async (task, _i, sig) => {
+          const label = formatTaskLabel(task);
+          const total = task.kind === "git-group" ? task.items.length : 1;
 
-      if (task.kind === "well-known") {
-        const { source, expectedDigest } = task.item;
-        const site = parseWellKnownLocator(source.locator).locator;
+          await group.runItem(
+            { total, label: `Fetching ${label}`, doneLabel: `Fetched ${label}` },
+            async (ctl) => {
+              throwIfAborted(sig);
 
-        await fetchPinnedWellKnownTree(source, expectedDigest, env, {
-          ...repairOpt,
-          signal: sig,
-          assertUrl: (url) => assertWellKnownArtifactTrusted(config, site, url),
-        });
-      } else if (task.kind === "local") {
-        const dir = await resolveContainedSkillDir(
-          task.item.source.locator,
-          task.item.source.sourcePath,
-        );
+              if (task.kind === "well-known") {
+                const { source, expectedDigest } = task.item;
+                const site = parseWellKnownLocator(source.locator).locator;
 
-        throwIfAborted(sig);
+                await fetchPinnedWellKnownTree(source, expectedDigest, env, {
+                  ...repairOpt,
+                  signal: sig,
+                  assertUrl: (url) => assertWellKnownArtifactTrusted(config, site, url),
+                });
+              } else if (task.kind === "local") {
+                const dir = await resolveContainedSkillDir(
+                  task.item.source.locator,
+                  task.item.source.sourcePath,
+                );
 
-        await putTree(dir, env, { expectedDigest: task.item.expectedDigest, ...repairOpt });
-      } else await runGitGroup(task, env, { config, repair, signal: sig });
-    },
-    signal,
+                throwIfAborted(sig);
+
+                await putTree(dir, env, { expectedDigest: task.item.expectedDigest, ...repairOpt });
+              } else {
+                await runGitGroup(task, env, { config, repair, signal: sig, progress: ctl });
+              }
+            },
+          );
+        },
+        signal,
+      ),
+    tasks.length === 1 ? "Fetched pinned source" : "Fetched pinned sources",
   );
 
   return digests;
@@ -208,7 +252,7 @@ export async function restoreVault(
     const alreadyPresent: string[] = [];
     const missing: Array<PinnedSkillFetchRequest & { id: string }> = [];
 
-    for (const [repoKey, r] of Object.entries(vault.repos)) {
+    const vaultEntries = Object.entries(vault.repos).flatMap(([repoKey, r]) => {
       const type = r.sourceType ?? (r.host === "local" ? "local" : "git");
 
       const base = {
@@ -220,44 +264,71 @@ export async function restoreVault(
         ref: r.ref,
       };
 
-      for (const s of Object.values(r.skills)) {
-        throwIfAborted(signal);
+      return Object.values(r.skills).map((s) => ({ repoKey, base, skill: s }));
+    });
 
-        const id = `${repoKey}#${s.name}`;
+    await runProgress(
+      vaultEntries.length,
+      "Checking vault store trees",
+      async (tracker) => {
+        for (const { repoKey, base, skill: s } of vaultEntries) {
+          throwIfAborted(signal);
 
-        if ((await verifyTree(s.treeDigest, env)).ok) alreadyPresent.push(id);
-        else {
-          const source = { ...base, commitSha: s.commitSha, sourcePath: s.sourcePath };
+          const id = `${repoKey}#${s.name}`;
 
-          missing.push({ id, expectedDigest: s.treeDigest, source });
+          const verified = await tracker.track(`Checking ${displayRepo(repoKey)}#${s.name}`, () =>
+            verifyTree(s.treeDigest, env),
+          );
+
+          if (verified.ok) alreadyPresent.push(id);
+          else {
+            const source = { ...base, commitSha: s.commitSha, sourcePath: s.sourcePath };
+
+            missing.push({ id, expectedDigest: s.treeDigest, source });
+          }
         }
-      }
-    }
+      },
+      () =>
+        missing.length > 0
+          ? `Checked vault store · ${missing.length} to restore`
+          : "Checked vault store · all intact",
+    );
 
     if (missing.length > 0) {
       const fetchOpts = { config, repair: true, ...(signal ? { signal } : {}) };
 
       await fetchPinnedSkillsToStore(missing, env, fetchOpts);
 
-      for (const item of missing) {
-        throwIfAborted(signal);
+      await runProgress(
+        missing.length,
+        "Verifying restored trees",
+        async (tracker) => {
+          for (const item of missing) {
+            throwIfAborted(signal);
 
-        const v = await verifyTree(item.expectedDigest, env);
+            const v = await tracker.track(`Verifying ${displayRepo(item.id)}`, () =>
+              verifyTree(item.expectedDigest, env),
+            );
 
-        if (!v.ok) {
-          throw new KaskError(
-            "DIGEST_MISMATCH",
-            v.reason ?? `Restored tree ${item.expectedDigest} failed verification.`,
-          );
-        }
+            if (!v.ok) {
+              throw new KaskError(
+                "DIGEST_MISMATCH",
+                v.reason ?? `Restored tree ${item.expectedDigest} failed verification.`,
+              );
+            }
 
-        restored.push(item.id);
-      }
+            restored.push(item.id);
+          }
+        },
+        missing.length === 1 ? "Verified restored tree" : "Verified restored trees",
+      );
     }
 
     throwIfAborted(signal);
 
-    await rebuildVaultCatalog(vault, env);
+    await runStep("Rebuilding vault catalog", () => rebuildVaultCatalog(vault, env), {
+      done: "Rebuilt vault catalog",
+    });
 
     return { restored, alreadyPresent };
   }, env);

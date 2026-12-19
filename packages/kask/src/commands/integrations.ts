@@ -3,6 +3,7 @@ import { confirmation, nextSteps } from "@crustjs/extensions";
 import { MCP_CLIENTS, renderClaudeAddCommand, renderClientConfig } from "@crustjs/mcp";
 import { multiselect } from "@crustjs/prompts";
 import { bold, dim, green, table, yellow } from "@crustjs/style";
+import { runStep, withProgressScope } from "../core/progress";
 import { formatTerminalValue, sanitizeTerminalLine } from "../core/text";
 import { serveKaskMcpStdio } from "../mcp/index";
 import { runMigrate, type MigrateReport } from "../migrate/index";
@@ -161,7 +162,7 @@ export const migrateCommand = defineCommand(
         },
       })
       .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ flags, ctx, stdout, stderr }) => {
+      .action(async ({ flags, ctx, stdout, stderr, signal }) => {
         const hasExplicitMode = Boolean(flags["dry-run"] || flags.apply || flags["clean-links"]);
 
         if (!hasExplicitMode && canGuide(flags)) {
@@ -169,6 +170,7 @@ export const migrateCommand = defineCommand(
             projectDir: flags.project,
             dryRun: true,
             includeExternal: flags["include-external"],
+            signal,
           });
 
           const importableCount = preview.items.filter((i) => i.action === "import-local").length;
@@ -238,6 +240,7 @@ export const migrateCommand = defineCommand(
             apply: doApply,
             cleanLinks: doCleanLinks,
             includeExternal: flags["include-external"],
+            signal,
           });
 
           printMigrateReport(report, stdout);
@@ -251,6 +254,7 @@ export const migrateCommand = defineCommand(
           dryRun: flags["dry-run"],
           cleanLinks: flags["clean-links"],
           includeExternal: flags["include-external"],
+          signal,
         });
 
         printMigrateReport(report, stdout);
@@ -323,7 +327,11 @@ export function createMcpCommand(version: string) {
               })
               .output(declareOutput<Record<string, unknown>>())
               .action(async ({ flags, stdout, stderr }) => {
-                const baseLaunch = await resolveMcpLaunch(process.env);
+                const baseLaunch = await runStep(
+                  "Resolving MCP launch configuration",
+                  () => resolveMcpLaunch(process.env),
+                  { delayMs: 120, done: "Resolved MCP launch configuration" },
+                );
 
                 const extraArgs: string[] = [];
 
@@ -352,12 +360,14 @@ export function createMcpCommand(version: string) {
               }),
         )
         .action(async ({ flags }) => {
-          await serveKaskMcpStdio({
-            version,
-            allowRoots: flags["allow-root"],
-            cwd: process.cwd(),
-            env: process.env,
-          });
+          await withProgressScope({ enabled: false }, () =>
+            serveKaskMcpStdio({
+              version,
+              allowRoots: flags["allow-root"],
+              cwd: process.cwd(),
+              env: process.env,
+            }),
+          );
         }),
   );
 }

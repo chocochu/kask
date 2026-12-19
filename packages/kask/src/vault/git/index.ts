@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { KaskError, throwIfAborted } from "../../core/errors";
+import { reportProgress } from "../../core/progress";
 import { assertSafeGitRef, buildGitArgsWithAuth, execQuiet, looksLikeCommitSha } from "./exec";
 import { extractGitTreeFromBareRepo } from "./objects";
 import { assertValidPinnedLocator, isGitRepositoryPath } from "../pinned";
@@ -250,8 +251,12 @@ export async function fetchGitRepoToTemp(
       throw new KaskError("FETCH_FAILED", `git remote add failed: ${remoteRes.stderr.trim()}`);
     }
 
+    if (ref === undefined) reportProgress("resolving default branch");
+
     const remoteHeadBranch =
       ref === undefined ? await queryRemoteHeadSymref(locator, prefixArgs, gitEnv, signal) : null;
+
+    reportProgress("fetching git objects");
 
     const { commitSha, resolvedRef } = await fetchCommitIntoBareRepo(
       bareGit,
@@ -259,6 +264,8 @@ export async function fetchGitRepoToTemp(
       ref,
       remoteHeadBranch,
     );
+
+    reportProgress("extracting skills");
 
     await extractGitTreeFromBareRepo(bareRepoDir, commitSha, extractDir, {
       sparsePaths,

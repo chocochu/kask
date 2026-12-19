@@ -12,7 +12,7 @@ import {
   waitWithAbort,
   type VaultAutoPassResult,
 } from "./auto";
-import { removeFromVault } from "./maintain";
+import { removeFromVault } from "./remove";
 import { createBareGitSkillRepo, makeSkillMd } from "../../test/sandbox.test-utils";
 
 const tempDirs: string[] = [];

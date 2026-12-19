@@ -4,6 +4,7 @@ import MiniSearch from "minisearch";
 import { listSkillTreeFiles } from "../core/digest";
 import { KaskError } from "../core/errors";
 import { getTreeDir } from "../core/paths";
+import { reportProgress, runStep } from "../core/progress";
 import { parseSkillMarkdown } from "../core/spec";
 import type {
   ProjectLock,
@@ -188,80 +189,99 @@ export async function searchVaultSkills(
 
   const env = options?.env ?? process.env;
 
-  const docs: SearchDoc[] = await Promise.all(
-    all.map(async (item) => ({ ...item, body: await readSkillBody(item.treeDigest, env) })),
-  );
+  return runStep(
+    "Searching vault skills",
+    async () => {
+      reportProgress(`reading ${all.length} skill files`);
 
-  const byId = new Map(docs.map((doc) => [doc.id, doc]));
+      const docs: SearchDoc[] = await Promise.all(
+        all.map(async (item) => ({ ...item, body: await readSkillBody(item.treeDigest, env) })),
+      );
 
-  const index = new MiniSearch<SearchDoc>({
-    idField: "id",
-    fields: [...METADATA_FIELDS, "body"],
-    tokenize: (text) => text.split(/[^\p{L}\p{N}]+/u).filter(Boolean),
-    processTerm,
-    extractField: (doc, fieldName) => {
-      if (fieldName === "tags") return doc.tags.join(" ");
+      reportProgress("indexing skills");
 
-      if (fieldName === "repo") return `${doc.repoKey} ${doc.owner}/${doc.repo}`;
+      const byId = new Map(docs.map((doc) => [doc.id, doc]));
 
-      return doc[fieldName as "id" | "name" | "description" | "body"];
+      const index = new MiniSearch<SearchDoc>({
+        idField: "id",
+        fields: [...METADATA_FIELDS, "body"],
+        tokenize: (text) => text.split(/[^\p{L}\p{N}]+/u).filter(Boolean),
+        processTerm,
+        extractField: (doc, fieldName) => {
+          if (fieldName === "tags") return doc.tags.join(" ");
+
+          if (fieldName === "repo") return `${doc.repoKey} ${doc.owner}/${doc.repo}`;
+
+          return doc[fieldName as "id" | "name" | "description" | "body"];
+        },
+        logger: () => {},
+      });
+
+      index.addAll(docs);
+
+      reportProgress("ranking matches");
+
+      const boost = { name: 4, tags: 2.5, description: 1.5, repo: 1, body: 0.5 };
+
+      const metadataResults = index.search(rawQuery, {
+        fields: METADATA_FIELDS,
+        boost,
+        prefix: true,
+        fuzzy: (term) => (term.length >= 4 ? 0.25 : false),
+        combineWith: "OR",
+      });
+
+      const bodyResults = index.search(rawQuery, { fields: ["body"], boost, combineWith: "OR" });
+
+      const merged = new Map<string, { score: number; fields: Set<string>; terms: Set<string> }>();
+
+      for (const res of [...metadataResults, ...bodyResults]) {
+        const entry = merged.get(String(res.id)) ?? {
+          score: 0,
+          fields: new Set(),
+          terms: new Set(),
+        };
+
+        entry.score += res.score;
+
+        for (const fields of Object.values(res.match)) for (const f of fields) entry.fields.add(f);
+
+        for (const term of res.terms) entry.terms.add(term);
+
+        merged.set(String(res.id), entry);
+      }
+
+      const bodyTermsById = new Map(bodyResults.map((res) => [String(res.id), res.terms]));
+
+      const scored: VaultSearchMatch[] = [];
+
+      for (const [id, entry] of merged) {
+        const doc = byId.get(id);
+
+        if (!doc) continue;
+
+        const { body, ...item } = doc;
+        const bodyTerms = bodyTermsById.get(id);
+        const snippet = bodyTerms ? findBodySnippet(body, bodyTerms) : undefined;
+
+        scored.push({
+          ...item,
+          score: Math.round(entry.score * 100) / 100,
+          matchedFields: [...entry.fields].sort(),
+          matchedTerms: [...entry.terms].sort(),
+          ...(snippet ? { snippet } : {}),
+        });
+      }
+
+      scored.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+      return options?.limit ? scored.slice(0, options.limit) : scored;
     },
-    logger: () => {},
-  });
-
-  index.addAll(docs);
-
-  const boost = { name: 4, tags: 2.5, description: 1.5, repo: 1, body: 0.5 };
-
-  const metadataResults = index.search(rawQuery, {
-    fields: METADATA_FIELDS,
-    boost,
-    prefix: true,
-    fuzzy: (term) => (term.length >= 4 ? 0.25 : false),
-    combineWith: "OR",
-  });
-
-  const bodyResults = index.search(rawQuery, { fields: ["body"], boost, combineWith: "OR" });
-
-  const merged = new Map<string, { score: number; fields: Set<string>; terms: Set<string> }>();
-
-  for (const res of [...metadataResults, ...bodyResults]) {
-    const entry = merged.get(String(res.id)) ?? { score: 0, fields: new Set(), terms: new Set() };
-
-    entry.score += res.score;
-
-    for (const fields of Object.values(res.match)) for (const f of fields) entry.fields.add(f);
-
-    for (const term of res.terms) entry.terms.add(term);
-
-    merged.set(String(res.id), entry);
-  }
-
-  const bodyTermsById = new Map(bodyResults.map((res) => [String(res.id), res.terms]));
-
-  const scored: VaultSearchMatch[] = [];
-
-  for (const [id, entry] of merged) {
-    const doc = byId.get(id);
-
-    if (!doc) continue;
-
-    const { body, ...item } = doc;
-    const bodyTerms = bodyTermsById.get(id);
-    const snippet = bodyTerms ? findBodySnippet(body, bodyTerms) : undefined;
-
-    scored.push({
-      ...item,
-      score: Math.round(entry.score * 100) / 100,
-      matchedFields: [...entry.fields].sort(),
-      matchedTerms: [...entry.terms].sort(),
-      ...(snippet ? { snippet } : {}),
-    });
-  }
-
-  scored.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-
-  return options?.limit ? scored.slice(0, options.limit) : scored;
+    {
+      delayMs: 120,
+      done: (matches) => `Found ${matches.length} matching skill${matches.length === 1 ? "" : "s"}`,
+    },
+  );
 }
 
 interface InspectedSkill {

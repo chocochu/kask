@@ -3,6 +3,7 @@ import { readConfig } from "../core/config";
 import { computeTreeFileDiff } from "../core/digest";
 import { KaskError, throwIfAborted } from "../core/errors";
 import { getProjectLockPath, getScopeRoot, getTreeDir } from "../core/paths";
+import { reportProgress, runProgress, runStep } from "../core/progress";
 import { hasTree, verifyTree } from "../core/store";
 import { getOwn } from "../schemas";
 import { readVaultLock, registerKnownProjectUnlocked, withVaultLock } from "../vault/catalog";
@@ -43,113 +44,137 @@ export async function syncProject(options?: {
   const globalScope = options?.global ?? false;
   const scopeRoot = getScopeRoot(options?.projectDir, globalScope, env);
 
-  const config = await readConfig(env);
+  const runningLabel = options?.dryRun
+    ? "Checking project pins against vault"
+    : "Upgrading pinned skills";
 
-  const vault = await readVaultLock(env);
+  return runStep(
+    runningLabel,
+    async () => {
+      const config = await readConfig(env);
 
-  return withProjectLock(scopeRoot, async () => {
-    const lock = await readProjectLock(scopeRoot);
+      const vault = await readVaultLock(env);
 
-    if (!lock) {
-      return { scopeRoot, changes: [] as SyncChange[], applied: false, warnings: [] as string[] };
-    }
+      return withProjectLock(scopeRoot, async () => {
+        const lock = await readProjectLock(scopeRoot);
 
-    const nextLock: ProjectLock = structuredClone(lock);
-    const changes: SyncChange[] = [];
-
-    for (const entry of nextLock.entries) {
-      if (entry.kind === "skill") {
-        const [repoKey, skillName] = entry.id.split("#");
-
-        const vaultSkill =
-          repoKey && skillName
-            ? getOwn(getOwn(vault.repos, repoKey)?.skills, skillName)
-            : undefined;
-
-        if (!vaultSkill) continue;
-
-        if (
-          vaultSkill.treeDigest !== entry.treeDigest ||
-          vaultSkill.commitSha !== entry.source.commitSha ||
-          vaultSkill.sourcePath !== entry.source.sourcePath
-        ) {
-          const fileDiff = options?.diff
-            ? await diffTreeFiles(entry.treeDigest, vaultSkill.treeDigest, env)
-            : undefined;
-
-          changes.push({
-            id: entry.id,
-            publicName: entry.publicName,
-            fromDigest: entry.treeDigest,
-            toDigest: vaultSkill.treeDigest,
-            fromCommit: entry.source.commitSha,
-            toCommit: vaultSkill.commitSha,
-            ...(fileDiff ? { fileDiff } : {}),
-          });
-
-          entry.treeDigest = vaultSkill.treeDigest;
-
-          entry.source.commitSha = vaultSkill.commitSha;
-          entry.source.sourcePath = vaultSkill.sourcePath;
-
-          entry.source.ref =
-            (repoKey ? getOwn(vault.repos, repoKey)?.ref : undefined) ?? entry.source.ref;
+        if (!lock) {
+          return {
+            scopeRoot,
+            changes: [] as SyncChange[],
+            applied: false,
+            warnings: [] as string[],
+          };
         }
-      } else if (entry.kind === "pack") {
-        const repoRec = getOwn(vault.repos, entry.id);
 
-        if (!repoRec) continue;
+        const nextLock: ProjectLock = structuredClone(lock);
+        const changes: SyncChange[] = [];
 
-        for (const member of entry.members) {
-          const vaultSkill = getOwn(repoRec.skills, member.name);
+        if (options?.diff) reportProgress("computing file diffs");
 
-          if (!vaultSkill) continue;
+        for (const entry of nextLock.entries) {
+          if (entry.kind === "skill") {
+            const [repoKey, skillName] = entry.id.split("#");
 
-          if (
-            vaultSkill.treeDigest !== member.treeDigest ||
-            vaultSkill.commitSha !== member.commitSha ||
-            vaultSkill.sourcePath !== member.sourcePath
-          ) {
-            const fileDiff = options?.diff
-              ? await diffTreeFiles(member.treeDigest, vaultSkill.treeDigest, env)
-              : undefined;
+            const vaultSkill =
+              repoKey && skillName
+                ? getOwn(getOwn(vault.repos, repoKey)?.skills, skillName)
+                : undefined;
 
-            changes.push({
-              id: formatCanonicalSkillId(entry.id, member.name),
-              publicName: `${entry.publicName}/${member.name}`,
-              fromDigest: member.treeDigest,
-              toDigest: vaultSkill.treeDigest,
-              fromCommit: member.commitSha,
-              toCommit: vaultSkill.commitSha,
-              ...(fileDiff ? { fileDiff } : {}),
-            });
+            if (!vaultSkill) continue;
 
-            entry.source.ref = repoRec.ref;
+            if (
+              vaultSkill.treeDigest !== entry.treeDigest ||
+              vaultSkill.commitSha !== entry.source.commitSha ||
+              vaultSkill.sourcePath !== entry.source.sourcePath
+            ) {
+              const fileDiff = options?.diff
+                ? await diffTreeFiles(entry.treeDigest, vaultSkill.treeDigest, env)
+                : undefined;
 
-            member.treeDigest = vaultSkill.treeDigest;
-            member.commitSha = vaultSkill.commitSha;
-            member.sourcePath = vaultSkill.sourcePath;
-            member.description = vaultSkill.description;
+              changes.push({
+                id: entry.id,
+                publicName: entry.publicName,
+                fromDigest: entry.treeDigest,
+                toDigest: vaultSkill.treeDigest,
+                fromCommit: entry.source.commitSha,
+                toCommit: vaultSkill.commitSha,
+                ...(fileDiff ? { fileDiff } : {}),
+              });
+
+              entry.treeDigest = vaultSkill.treeDigest;
+
+              entry.source.commitSha = vaultSkill.commitSha;
+              entry.source.sourcePath = vaultSkill.sourcePath;
+
+              entry.source.ref =
+                (repoKey ? getOwn(vault.repos, repoKey)?.ref : undefined) ?? entry.source.ref;
+            }
+          } else if (entry.kind === "pack") {
+            const repoRec = getOwn(vault.repos, entry.id);
+
+            if (!repoRec) continue;
+
+            for (const member of entry.members) {
+              const vaultSkill = getOwn(repoRec.skills, member.name);
+
+              if (!vaultSkill) continue;
+
+              if (
+                vaultSkill.treeDigest !== member.treeDigest ||
+                vaultSkill.commitSha !== member.commitSha ||
+                vaultSkill.sourcePath !== member.sourcePath
+              ) {
+                const fileDiff = options?.diff
+                  ? await diffTreeFiles(member.treeDigest, vaultSkill.treeDigest, env)
+                  : undefined;
+
+                changes.push({
+                  id: formatCanonicalSkillId(entry.id, member.name),
+                  publicName: `${entry.publicName}/${member.name}`,
+                  fromDigest: member.treeDigest,
+                  toDigest: vaultSkill.treeDigest,
+                  fromCommit: member.commitSha,
+                  toCommit: vaultSkill.commitSha,
+                  ...(fileDiff ? { fileDiff } : {}),
+                });
+
+                entry.source.ref = repoRec.ref;
+
+                member.treeDigest = vaultSkill.treeDigest;
+                member.commitSha = vaultSkill.commitSha;
+                member.sourcePath = vaultSkill.sourcePath;
+                member.description = vaultSkill.description;
+              }
+            }
           }
         }
-      }
-    }
 
-    if (changes.length === 0 || options?.dryRun) {
-      return { scopeRoot, changes, applied: false, warnings: [] as string[] };
-    }
+        if (changes.length === 0 || options?.dryRun) {
+          return { scopeRoot, changes, applied: false, warnings: [] as string[] };
+        }
 
-    const rec = await reconcileProject({
-      scopeRoot,
-      globalScope,
-      nextLock,
-      config,
-      force: options?.force,
-      env,
-    });
+        const rec = await reconcileProject({
+          scopeRoot,
+          globalScope,
+          nextLock,
+          config,
+          force: options?.force,
+          env,
+        });
 
-    return { scopeRoot, changes, applied: true, warnings: rec.warnings };
-  });
+        return { scopeRoot, changes, applied: true, warnings: rec.warnings };
+      });
+    },
+    {
+      done: (res) =>
+        res.changes.length === 0
+          ? "Checked project pins against vault"
+          : options?.dryRun
+            ? `Found ${res.changes.length} pin upgrade${res.changes.length === 1 ? "" : "s"}`
+            : `Upgraded ${res.changes.length} pinned skill${res.changes.length === 1 ? "" : "s"}`,
+    },
+  );
 }
 
 export async function installFromLockfile(options?: {
@@ -187,14 +212,19 @@ export async function installFromLockfile(options?: {
     }
 
     const workingLock: ProjectLock = structuredClone(lock);
-    const requests: PinnedSkillFetchRequest[] = [];
+    const requests: Array<PinnedSkillFetchRequest & { label: string }> = [];
 
     for (const entry of workingLock.entries) {
       if (entry.kind === "skill") {
-        requests.push({ source: entry.source, expectedDigest: entry.treeDigest });
+        requests.push({
+          label: entry.publicName,
+          source: entry.source,
+          expectedDigest: entry.treeDigest,
+        });
       } else if (entry.kind === "pack") {
         for (const member of entry.members) {
           requests.push({
+            label: `${entry.publicName}/${member.name}`,
             source: {
               type: entry.source.type,
               locator: entry.source.locator,
@@ -221,24 +251,36 @@ export async function installFromLockfile(options?: {
 
         const missing: PinnedSkillFetchRequest[] = [];
 
-        for (const request of requests) {
-          throwIfAborted(options?.signal);
+        await runProgress(
+          requests.length,
+          "Checking pinned skill trees",
+          async (tracker) => {
+            for (const request of requests) {
+              throwIfAborted(options?.signal);
 
-          if (await hasTree(request.expectedDigest, env)) {
-            const verified = await verifyTree(request.expectedDigest, env);
+              const present = await tracker.track(`Checking ${request.label}`, async () => {
+                if (!(await hasTree(request.expectedDigest, env))) return false;
 
-            if (!verified.ok) {
-              throw new KaskError(
-                "DIGEST_MISMATCH",
-                verified.reason ?? `Corrupt store tree ${request.expectedDigest}.`,
-              );
+                const verified = await verifyTree(request.expectedDigest, env);
+
+                if (!verified.ok) {
+                  throw new KaskError(
+                    "DIGEST_MISMATCH",
+                    verified.reason ?? `Corrupt store tree ${request.expectedDigest}.`,
+                  );
+                }
+
+                return true;
+              });
+
+              if (!present) missing.push(request);
             }
-
-            continue;
-          }
-
-          missing.push(request);
-        }
+          },
+          () =>
+            missing.length > 0
+              ? `Checked pinned trees · ${missing.length} missing`
+              : "Checked pinned trees · all present",
+        );
 
         if (missing.length > 0) {
           const fetched = await fetchPinnedSkillsToStore(missing, env, {
@@ -253,17 +295,22 @@ export async function installFromLockfile(options?: {
 
     throwIfAborted(options?.signal);
 
-    const rec = await reconcileProject({
-      scopeRoot,
-      globalScope,
-      nextLock: workingLock,
-      config,
-      force: options?.force,
-      frozen: options?.frozen,
-      allowCopyAdoption: true,
-      writeLockfile: !options?.frozen,
-      env,
-    });
+    const rec = await runStep(
+      "Reconciling project skills",
+      () =>
+        reconcileProject({
+          scopeRoot,
+          globalScope,
+          nextLock: workingLock,
+          config,
+          force: options?.force,
+          frozen: options?.frozen,
+          allowCopyAdoption: true,
+          writeLockfile: !options?.frozen,
+          env,
+        }),
+      { done: "Restored skills from lockfile" },
+    );
 
     return {
       scopeRoot,

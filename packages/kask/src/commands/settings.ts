@@ -5,6 +5,7 @@ import { getAgentCapability } from "../agents/capabilities";
 import { defaultConfig, readConfig, updateConfig } from "../core/config";
 import { KaskError } from "../core/errors";
 import { getConfigPath, getKaskHome } from "../core/paths";
+import { runStep } from "../core/progress";
 import { formatTerminalValue } from "../core/text";
 import { isHostLikeSegment } from "../core/well-known-address";
 import { PartialKaskConfigSchema } from "../schemas";
@@ -186,7 +187,13 @@ const entryOf = (key: Key, value: Val, defs: KaskConfig) => ({
 });
 
 async function runList(stdout: (line: string) => void) {
-  const [config, defs] = [await readConfig(), defaultConfig()];
+  const [config, defs] = [
+    await runStep("Loading configuration", () => readConfig(), {
+      delayMs: 120,
+      done: "Loaded configuration",
+    }),
+    defaultConfig(),
+  ];
 
   const entries = KEYS.map((key) => entryOf(key, readKey(config, key), defs));
 
@@ -206,7 +213,13 @@ async function runList(stdout: (line: string) => void) {
 }
 
 async function saveKey(key: Key, next: Val, verb: string, stdout: (line: string) => void) {
-  const value = readKey(await updateConfig((c) => writeKey(c, key, next)), key);
+  const value = readKey(
+    await runStep(`Saving ${key}`, () => updateConfig((c) => writeKey(c, key, next)), {
+      delayMs: 120,
+      done: `${verb} ${key}`,
+    }),
+    key,
+  );
 
   stdout(`${green(verb)} ${cyan(key)} = ${disp(value)}`);
 
@@ -236,7 +249,13 @@ export const configCommand = defineCommand(
             .action(async ({ args, stdout }) => {
               const key = resolveKey(args.key);
 
-              const value = readKey(await readConfig(), key);
+              const value = readKey(
+                await runStep(`Reading ${key}`, () => readConfig(), {
+                  delayMs: 120,
+                  done: `Read ${key}`,
+                }),
+                key,
+              );
 
               stdout(plain(value));
 
