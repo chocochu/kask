@@ -26,6 +26,7 @@ async function sandbox() {
       ...process.env,
       HOME: join(root, "home"),
       KASK_HOME: join(root, "kask"),
+      FORCE_COLOR: undefined,
       NO_COLOR: "1",
       NO_UPDATE_NOTIFIER: "1",
     },

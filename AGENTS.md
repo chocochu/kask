@@ -19,7 +19,7 @@ Run from the repository root:
 - `bun run lint` — `bun lint --no-script --type-aware --max-warnings=0` (configured via `oxlint.config.ts`, including type-aware checks and `@interfere/landmines` rules).
 - `bun run typecheck` — `bun check --no-script -p packages/kask/tsconfig.src.json` (Bun 1.5 built-in TypeScript checker).
 - `bun run knip` — `knip --no-progress --treat-config-hints-as-errors` (unused files, exports, types, and dependencies across all workspaces; `knip.json`).
-- `bun run test` — Run `bun test packages/kask`.
+- `bun run test` — Run `bun test packages/kask --parallel --no-orphans --timeout=15000`.
 - `bun run build` — Build `packages/kask` via `crust build --no-typecheck`.
 - `bun run publint` — Build and validate `packages/kask/.crust/root` with `publint --strict`.
 - `bun run release` — Run [Tegami](https://tegami.fuma-nama.dev) (`tegami.config.mts`) for changelogs, versioning, and publishing (`version`, `publish`, `ci`, `npm pretrust`, `pr preview`).

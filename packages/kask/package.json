@@ -42,7 +42,7 @@
     "artifact": "package"
   },
   "scripts": {
-    "test": "bun test",
+    "test": "bun test --parallel --no-orphans --timeout=15000",
     "build": "bunx crust build --no-typecheck",
     "publint": "bunx publint .crust/root --strict",
     "release": "bunx crust publish"

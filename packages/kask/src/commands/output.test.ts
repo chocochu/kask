@@ -20,7 +20,7 @@ const OSC = "\x1b]8;;https://evil.example\x07click\x1b]8;;\x07";
 const runRaw = (argv: string[], env: Record<string, string | undefined> = process.env) =>
   captureExecute(createApp(), argv, {
     raw: true,
-    env: { ...env, NO_COLOR: "1", NO_UPDATE_NOTIFIER: "1" },
+    env: { ...env, FORCE_COLOR: undefined, NO_COLOR: "1", NO_UPDATE_NOTIFIER: "1" },
   });
 
 describe("terminal escape sanitization", () => {
