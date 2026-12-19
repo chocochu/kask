@@ -215,7 +215,8 @@ export const removeCommand = defineCommand(
           if (!canGuide(flags)) {
             throw new KaskError(
               "INVALID_ARGS",
-              "Specify a repository or skill reference to remove (e.g. `kask remove owner/repo#skill`).",
+              "Specify a repository or skill reference to remove.",
+              { hint: "For example: `kask remove owner/repo#skill`." },
             );
           }
 

@@ -15,6 +15,7 @@ import {
   getMcpConfigLocations,
   readJsonPath,
 } from "./mcp";
+import { COMPLETION_MARKER_END, COMPLETION_MARKER_START, getCompletionPath } from "./completion";
 import { SHELL_MARKER_END, SHELL_MARKER_START, getShellRcPath } from "./shell";
 import type { RuntimeEnv } from "../types";
 
@@ -87,16 +88,40 @@ async function planJsoncFile(filePath: string, target: JsoncTarget) {
   } satisfies PlannedStep;
 }
 
-async function planFencedFile(filePath: string, start: string, end: string, what: string) {
+interface FencedBlock {
+  start: string;
+  end: string;
+  what: string;
+}
+
+const SHELL_BLOCKS: FencedBlock[] = [
+  { start: SHELL_MARKER_START, end: SHELL_MARKER_END, what: "kask shell shim" },
+  { start: COMPLETION_MARKER_START, end: COMPLETION_MARKER_END, what: "kask tab completion" },
+];
+
+async function planFencedFile(filePath: string, blocks: ReadonlyArray<FencedBlock>) {
   const existing = await readFile(filePath, "utf8").catch(() => null);
 
-  const next = existing === null ? null : removeFencedBlock(existing, start, end);
+  if (existing === null) return null;
 
-  if (next === null) return null;
+  let next = existing;
+  const what: string[] = [];
+
+  for (const block of blocks) {
+    const removed = removeFencedBlock(next, block.start, block.end);
+
+    if (removed === null) continue;
+
+    next = removed;
+
+    what.push(block.what);
+  }
+
+  if (what.length === 0) return null;
 
   return {
     path: filePath,
-    what,
+    what: what.join(", "),
     apply: () =>
       next === "" ? rm(filePath, { force: true }) : writeTextFileAtomic(filePath, next),
   } satisfies PlannedStep;
@@ -141,12 +166,9 @@ async function planAgentConfigs(env: RuntimeEnv, warnings: string[]) {
   }
 
   steps.push(
-    await planFencedFile(
-      mcp.codex,
-      CODEX_MCP_MARKER_START,
-      CODEX_MCP_MARKER_END,
-      "kask MCP server",
-    ),
+    await planFencedFile(mcp.codex, [
+      { start: CODEX_MCP_MARKER_START, end: CODEX_MCP_MARKER_END, what: "kask MCP server" },
+    ]),
   );
 
   const plugin = getOpenCodePluginPath(env);
@@ -162,10 +184,11 @@ async function planAgentConfigs(env: RuntimeEnv, warnings: string[]) {
     join(home, ".bashrc"),
     join(home, ".bash_profile"),
     getShellRcPath("fish", env),
+    getCompletionPath("fish", env),
   ]);
 
   for (const rc of rcFiles) {
-    steps.push(await planFencedFile(rc, SHELL_MARKER_START, SHELL_MARKER_END, "kask shell shim"));
+    steps.push(await planFencedFile(rc, SHELL_BLOCKS));
   }
 
   return steps.filter((s) => s !== null);

@@ -74,7 +74,8 @@ export const agentsCommand = defineCommand(
           if (!canGuide(flags)) {
             throw new KaskError(
               "INVALID_ARGS",
-              "`--configure` requires an interactive terminal (TTY) and cannot be combined with `--json`. Pass `--mode`, `--pin`, `--unpin`, `--disable`, or `--enable` instead.",
+              "`--configure` requires an interactive terminal (TTY) and cannot be combined with `--json`.",
+              { hint: "Pass `--mode`, `--pin`, `--unpin`, `--disable`, or `--enable` instead." },
             );
           }
 
@@ -174,10 +175,9 @@ export const agentsCommand = defineCommand(
             ...(flags.enable ?? []),
           ]) {
             if (!getAgentCapability(id)) {
-              throw new KaskError(
-                "INVALID_ARGS",
-                `Unknown agent ID "${id}". Run \`kask agents --all\` to list valid IDs.`,
-              );
+              throw new KaskError("INVALID_ARGS", `Unknown agent ID "${id}".`, {
+                hint: "Run `kask agents --all` to list valid IDs.",
+              });
             }
           }
 

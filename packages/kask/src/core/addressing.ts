@@ -1,6 +1,6 @@
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { KaskError } from "./errors";
+import { AMBIGUOUS_HINT, KaskError, VAULT_MISS_HINT } from "./errors";
 import { expandTilde } from "./paths";
 import { sanitizeSkillName } from "./spec";
 import { trimChar } from "./text";
@@ -131,10 +131,9 @@ export function parseAddress(rawInput: string, options?: { cwd?: string; env?: R
     const presetName = raw.slice(1).trim();
 
     if (!presetName || presetName.includes("/") || presetName.includes("#")) {
-      throw new KaskError(
-        "INVALID_REF",
-        `Invalid preset reference "${raw}". Expected "@<preset-name>".`,
-      );
+      throw new KaskError("INVALID_REF", `Invalid preset reference "${raw}".`, {
+        hint: 'Expected "@<preset-name>".',
+      });
     }
 
     return { kind: "preset", presetName } satisfies ParsedSource;
@@ -261,7 +260,8 @@ export function parseAddress(rawInput: string, options?: { cwd?: string; env?: R
     if (base.includes("@")) {
       throw new KaskError(
         "INVALID_REF",
-        `Cannot pin ref "@..." on a bare skill shorthand "${raw}". Specify <owner>/<repo>@<ref>#<skill>.`,
+        `Cannot pin ref "@..." on a bare skill shorthand "${raw}".`,
+        { hint: "Specify <owner>/<repo>@<ref>#<skill>." },
       );
     }
 
@@ -329,10 +329,9 @@ export function parseAddress(rawInput: string, options?: { cwd?: string; env?: R
       } satisfies ParsedSource;
     }
 
-    throw new KaskError(
-      "INVALID_REF",
-      `Invalid reference "${raw}". Use "<owner>/<repo>#<skill>" (use "#" to separate skill name from repo, not "/").`,
-    );
+    throw new KaskError("INVALID_REF", `Invalid reference "${raw}".`, {
+      hint: 'Use "<owner>/<repo>#<skill>" (use "#" to separate skill name from repo, not "/").',
+    });
   }
 
   throw new KaskError("INVALID_REF", `Could not parse reference "${raw}".`);
@@ -393,10 +392,9 @@ export function resolveVaultRef(
         } satisfies ResolvedVaultTarget;
       }
 
-      throw new KaskError(
-        "NOT_FOUND",
-        `Skill "${rawRef}" was not found in the local vault. Run \`kask list\` to see available skills.`,
-      );
+      throw new KaskError("NOT_FOUND", `Skill "${rawRef}" was not found in the local vault.`, {
+        hint: VAULT_MISS_HINT,
+      });
     }
 
     if (matches.length === 1) {
@@ -416,12 +414,14 @@ export function resolveVaultRef(
 
       throw new KaskError(
         "AMBIGUOUS_REF",
-        `Ambiguous reference "${rawRef}" matches multiple skills in the vault:\n${candidates.map((c) => `  - ${c}`).join("\n")}\nSpecify the full <owner>/<repo>#<skill> reference.`,
-        { details: { ref: rawRef, candidates } },
+        `Ambiguous reference "${rawRef}" matches multiple skills in the vault:\n${candidates.map((c) => `  - ${c}`).join("\n")}`,
+        { details: { ref: rawRef, candidates }, hint: AMBIGUOUS_HINT },
       );
     }
 
-    throw new KaskError("NOT_FOUND", `Skill "${rawRef}" was not found in the local vault.`);
+    throw new KaskError("NOT_FOUND", `Skill "${rawRef}" was not found in the local vault.`, {
+      hint: VAULT_MISS_HINT,
+    });
   }
 
   let matchedRepoKey = parsed.repoKey;
@@ -449,11 +449,10 @@ export function resolveVaultRef(
   const repoRec = getOwn(vault.repos, matchedRepoKey);
 
   if (!repoRec) {
-    throw new KaskError(
-      "NOT_FOUND",
-      `Repository "${matchedRepoKey}" is not in the local vault. Run \`kask add ${rawRef}\` first.`,
-      { details: { repoKey: matchedRepoKey } },
-    );
+    throw new KaskError("NOT_FOUND", `Repository "${matchedRepoKey}" is not in the local vault.`, {
+      details: { repoKey: matchedRepoKey },
+      hint: `Run \`kask add ${rawRef}\` first.`,
+    });
   }
 
   if (parsed.skillName) {
@@ -462,8 +461,11 @@ export function resolveVaultRef(
 
       throw new KaskError(
         "NOT_FOUND",
-        `Skill "${parsed.skillName}" is not installed in vault repo "${matchedRepoKey}". Installed: ${available.join(", ") || "(none)"}.`,
-        { details: { repoKey: matchedRepoKey, skillName: parsed.skillName, available } },
+        `Skill "${parsed.skillName}" is not installed in vault repo "${matchedRepoKey}".`,
+        {
+          details: { repoKey: matchedRepoKey, skillName: parsed.skillName, available },
+          hint: `Installed: ${available.join(", ") || "(none)"}.`,
+        },
       );
     }
 

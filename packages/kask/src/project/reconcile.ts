@@ -103,8 +103,11 @@ export async function reconcileProject(options: {
     if (existingOwner && existingOwner !== params.entryId) {
       throw new KaskError(
         "COLLISION",
-        `Public skill name "${params.publicName}" collides between "${existingOwner}" and "${params.entryId}". Use --name to disambiguate.`,
-        { details: { publicName: params.publicName, existingOwner, entryId: params.entryId } },
+        `Public skill name "${params.publicName}" collides between "${existingOwner}" and "${params.entryId}".`,
+        {
+          details: { publicName: params.publicName, existingOwner, entryId: params.entryId },
+          hint: "Use --name to disambiguate.",
+        },
       );
     }
 
@@ -338,8 +341,8 @@ export async function reconcileProject(options: {
 
         throw new KaskError(
           "OWNERSHIP_CONFLICT",
-          `Refusing to overwrite unowned or modified files:\n${summary}\nRe-run with --force to overwrite.`,
-          { details: { conflicts } },
+          `Refusing to overwrite unowned or modified files:\n${summary}`,
+          { details: { conflicts }, hint: "Re-run with --force to overwrite." },
         );
       }
     }

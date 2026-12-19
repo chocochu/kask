@@ -100,11 +100,19 @@ Choose how you want to link or run the CLI locally:
 
 ## Shell Completions
 
-Generate tab-completion scripts for your shell:
+Run `kask completion` in a terminal. It asks which shell you use and, once you confirm, adds tab completion to that shell's startup file (`~/.zshrc`, `~/.bashrc` or `~/.bash_profile`, or `~/.config/fish/completions/kask.fish`):
 
 ```sh
-kask completion --help
+kask completion
 ```
+
+From a script or dotfiles setup, name the shell and pass `--write`:
+
+```sh
+kask completion zsh --write
+```
+
+When its output is piped, `kask completion <shell>` prints the script instead, and `kask completion --help` shows the line to add by hand for each shell. `kask implode` removes what `kask completion` added.
 
 ## Customizing Vault Location
 

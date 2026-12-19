@@ -387,6 +387,86 @@ PATH="${fakeBinNoKask}" npx skills add vercel-labs/agent-skills
   });
 });
 
+describe("completion", () => {
+  test("prints the script whenever stdout is not a terminal, even from an interactive shell", async () => {
+    const sb = await makeSandbox();
+
+    const piped = await sb.runInteractiveCli(["completion", "zsh"]).done;
+
+    expect(piped.exitCode).toBe(0);
+    expect(piped.stdout.startsWith("#compdef kask\n")).toBe(true);
+
+    expect(await readdir(sb.home)).toEqual([]);
+
+    const noShell = await sb.runCli(["completion"]);
+
+    expect(noShell.exitCode).toBe(1);
+    expect(noShell.stderr).toContain("Specify a shell");
+
+    const outDir = join(sb.root, "completions");
+
+    expect((await sb.runCli(["completion", "--output-dir", outDir])).exitCode).toBe(0);
+
+    expect((await readdir(outDir)).sort()).toEqual(["_kask", "kask", "kask.fish", "kask.ps1"]);
+  });
+
+  test("--write adds one loader per shell, once, and respects a hand-written one", async () => {
+    const sb = await makeSandbox();
+
+    const zshrc = join(sb.home, ".zshrc");
+    const fishFile = join(sb.home, ".config", "fish", "completions", "kask.fish");
+
+    await writeFile(zshrc, "export KEEP=1\n");
+
+    await writeFile(join(sb.home, ".bashrc"), "");
+
+    for (let i = 0; i < 2; i += 1) {
+      for (const shell of ["zsh", "bash", "fish"]) {
+        expect((await sb.runCli(["completion", shell, "--write"])).exitCode).toBe(0);
+      }
+    }
+
+    expect(await readFile(zshrc, "utf8")).toBe(
+      [
+        "export KEEP=1",
+        "",
+        "# >>> kask completion",
+        "(( $+functions[compdef] )) || { autoload -Uz compinit && compinit; }",
+        '_kask_load() { eval "$(kask completion zsh)" && _kask "$@"; }',
+        "compdef _kask_load kask",
+        "# <<< kask completion",
+        "",
+      ].join("\n"),
+    );
+
+    expect(await readFile(join(sb.home, ".bashrc"), "utf8")).toBe(
+      [
+        "# >>> kask completion",
+        '_kask_load() { eval "$(kask completion bash)" && _kask "$@"; }',
+        "complete -o default -F _kask_load kask",
+        "# <<< kask completion",
+        "",
+      ].join("\n"),
+    );
+
+    expect(await readFile(fishFile, "utf8")).toBe(
+      "# >>> kask completion\nkask completion fish | source\n# <<< kask completion\n",
+    );
+
+    expect((await sb.runCli(["completion", "zsh", "--write"])).stdout).toContain(
+      "already set up in ~/.zshrc",
+    );
+
+    const handWritten = "source <(kask completion zsh)\n";
+
+    await writeFile(zshrc, handWritten);
+
+    expect((await sb.runCli(["completion", "zsh", "--write"])).stdout).toContain("already set up");
+
+    expect(await readFile(zshrc, "utf8")).toBe(handWritten);
+  });
+});
+
 describe("implode", () => {
   test("removes setup integrations, vault skill links, and KASK_HOME while keeping user config", async () => {
     const sb = await makeSandbox();
@@ -420,6 +500,8 @@ describe("implode", () => {
     for (const argv of [
       ["setup", "--skills", "--mcp", "--hooks"],
       ["setup", "--shell", "zsh", "--write"],
+      ["completion", "zsh", "--write"],
+      ["completion", "fish", "--write"],
       ["add", join(sb.root, "skill-src")],
       ["use", "demo", "-g"],
     ]) {
@@ -476,6 +558,8 @@ describe("implode", () => {
     ).not.toHaveProperty("mcp.servers.kask");
 
     expect(await readFile(join(sb.home, ".zshrc"), "utf8")).toBe("export KEEP=1\n");
+
+    expect(await exists(join(sb.home, ".config", "fish", "completions", "kask.fish"))).toBe(false);
 
     expect(await exists(join(project, ".agents", "skills-lock.json"))).toBe(true);
 

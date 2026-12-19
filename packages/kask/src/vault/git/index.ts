@@ -18,18 +18,26 @@ const GITHUB_REMOTE_RE =
 const GITHUB_ACCESS_ERROR_RE =
   /repository not found|authentication failed|could not read username|terminal prompts disabled|permission denied \(publickey\)/i;
 
-function formatFetchErrorSuffix(locator: string, lastErr: string) {
-  if (!lastErr || !GITHUB_REMOTE_RE.test(locator) || !GITHUB_ACCESS_ERROR_RE.test(lastErr)) {
-    return "";
-  }
+function fetchFailure(
+  headline: string,
+  locator: string,
+  lastErr: string,
+  details: Record<string, unknown>,
+) {
+  const message = `${headline}: ${lastErr}`;
 
-  const sep = /[.!?]$/.test(lastErr) ? " " : ". ";
+  if (!GITHUB_REMOTE_RE.test(locator) || !GITHUB_ACCESS_ERROR_RE.test(lastErr)) {
+    return new KaskError("FETCH_FAILED", message, { details });
+  }
 
   const auth = locator.toLowerCase().startsWith("https://")
     ? "authenticate with `gh auth login` or `GITHUB_TOKEN`"
     : "check your SSH key or retry with an HTTPS URL and `gh auth login` / `GITHUB_TOKEN`";
 
-  return `${sep}The repository may be private, renamed, or deleted — check the URL or ${auth}.`;
+  return new KaskError("FETCH_FAILED", message, {
+    details,
+    hint: `The repository may be private, renamed, or deleted — check the URL or ${auth}.`,
+  });
 }
 
 async function buildGitArgs(
@@ -120,10 +128,11 @@ async function fetchCommitIntoBareRepo(
         return { commitSha: sha, resolvedRef: ref };
     }
 
-    throw new KaskError(
-      "FETCH_FAILED",
-      `Failed to fetch commit "${ref}" from "${locator}": ${lastErr || "commit not found"}${formatFetchErrorSuffix(locator, lastErr)}`,
-      { details: { locator, ref } },
+    throw fetchFailure(
+      `Failed to fetch commit "${ref}" from "${locator}"`,
+      locator,
+      lastErr || "commit not found",
+      { locator, ref },
     );
   }
 
@@ -157,10 +166,11 @@ async function fetchCommitIntoBareRepo(
       if (sha) return { commitSha: sha, resolvedRef: ref };
     }
 
-    throw new KaskError(
-      "FETCH_FAILED",
-      `Failed to fetch "${locator}" at ref "${ref}": ${lastErr || "ref not found"}${formatFetchErrorSuffix(locator, lastErr)}`,
-      { details: { locator, ref } },
+    throw fetchFailure(
+      `Failed to fetch "${locator}" at ref "${ref}"`,
+      locator,
+      lastErr || "ref not found",
+      { locator, ref },
     );
   }
 
@@ -195,10 +205,11 @@ async function fetchCommitIntoBareRepo(
     if (sha) return { commitSha: sha, resolvedRef: remoteHeadBranch ?? originBranch ?? "HEAD" };
   }
 
-  throw new KaskError(
-    "FETCH_FAILED",
-    `Failed to fetch "${locator}": ${lastErr || "could not resolve HEAD commit"}${formatFetchErrorSuffix(locator, lastErr)}`,
-    { details: { locator } },
+  throw fetchFailure(
+    `Failed to fetch "${locator}"`,
+    locator,
+    lastErr || "could not resolve HEAD commit",
+    { locator },
   );
 }
 

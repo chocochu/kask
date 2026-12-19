@@ -313,8 +313,12 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
     if (wkProbeError !== undefined && err instanceof KaskError && err.code === "FETCH_FAILED") {
       throw new KaskError(
         "FETCH_FAILED",
-        `${err.message} (well-known check failed: ${errorMessage(wkProbeError)})`,
-        { cause: err, ...(err.details ? { details: err.details } : {}) },
+        `${err.summary}\n  well-known check failed: ${errorMessage(wkProbeError)}`,
+        {
+          cause: err,
+          ...(err.details ? { details: err.details } : {}),
+          ...(err.hint ? { hint: err.hint } : {}),
+        },
       );
     }
 

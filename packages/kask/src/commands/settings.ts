@@ -15,7 +15,9 @@ type Val = string | boolean | string[];
 
 const OUT = declareOutput<Record<string, unknown>>();
 const KEY_ARG = { name: "key", type: "string", required: true, description: "Config key" } as const;
-const bad = (msg: string) => new KaskError("INVALID_ARGS", msg);
+
+const bad = (msg: string, hint?: string) =>
+  new KaskError("INVALID_ARGS", msg, hint ? { hint } : undefined);
 
 const KEYS = [
   "vaultDir",
@@ -105,7 +107,8 @@ function parseValue(key: Key, vals: ReadonlyArray<string>) {
 
     for (const item of items) {
       if (key.startsWith("agents.")) {
-        if (!getAgentCapability(item)) throw bad(`Unknown agent ID "${item}".`);
+        if (!getAgentCapability(item))
+          throw bad(`Unknown agent ID "${item}".`, "Run `kask agents --all` to list valid IDs.");
       } else checkTrust(key as "trust.hosts" | "trust.orgs" | "trust.repos", item);
     }
 
@@ -131,7 +134,8 @@ function parseValue(key: Key, vals: ReadonlyArray<string>) {
 }
 
 function resolveKey(raw: string, writable = false) {
-  if (!(KEYS as readonly string[]).includes(raw)) throw bad(`Unknown config key "${raw}".`);
+  if (!(KEYS as readonly string[]).includes(raw))
+    throw bad(`Unknown config key "${raw}".`, `Valid keys: ${KEYS.join(", ")}.`);
 
   if (writable && raw === "vaultDir")
     throw bad('Config key "vaultDir" is read-only (controlled by KASK_HOME).');

@@ -24,11 +24,10 @@ export function parseIntervalSeconds(raw: string) {
   const match = /^(\d+)([smhd])?$/i.exec(trimmed);
 
   if (!match?.[1]) {
-    throw new KaskError(
-      "INVALID_ARGS",
-      `Invalid --interval "${raw}". Use whole seconds or a duration like 60s, 30m, 1h, or 24h (between ${MIN_AUTO_INTERVAL_SECONDS}s and 7d).`,
-      { details: { interval: raw } },
-    );
+    throw new KaskError("INVALID_ARGS", `Invalid --interval "${raw}".`, {
+      details: { interval: raw },
+      hint: `Use whole seconds or a duration like 60s, 30m, 1h, or 24h (between ${MIN_AUTO_INTERVAL_SECONDS}s and 7d).`,
+    });
   }
 
   const amount = Number(match[1]);

@@ -64,6 +64,7 @@ function expandTargetRefs(rawTargets: ReadonlyArray<string>, config: KaskConfig)
       if (!presetRefs || presetRefs.length === 0) {
         throw new KaskError("NOT_FOUND", `Preset "@${presetName}" is not defined in config.json.`, {
           details: { preset: presetName },
+          hint: "Run `kask preset list` to see presets.",
         });
       }
 

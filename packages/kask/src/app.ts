@@ -1,5 +1,4 @@
-import { Crust, CrustError, defineExtension, type ExecuteOptions } from "@crustjs/core";
-import { completion } from "@crustjs/completion";
+import { Crust, type ExecuteOptions } from "@crustjs/core";
 import {
   confirmation,
   didYouMean,
@@ -15,7 +14,9 @@ import { normalizeCliArgv } from "./argv";
 import { unuseCommand, upgradeCommand, useCommand } from "./commands/activate";
 import { addCommand } from "./commands/add";
 import { inspectCommand, listCommand, searchCommand } from "./commands/browse";
+import { completion } from "./commands/completion";
 import { agentsCommand } from "./commands/config";
+import { hasTypedJsonFlag, kaskErrors } from "./commands/errors";
 import { implodeCommand } from "./commands/implode";
 import { doctorCommand, installCommand, statusCommand } from "./commands/inspect";
 import { createMcpCommand, migrateCommand } from "./commands/integrations";
@@ -32,7 +33,6 @@ import { configCommand } from "./commands/settings";
 import { hookRerouteCommand, setupCommand } from "./commands/setup";
 import { rawOutput } from "./commands/vault-auto";
 import { withProgressScope } from "./core/progress";
-import { sanitizeTerminalLine, sanitizeTerminalText } from "./core/text";
 import pkg from "../package.json" with { type: "json" };
 
 const KASK_VERSION = pkg.version;
@@ -68,57 +68,6 @@ function normalizeCtrlNav(_ch: string | undefined, key?: KeypressKey) {
   }
 }
 
-function isCancellationError(error: unknown) {
-  let curr: unknown = error;
-
-  for (let i = 0; i < 8 && curr !== null && typeof curr === "object"; i += 1) {
-    if (curr instanceof Error && curr.name === "AbortError") return true;
-
-    curr =
-      "name" in curr && curr.name === "SuppressedError" && "suppressed" in curr
-        ? curr.suppressed
-        : null;
-  }
-
-  return false;
-}
-
-function hasTypedJsonFlag(argv: ReadonlyArray<string>) {
-  const end = argv.indexOf("--");
-
-  return (end === -1 ? argv : argv.slice(0, end)).includes("--json");
-}
-
-const isJsonErr = (ctx: { flags: object; argv: ReadonlyArray<string> }) =>
-  "json" in ctx.flags ? ctx.flags.json === true : hasTypedJsonFlag(ctx.argv);
-
-const sanitizeUnknownCommand = defineExtension("kask:sanitize-unknown-command").factory((ext) =>
-  ext.onError((error, ctx) => {
-    if (isJsonErr(ctx) || isCancellationError(error)) return;
-
-    if (!(error instanceof CrustError) || !error.is("COMMAND_NOT_FOUND")) return;
-
-    const sanitized = sanitizeTerminalLine(error.details.input);
-
-    if (sanitized === error.details.input) return;
-
-    const avail = error.details.available;
-    const suffix = avail.length > 0 ? `\n\nAvailable commands: ${avail.join(", ")}` : "";
-
-    return () => ctx.stderr(`Unknown command "${sanitized}".${suffix}`);
-  }),
-);
-
-const sanitizeErrors = defineExtension("kask:sanitize-errors").factory((ext) =>
-  ext.onError((error, ctx) => {
-    if (isJsonErr(ctx) || isCancellationError(error)) return;
-
-    const msg = error instanceof Error && error.message ? error.message : String(error);
-
-    return () => ctx.stderr(`Error: ${sanitizeTerminalText(msg)}`);
-  }),
-);
-
 export function createApp() {
   const app = new Crust("kask", {
     version: KASK_VERSION,
@@ -126,10 +75,9 @@ export function createApp() {
   })
     .extend(help({ command: true }))
     .extend(version())
-    .extend(sanitizeUnknownCommand())
+    .extend(kaskErrors())
     .extend(didYouMean())
     .extend(json())
-    .extend(sanitizeErrors())
     .extend(rawOutput())
     .extend(noColor())
     .extend(prompts())

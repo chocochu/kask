@@ -108,10 +108,9 @@ const presetSetCommand = defineCommand(
           const choices = buildVaultTargetChoices(vault);
 
           if (choices.length === 0) {
-            throw new KaskError(
-              "NOT_FOUND",
-              "Vault is empty. Add skills with `kask add <owner>/<repo>` before creating a preset.",
-            );
+            throw new KaskError("NOT_FOUND", "Vault is empty.", {
+              hint: "Add skills with `kask add <owner>/<repo>` before creating a preset.",
+            });
           }
 
           const existingTargets = getOwn(config.presets, name) ?? [];
@@ -187,10 +186,9 @@ const presetRemoveCommand = defineCommand(
 
         if (!name) {
           if (!canGuide(flags)) {
-            throw new KaskError(
-              "INVALID_ARGS",
-              "Specify a preset name to remove (e.g. `kask preset remove frontend`).",
-            );
+            throw new KaskError("INVALID_ARGS", "Specify a preset name to remove.", {
+              hint: "For example: `kask preset remove frontend`.",
+            });
           }
 
           const entries = Object.entries(config.presets).sort(([a], [b]) => a.localeCompare(b));
@@ -212,7 +210,9 @@ const presetRemoveCommand = defineCommand(
         }
 
         if (!getOwn(config.presets, name)) {
-          throw new KaskError("NOT_FOUND", `Preset "@${name}" does not exist.`);
+          throw new KaskError("NOT_FOUND", `Preset "@${name}" does not exist.`, {
+            hint: "Run `kask preset list` to see presets.",
+          });
         }
 
         if (canGuide(flags)) {

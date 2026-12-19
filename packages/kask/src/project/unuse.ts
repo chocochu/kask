@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { formatCanonicalSkillId, parseAddress, resolveVaultRef } from "../core/addressing";
 import { readConfig } from "../core/config";
-import { KaskError } from "../core/errors";
+import { AMBIGUOUS_HINT, KaskError } from "../core/errors";
 import { getProjectLockPath, getScopeRoot } from "../core/paths";
 import { runStep, sanitizeProgressTarget } from "../core/progress";
 import { BARE_DOMAIN_RE, resolveGitOrWellKnownKey } from "../core/well-known-address";
@@ -224,6 +224,7 @@ export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: U
               `Target "${target}" is not active in "${scopeRoot}".`,
               {
                 details: { target, scopeRoot },
+                hint: "Run `kask status` to see active skills.",
               },
             );
           }
@@ -235,8 +236,8 @@ export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: U
 
             throw new KaskError(
               "AMBIGUOUS_REF",
-              `Ambiguous target "${target}" matches multiple active entries:\n${candidates.map((c) => `  - ${c}`).join("\n")}\nSpecify the full <owner>/<repo>#<skill> reference.`,
-              { details: { target, candidates } },
+              `Ambiguous target "${target}" matches multiple active entries:\n${candidates.map((c) => `  - ${c}`).join("\n")}`,
+              { details: { target, candidates }, hint: AMBIGUOUS_HINT },
             );
           }
 

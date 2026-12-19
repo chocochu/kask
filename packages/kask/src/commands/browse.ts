@@ -149,10 +149,9 @@ export const searchCommand = defineCommand(
 
         if (!query) {
           if (!canGuide(flags)) {
-            throw new KaskError(
-              "INVALID_ARGS",
-              "Specify search query terms (e.g. `kask search react`).",
-            );
+            throw new KaskError("INVALID_ARGS", "Specify search query terms.", {
+              hint: "For example: `kask search react`.",
+            });
           }
 
           query = (
@@ -247,10 +246,9 @@ export const inspectCommand = defineCommand(
 
         if (!ref) {
           if (!canGuide(flags)) {
-            throw new KaskError(
-              "INVALID_ARGS",
-              "Specify a skill reference to inspect (e.g. `kask inspect owner/repo#skill`).",
-            );
+            throw new KaskError("INVALID_ARGS", "Specify a skill reference to inspect.", {
+              hint: "For example: `kask inspect owner/repo#skill`.",
+            });
           }
 
           const allSkills = flattenVaultSkills(vault);
@@ -302,7 +300,8 @@ export const inspectCommand = defineCommand(
           } else {
             throw new KaskError(
               "AMBIGUOUS_REF",
-              `"${ref}" is a multi-skill repository (${names.join(", ")}). Specify ${resolved.repoKey}#<skill>.`,
+              `"${ref}" is a multi-skill repository (${names.join(", ")}).`,
+              { hint: `Specify ${resolved.repoKey}#<skill>.` },
             );
           }
         }

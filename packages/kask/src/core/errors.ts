@@ -20,20 +20,35 @@ export type KaskErrorCode =
 export class KaskError extends Error {
   readonly code: KaskErrorCode;
   readonly details?: Record<string, unknown>;
+  readonly summary: string;
+  readonly hint?: string;
   readonly exitCode: number;
 
   constructor(
     code: KaskErrorCode,
     message: string,
-    options?: { details?: Record<string, unknown>; exitCode?: number; cause?: unknown },
+    options?: {
+      details?: Record<string, unknown>;
+      hint?: string;
+      exitCode?: number;
+      cause?: unknown;
+    },
   ) {
-    super(message, options?.cause ? { cause: options.cause } : undefined);
+    super(
+      options?.hint ? `${message}${message.includes("\n") ? "\n" : " "}${options.hint}` : message,
+      options?.cause ? { cause: options.cause } : undefined,
+    );
 
     this.name = "KaskError";
     this.code = code;
+    this.summary = message;
 
     if (options?.details !== undefined) {
       this.details = options.details;
+    }
+
+    if (options?.hint) {
+      this.hint = options.hint;
     }
 
     this.exitCode = options?.exitCode ?? 1;
@@ -45,3 +60,8 @@ export function throwIfAborted(signal?: AbortSignal) {
     throw signal.reason ?? new Error("Operation aborted.");
   }
 }
+
+export const VAULT_MISS_HINT =
+  "Run `kask list` to see vault skills, or `kask add <owner>/<repo>` to fetch one.";
+
+export const AMBIGUOUS_HINT = "Specify the full <owner>/<repo>#<skill> reference.";

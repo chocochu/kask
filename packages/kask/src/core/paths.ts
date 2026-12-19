@@ -138,16 +138,19 @@ export function getScopeRoot(
   if (scopeRoot === homeDir || canonicalScope === canonicalHome) {
     throw new KaskError(
       "INVALID_ARGS",
-      `Refusing to use home directory "${homeDir}" as a project scope. Pass -g / --global to operate on global skills, or specify --project <dir>.`,
-      { details: { scopeRoot, homeDir } },
+      `Refusing to use home directory "${homeDir}" as a project scope.`,
+      {
+        details: { scopeRoot, homeDir },
+        hint: "Pass -g / --global to operate on global skills, or specify --project <dir>.",
+      },
     );
   }
 
   if (isFilesystemRoot(scopeRoot) || isFilesystemRoot(canonicalScope)) {
     throw new KaskError(
       "INVALID_ARGS",
-      `Refusing to use filesystem root "${scopeRoot}" as a project scope. Run from a project directory or pass --project <dir>.`,
-      { details: { scopeRoot } },
+      `Refusing to use filesystem root "${scopeRoot}" as a project scope.`,
+      { details: { scopeRoot }, hint: "Run from a project directory or pass --project <dir>." },
     );
   }
 

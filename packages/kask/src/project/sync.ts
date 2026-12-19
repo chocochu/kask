@@ -199,6 +199,7 @@ export async function installFromLockfile(options?: {
         throw new KaskError(
           "FROZEN_LOCKFILE",
           `Cannot run --frozen install: missing lockfile "${getProjectLockPath(scopeRoot)}".`,
+          { hint: "Commit the lockfile, or create it with `kask use <skill>`." },
         );
       }
 
