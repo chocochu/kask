@@ -723,4 +723,27 @@ describe("Phase 2: Live stdio MCP server", () => {
 
     expect(defaultJson.mcpServers.kask.args).not.toContain("--skills");
   });
+
+  test("shuts down cleanly on a single SIGTERM even while stdin remains open", async () => {
+    const signalClient = new StdioJsonRpcClient(
+      [process.execPath, cliEntry, "mcp", "--allow-root", allowedWorkspace],
+      { cwd: allowedWorkspace, env: sb.env },
+    );
+
+    try {
+      const initRes = await signalClient.request("initialize", {
+        protocolVersion: "2025-11-25",
+        capabilities: {},
+        clientInfo: { name: "signal-test", version: "1.0.0" },
+      });
+
+      expect(initRes.error).toBeUndefined();
+
+      const exitCode = await signalClient.signalAndWaitForExit("SIGTERM");
+
+      expect(exitCode).toBeGreaterThanOrEqual(0);
+    } finally {
+      await signalClient.close();
+    }
+  });
 });

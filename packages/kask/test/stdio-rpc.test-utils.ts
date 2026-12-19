@@ -252,6 +252,12 @@ export class StdioJsonRpcClient {
     });
   }
 
+  signalAndWaitForExit(sig: NodeJS.Signals) {
+    this.proc.kill(sig);
+
+    return this.proc.exited;
+  }
+
   async close() {
     const stdin = this.proc.stdin;
 

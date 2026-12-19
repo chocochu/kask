@@ -415,4 +415,77 @@ describe("createKaskSkillsSource", () => {
       await service.source.read(`skill://active/${formatProjectSlug(evilProj)}/evil/.env`),
     ).toBeUndefined();
   });
+
+  test("refreshes vault updates and evicts externally removed skills on resources/read", async () => {
+    const { root, env } = await createSeededVault();
+
+    const service = createKaskSkillsSource({
+      allowedRoots: [root],
+      mode: "vault",
+      env,
+      onWarning: () => {},
+    });
+
+    const alphaUri = formatVaultSkillUri("github.com/acme/tools", "alpha-skill");
+
+    const v1Read = await service.source.read(alphaUri);
+
+    expect(v1Read && "text" in v1Read ? v1Read.text : "").toContain("# Alpha");
+
+    const alphaV2Dir = join(root, "alpha-v2");
+
+    await mkdir(alphaV2Dir, { recursive: true });
+
+    await writeFile(
+      join(alphaV2Dir, "SKILL.md"),
+      "---\nname: alpha-skill\ndescription: Alpha testing skill v2\n---\n\n# Alpha V2\n",
+    );
+
+    const alphaV2Tree = await putTree(alphaV2Dir, env);
+
+    const now = new Date().toISOString();
+    const commitSha = "b".repeat(40);
+
+    await writeVaultLock(
+      {
+        version: 1,
+        repos: {
+          "github.com/acme/tools": {
+            source: "https://github.com/acme/tools.git",
+            sourceType: "git",
+            host: "github.com",
+            owner: "acme",
+            repo: "tools",
+            ref: "main",
+            commitSha,
+            selection: "all",
+            availableSkills: ["alpha-skill"],
+            skills: {
+              "alpha-skill": {
+                name: "alpha-skill",
+                sourcePath: "skills/alpha-skill",
+                commitSha,
+                treeDigest: alphaV2Tree.digest,
+                description: "Alpha testing skill v2",
+                hasScripts: false,
+                hasNativeInvocationFeatures: false,
+                installedAt: now,
+                updatedAt: now,
+                tags: ["alpha"],
+              },
+            },
+          },
+        },
+      },
+      env,
+    );
+
+    const v2Read = await service.source.read(alphaUri);
+
+    expect(v2Read && "text" in v2Read ? v2Read.text : "").toContain("# Alpha V2");
+
+    await writeVaultLock({ version: 1, repos: {} }, env);
+
+    expect(await service.source.read(alphaUri)).toBeUndefined();
+  });
 });

@@ -118,6 +118,20 @@ export interface KaskSkillsService {
   }>;
 }
 
+interface PublishedEntry {
+  readonly rootUri: string;
+  readonly identity: string;
+  readonly loaded: LoadedSkillDir;
+}
+
+function descriptorIdentity(desc: SkillDescriptor) {
+  if (desc.immutableKey) return desc.immutableKey;
+
+  const expectedDigest = "expectedDigest" in desc.policy ? (desc.policy.expectedDigest ?? "") : "";
+
+  return JSON.stringify([desc.uri, desc.dir, desc.policy.kind, expectedDigest]);
+}
+
 export function createKaskSkillsSource(options: {
   allowedRoots: ReadonlyArray<string>;
   mode: McpSkillsMode;
@@ -126,7 +140,7 @@ export function createKaskSkillsSource(options: {
   onWarning?: WarningLogger | undefined;
 }) {
   const immutableCache = new Map<string, LoadSkillResult>();
-  const publishedCache = new Map<string, LoadedSkillDir>();
+  const publishedCache = new Map<string, PublishedEntry>();
   const observedProjects = new Set<string>();
   const bundledDescriptors = collectBundledDescriptors();
   const bundledByUri = new Map(bundledDescriptors.map((d) => [d.uri, d]));
@@ -154,7 +168,15 @@ export function createKaskSkillsSource(options: {
   const loadAndPublish = async (desc: SkillDescriptor, reportFailure: boolean) => {
     const loaded = await loadDescriptor(desc, reportFailure);
 
-    if (loaded) publishedCache.set(loaded.skill.uri, loaded);
+    if (loaded) {
+      publishedCache.set(loaded.skill.uri, {
+        rootUri: loaded.rootUri,
+        identity: descriptorIdentity(desc),
+        loaded,
+      });
+    } else {
+      publishedCache.delete(desc.uri);
+    }
 
     return loaded;
   };
@@ -261,10 +283,6 @@ export function createKaskSkillsSource(options: {
   };
 
   const resolveLoadedForResource = async (canonicalUri: string) => {
-    const published = findLongestPrefixMatch(publishedCache.values(), canonicalUri);
-
-    if (published) return published;
-
     const authority = classifyUriAuthority(canonicalUri);
 
     if (!authority) return undefined;
@@ -273,7 +291,22 @@ export function createKaskSkillsSource(options: {
 
     const owning = findLongestPrefixMatch(descriptors.values(), canonicalUri);
 
-    if (!owning) return undefined;
+    if (!owning) {
+      const stale = findLongestPrefixMatch(publishedCache.values(), canonicalUri);
+
+      if (stale) publishedCache.delete(stale.loaded.skill.uri);
+
+      return undefined;
+    }
+
+    const identity = descriptorIdentity(owning);
+    const published = publishedCache.get(owning.uri);
+
+    if (published && published.identity === identity) {
+      return published.loaded;
+    }
+
+    publishedCache.delete(owning.uri);
 
     return loadAndPublish(owning, true);
   };

@@ -222,6 +222,8 @@ describe("MCP skill directory loader", () => {
 
     await symlink(join(outsideDir, "secret.txt"), join(packDir, "escape.txt"));
 
+    const allowedTreeDigest = await computeTreeDigest(allowedTree);
+
     const packUri = "skill://active/proj-12345678/pack-skill";
 
     const packRes = await loadSkillFromDirectory({
@@ -230,7 +232,8 @@ describe("MCP skill directory loader", () => {
       policy: {
         kind: "storeProjection",
         projectionsRoot,
-        allowedTreeDirs: [allowedTree],
+        treesRoot,
+        allowedTrees: [{ dir: allowedTree, expectedDigest: allowedTreeDigest }],
       },
     });
 
@@ -246,25 +249,109 @@ describe("MCP skill directory loader", () => {
     expect(uris.some((u) => u.includes("member-b"))).toBe(false);
     expect(uris).not.toContain(`${packUri}/escape.txt`);
 
+    await writeFile(join(allowedTree, "references", "notes.md"), "Corrupted notes");
+
+    const corruptedBackingRes = await loadSkillFromDirectory({
+      rootUri: packUri,
+      dir: packDir,
+      policy: {
+        kind: "storeProjection",
+        projectionsRoot,
+        treesRoot,
+        allowedTrees: [{ dir: allowedTree, expectedDigest: allowedTreeDigest }],
+      },
+    });
+
+    expect(corruptedBackingRes.ok).toBe(false);
+
+    await writeFile(join(allowedTree, "references", "notes.md"), "Allowed notes");
+
     const evilSymlink = join(projectSkillsRoot, "evil");
 
     await symlink(outsideDir, evilSymlink);
 
+    const projectRoot = join(root, "project");
+
     const copyEscape = await loadSkillFromDirectory({
       rootUri: "skill://active/proj-12345678/evil",
       dir: evilSymlink,
-      policy: { kind: "projectCopy", projectSkillsRoot },
+      policy: { kind: "projectCopy", projectRoot, projectSkillsRoot },
     });
 
     expect(copyEscape.ok).toBe(false);
 
+    const ancestorEscapeProject = join(root, "ancestor-project");
+    const outsideSkills = join(root, "outside-skills");
+    const outsideSkillDir = join(outsideSkills, "sneaky");
+
+    await mkdir(join(ancestorEscapeProject, ".agents"), { recursive: true });
+
+    await mkdir(outsideSkillDir, { recursive: true });
+
+    await writeFile(
+      join(outsideSkillDir, "SKILL.md"),
+      "---\nname: sneaky\ndescription: Escaped via symlinked .agents/skills\n---\n# Sneaky\n",
+    );
+
+    await symlink(outsideSkills, join(ancestorEscapeProject, ".agents", "skills"));
+
+    const ancestorEscapeRes = await loadSkillFromDirectory({
+      rootUri: "skill://active/proj-12345678/sneaky",
+      dir: join(ancestorEscapeProject, ".agents", "skills", "sneaky"),
+      policy: {
+        kind: "projectCopy",
+        projectRoot: ancestorEscapeProject,
+        projectSkillsRoot: join(ancestorEscapeProject, ".agents", "skills"),
+      },
+    });
+
+    expect(ancestorEscapeRes.ok).toBe(false);
+
     const projEscape = await loadSkillFromDirectory({
       rootUri: "skill://active/proj-12345678/evil",
       dir: evilSymlink,
-      policy: { kind: "storeProjection", projectionsRoot, allowedTreeDirs: [allowedTree] },
+      policy: {
+        kind: "storeProjection",
+        projectionsRoot,
+        treesRoot,
+        allowedTrees: [{ dir: allowedTree, expectedDigest: allowedTreeDigest }],
+      },
     });
 
     expect(projEscape.ok).toBe(false);
+
+    const restoreCache = new Map<string, LoadSkillResult>();
+    const missingTreeDir = join(treesRoot, "sha256-restorable");
+    const restorableUri = "skill://vault/github.com/acme/repo/member-a";
+
+    const beforeRestore = await loadSkillFromDirectory({
+      rootUri: restorableUri,
+      dir: missingTreeDir,
+      policy: { kind: "storeTree", treesRoot, expectedDigest: allowedTreeDigest },
+      immutableKey: `tree:${allowedTreeDigest}:${restorableUri}`,
+      cache: restoreCache,
+    });
+
+    expect(beforeRestore.ok).toBe(false);
+
+    await mkdir(join(missingTreeDir, "references"), { recursive: true });
+
+    await writeFile(
+      join(missingTreeDir, "SKILL.md"),
+      "---\nname: member-a\ndescription: Allowed member\n---\n# Member A\n",
+    );
+
+    await writeFile(join(missingTreeDir, "references", "notes.md"), "Allowed notes");
+
+    const afterRestore = await loadSkillFromDirectory({
+      rootUri: restorableUri,
+      dir: missingTreeDir,
+      policy: { kind: "storeTree", treesRoot, expectedDigest: allowedTreeDigest },
+      immutableKey: `tree:${allowedTreeDigest}:${restorableUri}`,
+      cache: restoreCache,
+    });
+
+    expect(afterRestore.ok).toBe(true);
 
     const dagDir = join(root, "dag-skill");
 

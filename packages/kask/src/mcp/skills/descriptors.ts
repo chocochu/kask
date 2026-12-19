@@ -149,6 +149,7 @@ async function resolveFlatSkillDescriptor(params: {
       dir: join(projectSkillsDir, params.publicName),
       policy: {
         kind: "projectCopy",
+        projectRoot: params.projectDir,
         projectSkillsRoot: projectSkillsDir,
         expectedDigest: params.treeDigest,
       },
@@ -165,6 +166,7 @@ async function resolveProjectEntries(
 ) {
   const projectSkillsDir = getProjectSkillsDir(project.dir);
   const projectionsRoot = getStoreProjectionsDir(env);
+  const treesRoot = getStoreTreesDir(env);
   const results: ProjectEntryDescriptor[] = [];
   const memberDescriptors = new Map<string, SkillDescriptor>();
 
@@ -179,7 +181,19 @@ async function resolveProjectEntries(
   for (const entry of project.lock.entries) {
     if (entry.kind === "pack") {
       const uri = formatActiveSkillUri(project.slug, entry.publicName);
-      const allowedTreeDirs = entry.members.map((m) => getTreeDir(m.treeDigest, env));
+
+      const allowedTreesByDigest = new Map<string, { dir: string; expectedDigest: string }>();
+
+      for (const member of entry.members) {
+        if (!allowedTreesByDigest.has(member.treeDigest)) {
+          allowedTreesByDigest.set(member.treeDigest, {
+            dir: getTreeDir(member.treeDigest, env),
+            expectedDigest: member.treeDigest,
+          });
+        }
+      }
+
+      const allowedTrees = [...allowedTreesByDigest.values()];
       const managed = managedFor(entry.publicName);
       let packDesc: SkillDescriptor | undefined;
 
@@ -194,7 +208,8 @@ async function resolveProjectEntries(
             policy: {
               kind: "storeProjection",
               projectionsRoot,
-              allowedTreeDirs,
+              treesRoot,
+              allowedTrees,
               expectedDigest: entry.projectionDigest,
             },
             immutableKey: `projection:${entry.projectionDigest}:${uri}`,
@@ -209,6 +224,7 @@ async function resolveProjectEntries(
           dir: join(projectSkillsDir, entry.publicName),
           policy: {
             kind: "projectCopy",
+            projectRoot: project.dir,
             projectSkillsRoot: projectSkillsDir,
             ...(managed?.kind === "copy" ? { expectedDigest: managed.treeDigest } : {}),
           },
@@ -225,7 +241,8 @@ async function resolveProjectEntries(
           policy: {
             kind: "storeProjection",
             projectionsRoot,
-            allowedTreeDirs,
+            treesRoot,
+            allowedTrees,
             ...(managed.treeDigest ? { expectedDigest: managed.treeDigest } : {}),
           },
           ...(managed.treeDigest
@@ -303,6 +320,7 @@ async function resolveProjectEntries(
           dir: join(projectSkillsDir, entry.publicName),
           policy: {
             kind: "projectCopy",
+            projectRoot: project.dir,
             projectSkillsRoot: projectSkillsDir,
             ...(managed?.kind === "copy" ? { expectedDigest: managed.treeDigest } : {}),
           },
@@ -320,7 +338,10 @@ async function resolveProjectEntries(
           policy: {
             kind: "storeProjection",
             projectionsRoot,
-            allowedTreeDirs: [getTreeDir(entry.treeDigest, env)],
+            treesRoot,
+            allowedTrees: [
+              { dir: getTreeDir(entry.treeDigest, env), expectedDigest: entry.treeDigest },
+            ],
             ...(expectedDigest ? { expectedDigest } : {}),
           },
           ...(expectedDigest ? { immutableKey: `projection:${expectedDigest}:${uri}` } : {}),

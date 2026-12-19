@@ -390,7 +390,7 @@ export function createMcpCommand(version: string) {
               })
               .print((result) => renderedMcpConfig.get(result) ?? JSON.stringify(result, null, 2)),
         )
-        .action(async ({ flags }) => {
+        .action(async ({ flags, signal }) => {
           await withProgressScope({ enabled: false }, () =>
             serveKaskMcpStdio({
               version,
@@ -398,6 +398,7 @@ export function createMcpCommand(version: string) {
               skillsMode: flags.skills,
               cwd: process.cwd(),
               env: process.env,
+              signal,
             }),
           );
         }),

@@ -225,6 +225,7 @@ export async function serveKaskMcpStdio(options: {
   skillsMode?: string | undefined;
   cwd?: string | undefined;
   env?: RuntimeEnv | undefined;
+  signal?: AbortSignal | undefined;
 }) {
   const env = options.env ?? process.env;
 
@@ -245,15 +246,41 @@ export async function serveKaskMcpStdio(options: {
 
   const transport = new StdioServerTransport();
 
-  serveStdio(factory, { transport });
+  const handle = serveStdio(factory, { transport });
 
   await new Promise<void>((resolveClose) => {
     const teardown = transport.onclose;
+    let settled = false;
+
+    const onAbort = () => {
+      void handle
+        .close()
+        .catch((err: unknown) => logMcpWarning("stdio shutdown failed", err))
+        .finally(finish);
+    };
+
+    const finish = () => {
+      if (settled) return;
+
+      settled = true;
+
+      options.signal?.removeEventListener("abort", onAbort);
+
+      resolveClose();
+    };
 
     transport.onclose = () => {
       teardown?.();
 
-      resolveClose();
+      finish();
     };
+
+    if (options.signal?.aborted) {
+      onAbort();
+
+      return;
+    }
+
+    options.signal?.addEventListener("abort", onAbort, { once: true });
   });
 }

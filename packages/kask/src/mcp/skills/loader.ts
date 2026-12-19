@@ -127,7 +127,7 @@ export async function loadSkillFromDirectory(options: {
   }
 
   const finish = (result: LoadSkillResult) => {
-    if (options.immutableKey && options.cache) {
+    if (result.ok && options.immutableKey && options.cache) {
       options.cache.set(options.immutableKey, result);
     }
 
