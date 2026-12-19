@@ -11,12 +11,13 @@ Multi-skill repositories default to a router pack when activated whole (`kask us
 | Pack with upstream router verbatim | `kask use owner/repo --pack=upstream` | Preserves detected upstream router skill verbatim and appends a fenced member index (aborts if the router skill already contains a `kask-skills` entry or no router was detected). |
 | Add a skill inside pack only | `kask use owner/repo#skill --into-pack` | Adds member to the pack without creating a top-level symlink (creates a generated pack if none is active). |
 | Promote an existing pack member | `kask use owner/repo#skill` | Promotes the member top-level while keeping it in the pack. |
+| Expose a pack member under an alias | `kask use owner/repo#skill --name <alias>` | Adds a top-level alias projection (replacing any upstream-named promotion); the member stays in the pack. `--into-pack` rejects a `--name` that differs from the active pack's name. |
 | Drop top-level promotion only | `kask unuse owner/repo#skill --unpromote` | Removes top-level symlink; keeps member inside the pack. |
 | Remove member from pack | `kask unuse owner/repo#skill --from-pack` | Removes member from the pack (and removes the pack if empty). |
 | Switch pack to flat skills | `kask use owner/repo --flat` | Replaces the pack with individual top-level skill entries. |
 
 Notes:
-- `--manual` cannot be combined with `--pack`, and `--pack` cannot be combined with `--flat`.
+- `--manual` cannot be combined with `--pack` or `--into-pack`, and `--pack` cannot be combined with `--flat`.
 - Skills using native invocation-only features (`context: fork`, `$ARGUMENTS` or `$1`/`$2`, `` !`...` ``) emit a warning when folded into a router pack because agents only trigger those features on top-level skills. Keep such skills promoted or flat.
 
 ## Agent Adapters & Capability Boundaries
@@ -67,5 +68,5 @@ Server flags: `kask mcp [--allow-root <dir>...] [--skills <bundled|active|vault|
 | `vault_search` | `query: string`, `limit?: integer` (1–100, default 20), `projectDir?: string` | Ranked matches across names, tags, descriptions, repos, and `SKILL.md` bodies (terms OR-combined; metadata matches are prefix/fuzzy, body matches exact). Each match has `skillUri`, `matchedFields`, `matchedTerms`, an optional body `snippet`, and `active` when `projectDir` is passed. |
 | `vault_inspect` | `ref: string`, `includeBody?: boolean` (default `false`) | Metadata, `skillUri`, `treeDigest`, `commitSha`, file inventory (`scripts`, `references`, `assets`), and optional `SKILL.md` body. |
 | `project_status` | `projectDir?: string` | Active managed entries (with `skillUri`), drift, linked adapters, external unmanaged entries, and host prompt picker triggers. |
-| `project_use` | `targets: string[]`, `projectDir?: string`, `mode?: "auto"\|"flat"\|"pack"\|"manual"` (default `auto`), `packStrategy?: "generate"\|"upstream"`, `copy?: boolean`, `noPromote?: boolean`, `intoPack?: boolean`, `name?: string`, `includeContent?: boolean` | Activates targets and returns `filesystem` (installed entries with `skillUri`), `agentPromptPickers`, `warnings`, and (when `includeContent: true`) `contents` map of `SKILL.md` text for immediate same-turn use. |
+| `project_use` | `targets: string[]`, `projectDir?: string`, `mode?: "auto"\|"flat"\|"pack"\|"manual"` (default `auto`), `packStrategy?: "generate"\|"upstream"`, `copy?: boolean` (default `defaults.copy`), `noPromote?: boolean`, `intoPack?: boolean`, `name?: string`, `includeContent?: boolean` | Activates targets and returns `filesystem` (installed entries with `skillUri`), `agentPromptPickers`, `warnings`, and (when `includeContent: true`) `contents` map of `SKILL.md` text for immediate same-turn use. |
 | `project_unuse` | `targets: string[]`, `projectDir?: string`, `unpromote?: boolean`, `fromPack?: boolean` | Deactivates targets and returns `deactivated` and `removedPaths`. |

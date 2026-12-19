@@ -11,6 +11,8 @@ import { displayPath } from "./output";
 
 const LEFTOVER_HINTS: Record<string, string> = {
   source: "kask is running from a source checkout; delete that checkout to remove the CLI.",
+  project:
+    "kask is installed as a project dependency; remove it with that project's package manager.",
   unknown: "Could not tell how kask was installed; remove the CLI with that package manager.",
 };
 

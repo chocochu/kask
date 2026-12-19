@@ -433,6 +433,16 @@ describe("Canonical addressing", () => {
       parseAddress("https://craftwork.design/skills/swiftui-pro/.well-known/agent-skills@v1"),
     ).toThrow(/Cannot pin ref/);
 
+    for (const domainWithRef of [
+      "cloudflare.com@v1",
+      "Cloudflare.com:8080@v1",
+      "cloudflare.com@v1#agents-sdk",
+    ]) {
+      expect(() => parseAddress(domainWithRef)).toThrow(/pinned by their published digest/);
+    }
+
+    expect(() => parseAddress("foo@v1")).toThrow(/bare skill shorthand/);
+
     for (const unsafe of [
       "example.com/foo?bar/.well-known/agent-skills",
       "example.com?x=1/.well-known/agent-skills",

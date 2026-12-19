@@ -50,6 +50,7 @@ kask use getsentry/skills --pack --pack-strategy upstream
 ```sh
 kask use anthropics/skills#pdf --into-pack             # add inside pack without top-level promotion (creates a generated pack if none is active)
 kask use anthropics/skills#pdf                         # promote top-level while pack is active
+kask use anthropics/skills#pdf --name pdf-tools        # expose top-level under an alias instead of the upstream name
 kask unuse anthropics/skills#frontend-design --unpromote  # remove top-level link, keep inside pack
 kask unuse anthropics/skills#frontend-design --from-pack  # remove member from router pack
 ```
@@ -65,7 +66,7 @@ kask unuse anthropics/skills#frontend-design --from-pack  # remove member from r
 kask use anthropics/skills#pdf --manual
 ```
 
-`--manual` cannot be combined with `--pack`; on a whole repository it wraps each skill individually. `kask` reports which agents honor these flags—`disable-model-invocation` by `claude-code`, `cursor`, `github-copilot`, `pi`, `oh-my-pi`, `factory-droid`, `grok-build`, and `kimi`; `agents/openai.yaml` by `codex` (see [Supported Agents](/docs/guides/supported-agents))—and which detected agents may still index skill descriptions.
+`--manual` cannot be combined with `--pack` or `--into-pack`; on a whole repository it wraps each skill individually. `kask` reports which agents honor these flags—`disable-model-invocation` by `claude-code`, `cursor`, `github-copilot`, `pi`, `oh-my-pi`, `factory-droid`, `grok-build`, and `kimi`; `agents/openai.yaml` by `codex` (see [Supported Agents](/docs/guides/supported-agents))—and which detected agents may still index skill descriptions.
 
 ## Delivery: Symlink vs Copy
 

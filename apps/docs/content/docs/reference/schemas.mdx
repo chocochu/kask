@@ -4,7 +4,7 @@ description: JSON schemas for config.json, vault-lock.json, projects.json, skill
 icon: file-json
 ---
 
-All `kask` state and lock files are versioned plain JSON (`"version": 1`) and validated strictly on load. Malformed or unrecognized files fail fast with `INVALID_SCHEMA` rather than silently corrupting state.
+All `kask` state and lock files are versioned plain JSON (`"version": 1`) and validated on load. Malformed JSON, wrong field types or values, and unsupported `version` numbers fail fast with `INVALID_SCHEMA` rather than silently corrupting state (malformed JSON in `config.json` reports `PARSE` instead). Unknown keys are ignored, so files with extra fields stay readable.
 
 ## `~/.kask/config.json`
 
@@ -199,9 +199,9 @@ CLI errors under `--json` (a `{ "code", "message", "details"? }` object on stder
 | `BOUNDARY_VIOLATION` | MCP `projectDir` falls outside `--allow-root` / `KASK_MCP_ALLOWED_ROOTS`, is missing or not a directory, or is the home directory or filesystem root; or no valid allowed root is configured |
 | `INVALID_ARGS` | Incompatible or invalid CLI flags or MCP tool arguments |
 | `CONFIRMATION_REQUIRED` | `kask implode` needed confirmation, but no prompt was possible (non-TTY, CI, or `--json`) and `-y` / `--yes` was not passed |
-| `INVALID_SCHEMA` | Persisted JSON state or lockfile failed strict Zod validation |
+| `INVALID_SCHEMA` | Persisted JSON state or lockfile is malformed or has a wrong field type, value, or `version` (malformed `config.json` JSON reports `PARSE`) |
 | `SELF_UPDATE_FAILED` | `kask self-update` could not detect an updatable install, or the package manager command failed |
 | `UNINSTALL_FAILED` | `kask implode` removed kask's files, but the package manager's uninstall command failed |
-| `PARSE` | Unknown flag or invalid flag value (exit code `2`) |
+| `PARSE` | Unknown flag or invalid flag value (exit code `2`), or malformed JSON in `config.json` (exit code `1`) |
 | `VALIDATION` | Missing required or unexpected positional CLI argument (exit code `2`) |
 | `COMMAND_NOT_FOUND` | Unknown CLI command or subcommand (exit code `2`) |

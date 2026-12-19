@@ -1,5 +1,5 @@
 import { canPrompt, multifilter, select } from "@crustjs/prompts";
-import { bold, cyan, green, yellow } from "@crustjs/style";
+import { bold, cyan, dim, green, yellow } from "@crustjs/style";
 import { defineCommand } from "crustjs";
 import { nextSteps } from "crustjs/extensions";
 import type {} from "crustjs/extensions/prompts";
@@ -189,6 +189,19 @@ export const addCommand = defineCommand(
         if (!isJsonOutput(flags)) {
           for (const warning of result.warnings) {
             stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
+          }
+
+          if (
+            !flags.all &&
+            !canPrompt() &&
+            result.wholeRepoSelected &&
+            result.addedSkills.length > 1
+          ) {
+            stderr(
+              dim(
+                `Added all ${result.addedSkills.length} skills; \`kask update\` will also add new upstream skills. Pass -s <skill> to pick or --exclude <skill> to skip.`,
+              ),
+            );
           }
         }
 

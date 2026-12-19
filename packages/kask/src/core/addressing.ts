@@ -200,8 +200,13 @@ export function parseAddress(rawInput: string, options?: { cwd?: string; env?: R
     }
   }
 
-  if (BARE_DOMAIN_RE.test(base)) {
-    return wellKnownSource(URL.parse(`https://${base}`), raw, undefined, skillName);
+  const domainAtIdx = base.indexOf("@");
+  const domain = domainAtIdx > 0 ? base.slice(0, domainAtIdx) : base;
+
+  if (BARE_DOMAIN_RE.test(domain)) {
+    const domainRef = domainAtIdx > 0 ? base.slice(domainAtIdx + 1) : undefined;
+
+    return wellKnownSource(URL.parse(`https://${domain}`), raw, domainRef, skillName);
   }
 
   if (/^(?:https?|ssh|git):\/\//i.test(base)) {

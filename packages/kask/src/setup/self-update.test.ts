@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { classifyInstall, isUpToDate } from "./self-update";
+import { classifyInstall, isUpToDate, unsupportedInstallError } from "./self-update";
 
 const NPM_ROOT = "/opt/homebrew/lib/node_modules";
 const KASK_BIN = "@chocockc/kask/bin/kask.js";
@@ -34,9 +34,40 @@ describe("classifyInstall", () => {
     ],
     ["source entry", "/Users/me/code/kask/packages/kask/src/cli.ts", "source"],
     ["local build", "/Users/me/code/kask/packages/kask/.crust/root/bin/kask.js", "source"],
-    ["project dependency", `/Users/me/app/node_modules/${KASK_BIN}`, "unknown"],
+    ["project dependency", `/Users/me/app/node_modules/${KASK_BIN}`, "project"],
+    [
+      "pnpm project dependency",
+      `/Users/me/app/node_modules/.pnpm/@chocockc+kask@0.5.0/node_modules/${KASK_BIN}`,
+      "project",
+    ],
+    [
+      "project dependency (windows)",
+      `C:\\Users\\me\\app\\node_modules\\@chocockc\\kask\\bin\\kask.js`,
+      "project",
+    ],
+    [
+      "yarn pnp cache archive",
+      `/Users/me/.yarn/berry/cache/@chocockc-kask-npm-0.5.0-abc.zip/node_modules/${KASK_BIN}`,
+      "unknown",
+    ],
+    [
+      "unrecognized global prefix",
+      `/Users/me/.volta/tools/image/packages/@chocockc/kask/lib/node_modules/${KASK_BIN}`,
+      "unknown",
+    ],
   ])("%s", (_label, entryPath, expected) => {
     expect(classifyInstall(entryPath, NPM_ROOT)).toBe(expected);
+  });
+});
+
+describe("unsupportedInstallError", () => {
+  test("points project dependencies at the project's package manager", () => {
+    const error = unsupportedInstallError("project", `/Users/me/app/node_modules/${KASK_BIN}`);
+
+    expect(error.code).toBe("SELF_UPDATE_FAILED");
+    expect(error.message).toContain("dependency of the project at /Users/me/app");
+    expect(error.message).toContain("`npm install @chocockc/kask@latest`");
+    expect(error.message).not.toContain("-g");
   });
 });
 

@@ -354,21 +354,19 @@ export async function reconcileProject(options: {
     const removedPaths: string[] = [];
     let mutatedAny = false;
 
+    const knownCreatedDirs = new Set(
+      Object.values(currentState.managed).flatMap((rec) => rec.createdDirs ?? []),
+    );
+
     try {
       reportProgress("materializing skills and links");
 
       for (const dest of desired.values()) {
-        const prev = currentState.managed[dest.stateKey];
-        let createdDirs = prev?.createdDirs ?? [];
+        const createdDirs = dest.adapter
+          ? await ensureDirTrackingCreated(dirname(dest.absPath), scopeRoot, knownCreatedDirs)
+          : [];
 
-        if (dest.adapter) {
-          const newlyCreated = await ensureDirTrackingCreated(dirname(dest.absPath), scopeRoot);
-
-          if (newlyCreated.length > 0)
-            createdDirs = [...new Set([...createdDirs, ...newlyCreated])];
-        } else {
-          await mkdir(dirname(dest.absPath), { recursive: true });
-        }
+        await mkdir(dirname(dest.absPath), { recursive: true });
 
         const meta = {
           entryId: dest.entryId,

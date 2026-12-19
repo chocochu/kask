@@ -16,6 +16,7 @@ import type {
   ProjectSkillEntry,
   RouterStrategy,
   RuntimeEnv,
+  VaultRepoRecord,
 } from "../types";
 import { readVaultLock } from "../vault/catalog";
 import { emptyProjectLock, readProjectLock, withProjectLock } from "./io";
@@ -52,6 +53,17 @@ interface UseTargetsResult {
   adapters: string[];
   warnings: string[];
   agentNotes: ReturnType<typeof buildAgentNotes>[];
+}
+
+function repoSource(repoRec: VaultRepoRecord) {
+  return {
+    type: repoRec.sourceType ?? (repoRec.host === "local" ? "local" : "git"),
+    locator: repoRec.source,
+    host: repoRec.host,
+    owner: repoRec.owner,
+    repo: repoRec.repo,
+    ref: repoRec.ref,
+  };
 }
 
 function expandTargetRefs(rawTargets: ReadonlyArray<string>, config: KaskConfig) {
@@ -95,8 +107,8 @@ export async function useTargets(
   if (options.pack && options.flat)
     throw new KaskError("INVALID_ARGS", "Cannot combine --pack and --flat in the same command.");
 
-  if (options.manual && options.pack)
-    throw new KaskError("INVALID_ARGS", "Cannot combine --manual and --pack.");
+  if (options.manual && (options.pack || options.intoPack))
+    throw new KaskError("INVALID_ARGS", "Cannot combine --manual with --pack or --into-pack.");
 
   const config = await readConfig(env);
 
@@ -140,8 +152,28 @@ export async function useTargets(
               (e): e is ProjectPackEntry => e.kind === "pack" && e.id === resolved.repoKey,
             );
 
-            if (existingPack && !options.manual) {
-              let member = existingPack.members.find((m) => m.name === skill.name);
+            const requestedName = options.name ? sanitizeSkillName(options.name) : undefined;
+            const packName = existingPack?.publicName;
+
+            if (options.intoPack && packName && requestedName && requestedName !== packName) {
+              throw new KaskError(
+                "INVALID_ARGS",
+                `--into-pack cannot rename active pack "${packName}".`,
+                {
+                  hint: `Omit --name, or run \`kask use ${resolved.repoKey} --pack --name ${requestedName}\` to rename the pack.`,
+                },
+              );
+            }
+
+            const aliasesMember =
+              !options.intoPack && requestedName && requestedName !== skill.name;
+
+            const packMember = existingPack?.members.find((m) => m.name === skill.name);
+
+            if (aliasesMember && packMember) packMember.promoted = false;
+
+            if (existingPack && !options.manual && !aliasesMember) {
+              let member = packMember;
 
               if (!member) {
                 member = {
@@ -164,14 +196,12 @@ export async function useTargets(
                 member.treeDigest = skill.treeDigest;
                 member.description = skill.description;
 
-                if (!options.intoPack) {
-                  member.promoted = true;
-                }
+                if (!options.intoPack) member.promoted = true;
               }
 
-              if (options.copy !== undefined) {
-                existingPack.delivery = delivery;
-              }
+              if (options.copy !== undefined) existingPack.delivery = delivery;
+
+              if (!options.intoPack) lock.entries = lock.entries.filter((e) => e.id !== skillId);
 
               activated.push({
                 id: skillId,
@@ -195,9 +225,7 @@ export async function useTargets(
             if (options.intoPack) {
               const existingNames = new Set(lock.entries.map((e) => e.publicName));
 
-              const packPublicName = options.name
-                ? sanitizeSkillName(options.name)
-                : defaultPackPublicName(repoRec, existingNames);
+              const packPublicName = requestedName ?? defaultPackPublicName(repoRec, existingNames);
 
               const packEntry: ProjectPackEntry = {
                 id: resolved.repoKey,
@@ -217,14 +245,7 @@ export async function useTargets(
                     description: skill.description,
                   },
                 ],
-                source: {
-                  type: repoRec.sourceType ?? (repoRec.host === "local" ? "local" : "git"),
-                  locator: repoRec.source,
-                  host: repoRec.host,
-                  owner: repoRec.owner,
-                  repo: repoRec.repo,
-                  ref: repoRec.ref,
-                },
+                source: repoSource(repoRec),
               };
 
               lock.entries.push(packEntry);
@@ -242,7 +263,7 @@ export async function useTargets(
               continue;
             }
 
-            const publicName = options.name ? sanitizeSkillName(options.name) : skill.name;
+            const publicName = requestedName ?? skill.name;
 
             if (!isValidSpecSkillName(publicName)) {
               throw new KaskError("SPEC_INVALID", `Invalid skill public name "${publicName}".`);
@@ -257,12 +278,7 @@ export async function useTargets(
               mode,
               delivery,
               source: {
-                type: repoRec.sourceType ?? (repoRec.host === "local" ? "local" : "git"),
-                locator: repoRec.source,
-                host: repoRec.host,
-                owner: repoRec.owner,
-                repo: repoRec.repo,
-                ref: repoRec.ref,
+                ...repoSource(repoRec),
                 commitSha: skill.commitSha,
                 sourcePath: skill.sourcePath,
               },
@@ -271,11 +287,8 @@ export async function useTargets(
 
             const idx = lock.entries.findIndex((e) => e.kind === "skill" && e.id === skillId);
 
-            if (idx !== -1) {
-              lock.entries[idx] = newEntry;
-            } else {
-              lock.entries.push(newEntry);
-            }
+            if (idx !== -1) lock.entries[idx] = newEntry;
+            else lock.entries.push(newEntry);
 
             activated.push({
               id: skillId,
@@ -322,12 +335,7 @@ export async function useTargets(
                   mode,
                   delivery,
                   source: {
-                    type: repoRec.sourceType ?? (repoRec.host === "local" ? "local" : "git"),
-                    locator: repoRec.source,
-                    host: repoRec.host,
-                    owner: repoRec.owner,
-                    repo: repoRec.repo,
-                    ref: repoRec.ref,
+                    ...repoSource(repoRec),
                     commitSha: skill.commitSha,
                     sourcePath: skill.sourcePath,
                   },
@@ -440,14 +448,7 @@ export async function useTargets(
               upstreamRouterSkill,
               delivery,
               members,
-              source: {
-                type: repoRec.sourceType ?? (repoRec.host === "local" ? "local" : "git"),
-                locator: repoRec.source,
-                host: repoRec.host,
-                owner: repoRec.owner,
-                repo: repoRec.repo,
-                ref: repoRec.ref,
-              },
+              source: repoSource(repoRec),
             };
 
             lock.entries.push(packEntry);

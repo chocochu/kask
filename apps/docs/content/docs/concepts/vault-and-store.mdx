@@ -88,6 +88,8 @@ kask add vercel-labs/agent-skills --all                     # upgrades selection
 kask add vercel-labs/agent-skills --all --exclude deploy-to-vercel  # follows new skills except excluded ones
 ```
 
+Without `-s`, `#skill`, or `--all`, an interactive terminal asks; non-interactive and `--json` runs record `"all"` as if `--all` were passed.
+
 Excluded names, and skills you `kask remove` from an `"all"` selection, are recorded as `excludedSkills` in `vault-lock.json` so `kask update` skips them until you add them back with `-s`.
 
 Use `kask outdated` for a fast check without downloading trees (`git ls-remote` for Git sources, the site index for well-known sites), then `kask update --diff` to advance the vault catalog. Active projects stay pinned until you run `kask upgrade`.

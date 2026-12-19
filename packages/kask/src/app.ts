@@ -39,6 +39,7 @@ import { presetCommand } from "./commands/preset";
 import { createSelfUpdateCommand } from "./commands/self-update";
 import { configCommand } from "./commands/settings";
 import { hookRerouteCommand, setupCommand } from "./commands/setup";
+import { SKILLS_DEFAULT_SCOPE, skillsJson } from "./commands/skills";
 import { rawOutput } from "./commands/vault-auto";
 import { getKaskHome } from "./core/paths";
 import { enterProgressScope, withProgressScope } from "./core/progress";
@@ -263,8 +264,10 @@ export function createApp(options?: CreateAppOptions) {
         ],
         generated: false,
         autoUpdate: false,
+        defaultScope: SKILLS_DEFAULT_SCOPE,
       }),
     )
+    .extend(skillsJson())
     .group("Vault", (g) =>
       g.add(
         addCommand,

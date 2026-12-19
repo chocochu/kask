@@ -7,7 +7,8 @@ import { KaskError, throwIfAborted } from "../core/errors";
 import type { RuntimeEnv } from "../types";
 import { isEphemeralCachePath, KASK_NPM_PACKAGE } from "./mcp";
 
-export type InstallMethod = "npm" | "pnpm" | "bun" | "yarn" | "ephemeral" | "source" | "unknown";
+export type InstallMethod =
+  "npm" | "pnpm" | "bun" | "yarn" | "ephemeral" | "source" | "project" | "unknown";
 
 const PACKAGE_SPEC = `${KASK_NPM_PACKAGE}@latest`;
 
@@ -39,6 +40,12 @@ function isWithin(path: string, root: string) {
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
 }
 
+function dependentProjectRoot(entryPath: string) {
+  const root = /^(.+?)[\\/]node_modules[\\/]/.exec(entryPath)?.[1];
+
+  return root && !/(?:[\\/](?:lib|npm)|\.zip)$/i.test(root) ? root : null;
+}
+
 export function classifyInstall(entryPath: string, npmGlobalRoot: string | null) {
   if (isEphemeralCachePath(entryPath)) return "ephemeral";
 
@@ -49,6 +56,8 @@ export function classifyInstall(entryPath: string, npmGlobalRoot: string | null)
   if (layout) return layout[0];
 
   if (npmGlobalRoot && isWithin(entryPath, npmGlobalRoot)) return "npm";
+
+  if (dependentProjectRoot(entryPath)) return "project";
 
   return "unknown";
 }
@@ -87,7 +96,9 @@ export async function detectInstall(env: RuntimeEnv = process.env, signal?: Abor
   const quick = classifyInstall(entryPath, null);
 
   const method: InstallMethod =
-    quick === "unknown" ? classifyInstall(entryPath, await readNpmGlobalRoot(env, signal)) : quick;
+    quick === "unknown" || quick === "project"
+      ? classifyInstall(entryPath, await readNpmGlobalRoot(env, signal))
+      : quick;
 
   return {
     method,
@@ -121,12 +132,16 @@ export function isUpToDate(current: string, latest: string) {
 }
 
 export function unsupportedInstallError(method: InstallMethod, entryPath: string) {
+  const projectRoot = method === "project" ? dependentProjectRoot(entryPath) : null;
+
   const hint =
     method === "ephemeral"
       ? `kask is running through a one-off runner (npx/bunx/pnpm dlx). Run \`npx ${PACKAGE_SPEC}\` to use the latest version, or install it globally with \`npm install -g ${KASK_NPM_PACKAGE}\`.`
       : method === "source"
         ? `kask is running from a source checkout (${entryPath}). Update it with \`git pull && bun install\` in that repository.`
-        : `Could not tell how kask was installed (${entryPath}). Update it with the package manager you installed it with, e.g. \`npm install -g ${PACKAGE_SPEC}\`.`;
+        : projectRoot
+          ? `kask is installed as a dependency of the project at ${projectRoot}. Update it there with that project's package manager, e.g. \`npm install ${PACKAGE_SPEC}\`, \`pnpm add ${PACKAGE_SPEC}\`, or \`bun add ${PACKAGE_SPEC}\`.`
+          : `Could not tell how kask was installed (${entryPath}). Update it with the package manager you installed it with, e.g. \`npm install -g ${PACKAGE_SPEC}\`.`;
 
   return new KaskError("SELF_UPDATE_FAILED", hint, { details: { method, entryPath } });
 }

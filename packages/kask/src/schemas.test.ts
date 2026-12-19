@@ -163,4 +163,35 @@ describe("Persistence boundary schema validation", () => {
     expect(traversalErr).toBeInstanceOf(KaskError);
     expect((traversalErr as KaskError).code).toBe("INVALID_SCHEMA");
   });
+
+  test("ignores and drops unknown keys in config.json and skills-lock.json", async () => {
+    const root = await makeTempDir();
+
+    const kaskHome = join(root, "kask-home");
+    const projectDir = join(root, "proj");
+
+    await mkdir(kaskHome, { recursive: true });
+
+    await mkdir(join(projectDir, ".agents"), { recursive: true });
+
+    await writeFile(
+      join(kaskHome, "config.json"),
+      JSON.stringify({ futureSetting: true, trust: { mode: "strict", futureTrust: 1 } }),
+    );
+
+    const cfg = await readConfig({ KASK_HOME: kaskHome });
+
+    expect(cfg.trust.mode).toBe("strict");
+    expect(cfg).not.toHaveProperty("futureSetting");
+    expect(cfg.trust).not.toHaveProperty("futureTrust");
+
+    await writeFile(
+      join(projectDir, ".agents", "skills-lock.json"),
+      JSON.stringify({ version: 1, projectionVersion: 1, entries: [], futureField: "x" }),
+    );
+
+    const lock = await readProjectLock(projectDir);
+
+    expect(lock).toEqual({ version: 1, projectionVersion: 1, entries: [] });
+  });
 });

@@ -103,9 +103,7 @@ export function Hero() {
             </SequenceItem>
             <SequenceItem className="mt-8 max-w-xl">
               <InstallBox />
-              <p className="mt-2.5 text-xs text-fd-muted-foreground">
-                Requires Node.js 24+ or Bun 1.4+
-              </p>
+              <p className="mt-2.5 text-xs text-fd-muted-foreground">Requires Node.js 24+</p>
             </SequenceItem>
             <SequenceItem className="mt-6">
               <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">

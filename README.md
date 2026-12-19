@@ -19,7 +19,7 @@ Local-first skill package manager and MCP server for AI coding agents, built wit
 
 ## Requirements & Install
 
-Requires `git` and [Node.js](https://nodejs.org) >= 24 (or [Bun](https://bun.sh) >= 1.4).
+Requires `git` and [Node.js](https://nodejs.org) >= 24. The `kask` binary runs on Node even when installed with `bun add -g`.
 
 ```sh
 # npm
@@ -39,7 +39,7 @@ Update later with `kask self-update`, which uses whichever package manager you i
 
 Set up shell tab completion with `kask completion` (guided in a terminal), or `kask completion <bash|zsh|fish> --write` to add it to your shell startup file (fish: its completions directory); piped, `kask completion <shell>` prints the script (including `powershell`), and `--output-dir <path>` writes every shell's script into a directory.
 
-To build or link from source:
+To build or link from source (requires [Bun](https://bun.sh) >= 1.5):
 
 ```sh
 bun install

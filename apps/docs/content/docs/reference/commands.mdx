@@ -35,7 +35,7 @@ In scripts, CI, pipes, or `--json` runs, every command stays **strictly non-inte
 
 ### `kask add <source>`
 
-Fetch a skill repository (`owner/repo`, `host/owner/repo`, git URL), local directory, or [well-known skills site](/docs/concepts/addressing#well-known-skill-sites) (`cloudflare.com`, `https://craftwork.design/skills/swiftui-pro`) into `~/.kask/`. Supports optional `@ref` (git only) and `#skill`. Omitting `<source>` in an interactive terminal prompts for it. In an interactive terminal, adding a multi-skill repository without `-s`, `#skill`, or `--all` asks whether to add every skill (same as `--all`) or choose skills in a fuzzy picker; non-interactive and `--json` runs add every skill without asking.
+Fetch a skill repository (`owner/repo`, `host/owner/repo`, git URL), local directory, or [well-known skills site](/docs/concepts/addressing#well-known-skill-sites) (`cloudflare.com`, `https://craftwork.design/skills/swiftui-pro`) into `~/.kask/`. Supports optional `@ref` (git only) and `#skill`. Omitting `<source>` in an interactive terminal prompts for it. In an interactive terminal, adding a multi-skill repository without `-s`, `#skill`, or `--all` asks whether to add every skill (same as `--all`) or choose skills in a fuzzy picker; non-interactive and `--json` runs add every skill without asking, recording the same `"all"` selection as `--all` (a one-line stderr notice says so; `--json` reports `"selection": "all"`).
 
 | Option | Description |
 | --- | --- |
@@ -299,4 +299,4 @@ Uninstall kask. Removes what `kask setup` and `kask completion` wrote (MCP entri
 | --- | --- |
 | `kask help [command]` | Display help for a command |
 | `kask completion [shell]` | [Set up shell tab completion](/docs/installation#shell-completions) for `bash`, `zsh`, `fish`, or `powershell` (guided in a terminal; `--write` adds it to your bash, zsh, or fish startup file), or print its script (`--output-dir <path>` writes every shell's script into a directory) |
-| `kask skills install\|uninstall\|repair` | Manage bundled skill links (`--scope <project\|global>`; `install` and `uninstall` also take `--all` and `--skill <name>...`, and `install` takes `--agent <id>...`); `kask setup --skills` also installs them |
+| `kask skills install\|uninstall\|repair` | Manage bundled skill links in the current project (refused in the home directory); `--scope global` targets `~/.agents/skills` (`install` and `uninstall` also take `--all` and `--skill <name>...`, and `install` takes `--agent <id>...`). `--json` prints the resulting links: `{ action, scope, skills: [{ name, links: [{ outputDir, status, agents }] }] }`. `kask setup --skills` also installs them globally |

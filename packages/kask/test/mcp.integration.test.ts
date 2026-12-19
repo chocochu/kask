@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, realpath, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { DIRECTORY_MIME_TYPE, SKILLS_EXTENSION_ID } from "@modelcontextprotocol/server/ext/skills";
@@ -722,6 +722,52 @@ describe("Phase 2: Live stdio MCP server", () => {
     };
 
     expect(defaultJson.mcpServers.kask.args).not.toContain("--skills");
+  });
+
+  test("project_use falls back to config defaults.copy when copy is omitted", async () => {
+    const copyProj = join(allowedWorkspace, "copy-default");
+
+    await mkdir(copyProj, { recursive: true });
+
+    const setCopy = await sb.runCli(["config", "set", "defaults.copy", "true"]);
+
+    expect(setCopy.exitCode).toBe(0);
+
+    const copyClient = new StdioJsonRpcClient(
+      [process.execPath, "run", cliEntry, "mcp", "--allow-root", allowedWorkspace],
+      { cwd: allowedWorkspace, env: sb.env },
+    );
+
+    const useOne = async (args: Record<string, unknown>) => {
+      const res = await copyClient.request("tools/call", {
+        name: "project_use",
+        arguments: { projectDir: copyProj, ...args },
+      });
+
+      return (
+        res.result as {
+          structuredContent: { filesystem: { installed: Array<{ delivery: string }> } };
+        }
+      ).structuredContent.filesystem.installed[0]?.delivery;
+    };
+
+    try {
+      expect(await useOne({ targets: ["react-motion"] })).toBe("copy");
+
+      expect(
+        (await lstat(join(copyProj, ".agents", "skills", "react-motion"))).isSymbolicLink(),
+      ).toBe(false);
+
+      expect(await useOne({ targets: ["rust-async"], copy: false })).toBe("symlink");
+
+      expect(
+        (await lstat(join(copyProj, ".agents", "skills", "rust-async"))).isSymbolicLink(),
+      ).toBe(true);
+    } finally {
+      await copyClient.close();
+
+      await sb.runCli(["config", "unset", "defaults.copy"]);
+    }
   });
 
   test("shuts down cleanly on a single SIGTERM even while stdin remains open", async () => {

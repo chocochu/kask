@@ -126,8 +126,8 @@ export function createProjectMcpTools(
           },
           copy: {
             type: "boolean",
-            default: false,
-            description: "Materialize copied skill directories instead of symlinks",
+            description:
+              "Materialize copied skill directories instead of symlinks (defaults to config defaults.copy)",
           },
           noPromote: {
             type: "boolean",

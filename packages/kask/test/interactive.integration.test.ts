@@ -198,7 +198,10 @@ describe("Guided interactive modes, prompts, confirmation & nextSteps", () => {
 
     allRun.keys("return");
 
-    expect((await allRun.done).exitCode).toBe(0);
+    const allRes = await allRun.done;
+
+    expect(allRes.exitCode).toBe(0);
+    expect(allRes.stderr).not.toContain("will also add new upstream skills");
 
     const allVault = await readVaultLock(sb.env);
 

@@ -315,26 +315,26 @@ export async function checkDestinationOwnership(
   return null;
 }
 
-export async function ensureDirTrackingCreated(dirPath: string, scopeRoot: string) {
-  const missing: string[] = [];
-  let cursor = resolve(dirPath);
-  const stop = resolve(scopeRoot);
+export async function ensureDirTrackingCreated(
+  dirPath: string,
+  scopeRoot: string,
+  knownCreatedDirs: Set<string>,
+) {
+  const firstCreated = await mkdir(dirPath, { recursive: true });
 
-  while (cursor !== stop && cursor !== dirname(cursor)) {
-    try {
-      await lstat(cursor);
+  let dir = resolve(dirPath);
 
-      break;
-    } catch {
-      missing.push(cursor);
+  while (firstCreated && isPathInsideBase(firstCreated, dir)) {
+    knownCreatedDirs.add(makeStateKey(scopeRoot, dir));
 
-      cursor = dirname(cursor);
-    }
+    dir = dirname(dir);
   }
 
-  await mkdir(dirPath, { recursive: true });
+  const dirKey = makeStateKey(scopeRoot, dirPath);
 
-  return missing.reverse().map((d) => makeStateKey(scopeRoot, d));
+  return [...knownCreatedDirs]
+    .filter((key) => dirKey === key || dirKey.startsWith(`${key}/`))
+    .sort();
 }
 
 export async function atomicReplaceWithSymlink(absPath: string, target: string) {

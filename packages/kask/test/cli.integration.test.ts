@@ -107,6 +107,58 @@ describe("Phase 1: Core invariants, incremental transitions, adapters, --copy, g
     ).toBe(false);
   });
 
+  test("removes kask-created adapter folders once their last managed entry is unused", async () => {
+    const sb = await makeSandbox();
+
+    const fixture = await createBareGitSkillRepo(sb.root, "two-skills", [
+      { path: "skills/alpha-one/SKILL.md", content: makeSkillMd("alpha-one", "Alpha") },
+      { path: "skills/beta-two/SKILL.md", content: makeSkillMd("beta-two", "Beta") },
+    ]);
+
+    const proj = await sb.makeProject("adapter-cleanup", { git: true });
+
+    await mkdir(join(sb.home, ".claude"), { recursive: true });
+
+    await writeFile(join(sb.home, ".claude", "settings.json"), "{}\n");
+
+    expect((await sb.runCli(["add", fixture.bareDir])).exitCode).toBe(0);
+
+    const exists = (path: string) =>
+      lstat(path)
+        .then(() => true)
+        .catch(() => false);
+
+    for (const skill of ["alpha-one", "beta-two"]) {
+      expect((await sb.runCli(["use", `_local/two-skills#${skill}`], { cwd: proj })).exitCode).toBe(
+        0,
+      );
+    }
+
+    expect((await sb.runCli(["unuse", "alpha-one"], { cwd: proj })).exitCode).toBe(0);
+
+    expect(await exists(join(proj, ".claude", "skills", "beta-two"))).toBe(true);
+
+    expect((await sb.runCli(["unuse", "beta-two"], { cwd: proj })).exitCode).toBe(0);
+
+    expect(await exists(join(proj, ".claude"))).toBe(false);
+
+    for (const skill of ["alpha-one", "beta-two"]) {
+      expect((await sb.runCli(["use", `_local/two-skills#${skill}`], { cwd: proj })).exitCode).toBe(
+        0,
+      );
+    }
+
+    await writeFile(join(proj, ".claude", "settings.local.json"), "{}\n");
+
+    expect((await sb.runCli(["unuse", "alpha-one"], { cwd: proj })).exitCode).toBe(0);
+
+    expect((await sb.runCli(["unuse", "beta-two"], { cwd: proj })).exitCode).toBe(0);
+
+    expect(await exists(join(proj, ".claude", "skills"))).toBe(false);
+
+    expect(await readFile(join(proj, ".claude", "settings.local.json"), "utf8")).toBe("{}\n");
+  });
+
   test("incremental vault add, router promote/fold/unpromote/exclude, --copy self-containment, presets & vault restore", async () => {
     const sb = await makeSandbox();
 
@@ -355,5 +407,45 @@ describe("Phase 1: Core invariants, incremental transitions, adapters, --copy, g
     expect(plainPick.exitCode).not.toBe(0);
     expect(plainPick.stderr).toContain("--pick");
     expect(plainPick.stderr).toContain("-s <skill>");
+  });
+
+  test("non-interactive bare add of a multi-skill repo records all skills and says so", async () => {
+    const sb = await makeSandbox();
+
+    const fixture = await createBareGitSkillRepo(sb.root, "implicit-all", [
+      { path: "skills/a/SKILL.md", content: makeSkillMd("a", "Skill A") },
+      { path: "skills/b/SKILL.md", content: makeSkillMd("b", "Skill B") },
+    ]);
+
+    const notice = "Added all 2 skills; `kask update` will also add new upstream skills";
+
+    const bare = await sb.runCli(["add", fixture.bareDir]);
+
+    expect(bare.exitCode).toBe(0);
+    expect(bare.stderr).toContain(notice);
+    expect(bare.stderr).toContain("-s <skill>");
+    expect(bare.stdout).not.toContain(notice);
+
+    expect((await readVaultLock(sb.env)).repos["_local/implicit-all"]?.selection).toBe("all");
+
+    const explicitAll = await sb.runCli(["add", fixture.bareDir, "--all"]);
+
+    expect(explicitAll.exitCode).toBe(0);
+    expect(explicitAll.stderr).not.toContain(notice);
+
+    const picked = await sb.runCli(["add", `${fixture.bareDir}#a`]);
+
+    expect(picked.exitCode).toBe(0);
+    expect(picked.stderr).not.toContain(notice);
+
+    const json = await sb.runCli(["add", fixture.bareDir, "--json"]);
+
+    expect(json.exitCode).toBe(0);
+    expect(json.stderr).not.toContain(notice);
+
+    expect(JSON.parse(json.stdout)).toMatchObject({
+      selection: "all",
+      wholeRepoSelected: true,
+    });
   });
 });
