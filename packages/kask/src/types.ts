@@ -94,5 +94,6 @@ export interface RuntimeEnv {
   GH_TOKEN?: string;
   KASK_BYPASS?: string;
   KASK_MCP_ALLOWED_ROOTS?: string;
+  KASK_MCP_SKILLS?: string;
   [key: string]: string | undefined;
 }

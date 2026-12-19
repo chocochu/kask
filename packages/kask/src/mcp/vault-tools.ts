@@ -1,5 +1,6 @@
 import { declareOutput, defineCommand } from "@crustjs/core";
 import { resolveVaultRef } from "../core/addressing";
+import { mapWithConcurrency } from "../core/concurrency";
 import { KaskError } from "../core/errors";
 import { readProjectLock } from "../project/io";
 import { getOwn } from "../schemas";
@@ -11,9 +12,16 @@ import {
   searchVaultSkills,
 } from "../vault/query";
 import { assertAllowedProjectDir } from "./boundary";
+import type { KaskSkillsService } from "./skills/source";
 import type { RuntimeEnv } from "../types";
 
-export function createVaultMcpTools(allowedRoots: ReadonlyArray<string>, env: RuntimeEnv) {
+const URI_CHECK_CONCURRENCY = 8;
+
+export function createVaultMcpTools(
+  allowedRoots: ReadonlyArray<string>,
+  skillsService: KaskSkillsService,
+  env: RuntimeEnv,
+) {
   const vaultListTool = defineCommand(
     "vault_list",
     {
@@ -38,18 +46,29 @@ export function createVaultMcpTools(allowedRoots: ReadonlyArray<string>, env: Ru
 
           const skills = flattenVaultSkills(vault, flags.group);
 
-          return {
-            count: skills.length,
-            repos: [...new Set(skills.map((s) => s.repoKey))].sort(),
-            skills: skills.map((s) => ({
+          const enriched = await mapWithConcurrency(skills, URI_CHECK_CONCURRENCY, async (s) => {
+            const skillUri = await skillsService.resolveServableVaultUri(
+              s.repoKey,
+              s.name,
+              s.treeDigest,
+            );
+
+            return {
               id: s.id,
               name: s.name,
               repoKey: s.repoKey,
+              ...(skillUri !== undefined ? { skillUri } : {}),
               description: s.description,
               treeDigest: s.treeDigest,
               hasScripts: s.hasScripts,
               hasNativeInvocationFeatures: s.hasNativeInvocationFeatures,
-            })),
+            };
+          });
+
+          return {
+            count: skills.length,
+            repos: [...new Set(skills.map((s) => s.repoKey))].sort(),
+            skills: enriched,
           };
         }),
   );
@@ -88,13 +107,15 @@ export function createVaultMcpTools(allowedRoots: ReadonlyArray<string>, env: Ru
         })
         .output(declareOutput<Record<string, unknown>>())
         .action(async ({ flags }) => {
-          const activeIds = flags.projectDir
-            ? activeSkillIds(
-                await readProjectLock(
-                  await assertAllowedProjectDir(flags.projectDir, allowedRoots, env),
-                ),
-              )
-            : new Set<string>();
+          let activeIds = new Set<string>();
+
+          if (flags.projectDir) {
+            const canonicalDir = await assertAllowedProjectDir(flags.projectDir, allowedRoots, env);
+
+            await skillsService.observeProject(canonicalDir);
+
+            activeIds = activeSkillIds(await readProjectLock(canonicalDir));
+          }
 
           const vault = await readVaultLock(env);
 
@@ -103,13 +124,22 @@ export function createVaultMcpTools(allowedRoots: ReadonlyArray<string>, env: Ru
             env,
           });
 
-          return {
-            query: flags.query,
-            count: matches.length,
-            matches: matches.map((m) => ({
+          const enriched = await mapWithConcurrency(matches, URI_CHECK_CONCURRENCY, async (m) => {
+            const vaultSkill = getOwn(getOwn(vault.repos, m.repoKey)?.skills, m.name);
+
+            const skillUri = vaultSkill
+              ? await skillsService.resolveServableVaultUri(
+                  m.repoKey,
+                  m.name,
+                  vaultSkill.treeDigest,
+                )
+              : undefined;
+
+            return {
               id: m.id,
               name: m.name,
               repoKey: m.repoKey,
+              ...(skillUri !== undefined ? { skillUri } : {}),
               description: m.description,
               score: m.score,
               matchedFields: m.matchedFields,
@@ -117,7 +147,13 @@ export function createVaultMcpTools(allowedRoots: ReadonlyArray<string>, env: Ru
               ...(m.snippet ? { snippet: m.snippet } : {}),
               ...(flags.projectDir ? { active: activeIds.has(m.id) } : {}),
               hasScripts: m.hasScripts,
-            })),
+            };
+          });
+
+          return {
+            query: flags.query,
+            count: matches.length,
+            matches: enriched,
           };
         }),
   );
@@ -189,12 +225,18 @@ export function createVaultMcpTools(allowedRoots: ReadonlyArray<string>, env: Ru
             );
           }
 
-          const inspected = await inspectVaultSkill(resolved.repoKey, repoRec, skill, {
-            includeBody: flags.includeBody,
-            env,
-          });
+          const [inspected, skillUri] = await Promise.all([
+            inspectVaultSkill(resolved.repoKey, repoRec, skill, {
+              includeBody: flags.includeBody,
+              env,
+            }),
+            skillsService.resolveServableVaultUri(resolved.repoKey, skillName, skill.treeDigest),
+          ]);
 
-          return inspected;
+          return {
+            ...inspected,
+            ...(skillUri !== undefined ? { skillUri } : {}),
+          };
         }),
   );
 

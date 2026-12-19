@@ -8,6 +8,12 @@ export class StdioJsonRpcClient {
   private nextId = 1;
   readonly rawStdoutLines: string[] = [];
   readonly stderrChunks: string[] = [];
+  readonly notifications: Array<Record<string, unknown>> = [];
+  private notificationWaiters: Array<{
+    method: string;
+    resolve: (msg: Record<string, unknown>) => void;
+    reject: (err: Error) => void;
+  }> = [];
 
   constructor(cmd: string[], options: { cwd: string; env: Record<string, string> }) {
     this.proc = Bun.spawn(cmd, {
@@ -88,6 +94,16 @@ export class StdioJsonRpcClient {
 
                 waiter.resolve(msg);
               }
+            } else if (typeof msg.method === "string") {
+              const idx = this.notificationWaiters.findIndex((w) => w.method === msg.method);
+
+              if (idx !== -1) {
+                const [waiter] = this.notificationWaiters.splice(idx, 1);
+
+                waiter?.resolve(msg);
+              } else {
+                this.notifications.push(msg);
+              }
             }
           }
 
@@ -100,6 +116,10 @@ export class StdioJsonRpcClient {
       }
 
       this.pending.clear();
+
+      for (const waiter of this.notificationWaiters.splice(0)) {
+        waiter.reject(err instanceof Error ? err : new Error(String(err)));
+      }
     }
   }
 
@@ -151,6 +171,29 @@ export class StdioJsonRpcClient {
     return promise;
   }
 
+  async sendStreamingRequest(method: string, params?: Record<string, unknown>) {
+    const id = this.nextId++;
+
+    const payload = JSON.stringify({
+      jsonrpc: "2.0",
+      id,
+      method,
+      ...(params !== undefined ? { params } : {}),
+    });
+
+    const stdin = this.proc.stdin;
+
+    if (!stdin || typeof stdin === "number") {
+      throw new Error("MCP subprocess stdin is not writable");
+    }
+
+    await stdin.write(payload + "\n");
+
+    await stdin.flush();
+
+    return id;
+  }
+
   async notify(method: string, params?: Record<string, unknown>) {
     const payload = JSON.stringify({
       jsonrpc: "2.0",
@@ -167,6 +210,46 @@ export class StdioJsonRpcClient {
     await stdin.write(payload + "\n");
 
     await stdin.flush();
+  }
+
+  waitForNotification(method: string, timeoutMs = 5_000) {
+    const existingIdx = this.notifications.findIndex((m) => m.method === method);
+
+    if (existingIdx !== -1) {
+      const [existing] = this.notifications.splice(existingIdx, 1);
+
+      return Promise.resolve(existing!);
+    }
+
+    return new Promise<Record<string, unknown>>((resolvePromise, rejectPromise) => {
+      const waiter = {
+        method,
+        resolve: (msg: Record<string, unknown>) => {
+          clearTimeout(timer);
+
+          resolvePromise(msg);
+        },
+        reject: (err: Error) => {
+          clearTimeout(timer);
+
+          rejectPromise(err);
+        },
+      };
+
+      const timer = setTimeout(() => {
+        const idx = this.notificationWaiters.indexOf(waiter);
+
+        if (idx !== -1) this.notificationWaiters.splice(idx, 1);
+
+        rejectPromise(
+          new Error(
+            `Timed out waiting for MCP notification ${method}. stderr: ${this.stderrChunks.join("")}`,
+          ),
+        );
+      }, timeoutMs);
+
+      this.notificationWaiters.push(waiter);
+    });
   }
 
   async close() {

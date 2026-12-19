@@ -57,6 +57,7 @@
     "@crustjs/skills": "^0.7.0",
     "@crustjs/store": "^0.6.0",
     "@crustjs/style": "^0.5.0",
+    "@modelcontextprotocol/server": "^2.5.0",
     "atomically": "^2.1.1",
     "fflate": "^0.8.4",
     "jsonc-parser": "^3.3.1",

@@ -11,7 +11,7 @@ import { digestToDirName, getBundledSkillsDir, getGlobalSkillsDir } from "../cor
 import type { SetupActionRecord } from "./fs";
 import type { DetectedAgent, KaskConfig, RuntimeEnv } from "../types";
 
-function resolveBundledSkillSources() {
+export function resolveBundledSkillSources() {
   try {
     const packaged = loadPackagedSkills();
 

@@ -4,7 +4,7 @@ description: Let coding agents search ~/.kask/, inspect skills, and activate the
 icon: plug
 ---
 
-`kask mcp` runs a stdio [Model Context Protocol](https://modelcontextprotocol.io) server with **6 tools** so coding agents can search `~/.kask/` (including `SKILL.md` bodies), inspect skill files, and activate skills on demand.
+`kask mcp` runs a stdio [Model Context Protocol](https://modelcontextprotocol.io) server with **6 tools** and the **MCP Skills Extension** (`io.modelcontextprotocol/skills`, SEP-2640) so coding agents can search `~/.kask/` (including `SKILL.md` bodies), load skills and supporting files directly over `skill://` URIs, and activate skills on demand.
 
 <McpBoundaryDiagram />
 
@@ -26,6 +26,26 @@ kask mcp --allow-root ~/workspace --allow-root ~/oss
   In MCP mode, banners, spinners, prompts, and `git`/`gh` output are suppressed or kept off
   `process.stdout` so the JSON-RPC stream stays clean.
 </Callout>
+
+## Skills over MCP (`io.modelcontextprotocol/skills`)
+
+`kask mcp` implements the MCP Skills Extension (SEP-2640) with `directoryRead: true` across both MCP `2025-11-25` (`initialize`) and `2026-07-28` (`server/discover`):
+
+- **`skills/list` & `resources/list`** enumerate skills according to `--skills` (or `KASK_MCP_SKILLS`, default `bundled`):
+  - `bundled` (default) — lists kask's own bundled skills (`skill://kask/SKILL.md`, `skill://kask-migrate-and-reroute/SKILL.md`) to keep context small even when `~/.kask/` holds hundreds of vault skills.
+  - `active` — lists bundled skills plus active skills (including promoted router pack members) in allowed roots, projects registered in `~/.kask/projects.json` inside allowed roots, and any authorized `projectDir` accessed via MCP tools during the session. Emits `notifications/resources/list_changed` when MCP `project_use` or `project_unuse` updates them (unsolicited on `2025-11-25`, or subscribed via `subscriptions/listen` on `2026-07-28`; external CLI edits do not push notifications).
+  - `vault` — lists all SEP-2640-conforming skills stored in `~/.kask/vault-lock.json`.
+  - `all` — lists bundled, active project, and vault skills together (deduplicated by URI).
+- **Lazy loading & integrity** — regardless of `--skills`, every SEP-2640-conforming vault and active project skill within `SKILL_LIMITS` (512 files / 16 MiB; dotfiles skipped) remains addressable via `skills/get`, `resources/read` (UTF-8 text or base64 binary `blob`), and `resources/directory/read` (`inode/directory` children). Store trees/projections and managed copies are verified against their recorded tree digests, and `resources/read` checks live file bytes against the published SHA-256 manifest. Non-conforming skills (for example, non-string YAML `metadata`) are omitted from `skillUri` and the Skills extension while remaining readable via `vault_inspect`.
+- **Progressive discovery via `skillUri`** — `vault_list`, `vault_search`, `vault_inspect`, `project_status`, and `project_use` attach each conforming skill's canonical `skill://...` URI:
+  - Bundled: `skill://kask/SKILL.md`
+  - Vault (and unaliased flat active skills matching the current vault digest): `skill://vault/<repoKey>/<skillName>/SKILL.md`
+  - Active project projections (`--pack`, `--manual`, flat `--name` aliases, drifted pins, and self-contained copies): `skill://active/<projectSlug>/<publicName>/SKILL.md` where `<projectSlug>` is a stable `<basename>-<8-char-hash>` derived from the canonical project path.
+
+```sh
+kask mcp --allow-root ~/workspace --skills active
+kask mcp config --agent claude --allow-root ~/workspace --skills active
+```
 
 ## Registering with Coding Agents
 
@@ -65,7 +85,7 @@ All 6 tools are exposed directly in `tools/list` with MCP annotations (`openWorl
 
 #### `vault_list`
 
-List skills stored in the local vault with compact summaries and tree digests (`readOnlyHint: true`).
+List skills stored in the local vault with compact summaries, `skillUri`, and tree digests (`readOnlyHint: true`).
 
 <TypeTable
   type={{
@@ -80,7 +100,7 @@ List skills stored in the local vault with compact summaries and tree digests (`
 
 Search vault skills by name, tags, description, repository, and `SKILL.md` body (`readOnlyHint: true`). Terms are OR-combined and ranked, so agents should pass every synonym and technology in one query (for example `react motion animation framer spring`). Metadata matches allow prefixes and small typos; body matches are exact terms with a lower weight.
 
-Each match includes `matchedFields`, `matchedTerms`, and, when the body matched, a one-line `snippet` from `SKILL.md`. When `projectDir` is passed (and inside an allowed root), each match also carries `active` for skills already activated in that project.
+Each match includes `skillUri`, `matchedFields`, `matchedTerms`, and, when the body matched, a one-line `snippet` from `SKILL.md`. When `projectDir` is passed (and inside an allowed root), each match also carries `active` for skills already activated in that project.
 
 <TypeTable
   type={{
@@ -103,7 +123,7 @@ Each match includes `matchedFields`, `matchedTerms`, and, when the body matched,
 
 #### `vault_inspect`
 
-Inspect frontmatter, files (`scripts/`, `references/`, `assets/`), digest, and optional `SKILL.md` body (`readOnlyHint: true`).
+Inspect frontmatter, `skillUri`, files (`scripts/`, `references/`, `assets/`), digest, and optional `SKILL.md` body (`readOnlyHint: true`).
 
 <TypeTable
   type={{

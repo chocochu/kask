@@ -75,7 +75,7 @@ export async function resolveAllowedRoots(options?: {
   return [...new Set(canonical)];
 }
 
-function isWithinCanonicalRoot(root: string, candidate: string) {
+export function isWithinCanonicalRoot(root: string, candidate: string) {
   const rel = relative(root, candidate);
 
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));

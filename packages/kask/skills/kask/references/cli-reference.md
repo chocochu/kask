@@ -36,8 +36,8 @@ When running in a non-interactive shell or agent tool call, pass explicit positi
 | --- | --- | --- |
 | `setup` | `kask setup [--skills] [--mcp] [--hooks] [--shell <auto\|zsh\|bash\|fish>] [--write] [--all] [--allow-root <dir>...] [--dry-run] [--force] [-y\|--yes]` | Bare `kask setup` shows detected agents, lets you pick components (skills, MCP + allow-roots, hooks, shell shim), shows dry-run paths, and confirms before writing. |
 | `migrate` | `kask migrate [--dry-run] [--apply] [--clean-links] [--include-external] [--project <dir>] [-y\|--yes]` | Bare `kask migrate` scans first, lets you choose import and/or clean-links, and confirms before applying. |
-| `mcp` | `kask mcp [--allow-root <dir>...]` | Serves 6 direct MCP tools over stdio (never pollutes stdout). |
-| `mcp config` | `kask mcp config [--agent <claude\|cursor\|vscode>] [--allow-root <dir>...]` | Prints client MCP JSON (and `claude mcp add` hint on stderr for Claude). |
+| `mcp` | `kask mcp [--allow-root <dir>...] [--skills <bundled\|active\|vault\|all>]` | Serves 6 direct MCP tools and the MCP Skills Extension (`io.modelcontextprotocol/skills`, default `bundled`) over stdio (never pollutes stdout). |
+| `mcp config` | `kask mcp config [--agent <claude\|cursor\|vscode>] [--allow-root <dir>...] [--skills <bundled\|active\|vault\|all>]` | Prints client MCP JSON (and `claude mcp add` hint on stderr for Claude). |
 | `config` | `kask config [list\|ls\|get <key>\|set <key> <val...> [--empty]\|unset <key>\|path\|schema]` | Inspect or update `~/.kask/config.json` (and print its JSON Schema); no prompts. |
 | `agents` | `kask agents [--configure] [--pin <id>...] [--unpin <id>...] [--disable <id>...] [--enable <id>...] [--mode <auto\|pinned>] [--all]` | `--configure` walks through adapter mode, pinned adapters, and disabled adapters interactively. |
 | `preset list` (`ls`) | `kask preset list` | Lists named `@presets` in `~/.kask/config.json`. |

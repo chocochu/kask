@@ -19,7 +19,7 @@ Use the 6 direct MCP tools instead of shelling out for vault inspection or proje
 
 1. Check what is already active: `project_status`.
 2. Read the project's manifests and the task yourself, then find candidates with `vault_search`. Terms are OR-combined across names, tags, descriptions, repos, and `SKILL.md` bodies, so put every synonym and technology into one query (e.g. `react motion animation framer spring`). Use `matchedTerms` and `snippet` to judge relevance; pass `projectDir` to flag skills already `active`. `vault_list` (optional `group`) browses everything.
-3. Inspect metadata, scripts, and files before activating: `vault_inspect` (`includeBody: false` first; set `includeBody: true` only when you need the full `SKILL.md`).
+3. Inspect metadata, scripts, and files before activating: `vault_inspect` (`includeBody: false` first; set `includeBody: true` only when you need the full `SKILL.md`). If your host supports the MCP Skills Extension (`io.modelcontextprotocol/skills`), every returned skill also carries a `skillUri` (`skill://...`) you can load lazily via `skills/get`, `resources/read`, and `resources/directory/read`.
 4. Activate in the project: `project_use` — pass `includeContent: true` if you need to follow the newly activated skill in the same turn (host prompt pickers update separately).
 5. Deactivate with `project_unuse`.
 

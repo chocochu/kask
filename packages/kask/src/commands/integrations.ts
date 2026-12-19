@@ -6,6 +6,7 @@ import { bold, dim, green, table, yellow } from "@crustjs/style";
 import { runStep, withProgressScope } from "../core/progress";
 import { formatTerminalValue, sanitizeTerminalLine } from "../core/text";
 import { serveKaskMcpStdio } from "../mcp/index";
+import { MCP_SKILLS_MODES } from "../mcp/skills/uri";
 import { runMigrate, type MigrateReport } from "../migrate/index";
 import { resolveMcpLaunch } from "../setup/mcp";
 import { canGuide, isTerminalSafeArg } from "./interactive";
@@ -292,8 +293,14 @@ export function createMcpCommand(version: string) {
   return defineCommand(
     "mcp",
     {
-      description: "Serve kask's 6 direct MCP tools over stdio",
-      examples: ["kask mcp", "kask mcp --allow-root ~/workspace", "kask mcp config --agent claude"],
+      description:
+        "Serve kask's 6 direct MCP tools and SEP-2640 Skills over MCP (io.modelcontextprotocol/skills) over stdio",
+      examples: [
+        "kask mcp",
+        "kask mcp --allow-root ~/workspace",
+        "kask mcp --skills active",
+        "kask mcp config --agent claude",
+      ],
     },
     (cmd) =>
       cmd
@@ -303,6 +310,12 @@ export function createMcpCommand(version: string) {
             multiple: true,
             description:
               "Allowed root directory for project operations (repeatable; defaults to launch cwd)",
+          },
+          skills: {
+            type: "string",
+            choices: MCP_SKILLS_MODES,
+            description:
+              "Which skills to advertise in skills/list and resources/list (default: bundled; all vault skills remain readable via skills/get)",
           },
         })
         .command(
@@ -324,6 +337,11 @@ export function createMcpCommand(version: string) {
                   multiple: true,
                   description: "Include --allow-root flag(s) in generated MCP launch args",
                 },
+                skills: {
+                  type: "string",
+                  choices: MCP_SKILLS_MODES,
+                  description: "Include --skills mode in generated MCP launch args",
+                },
               })
               .output(declareOutput<Record<string, unknown>>())
               .action(async ({ flags, stdout, stderr }) => {
@@ -337,6 +355,10 @@ export function createMcpCommand(version: string) {
 
                 for (const root of flags["allow-root"] ?? []) {
                   extraArgs.push("--allow-root", root);
+                }
+
+                if (flags.skills) {
+                  extraArgs.push("--skills", flags.skills);
                 }
 
                 const launch = {
@@ -364,6 +386,7 @@ export function createMcpCommand(version: string) {
             serveKaskMcpStdio({
               version,
               allowRoots: flags["allow-root"],
+              skillsMode: flags.skills,
               cwd: process.cwd(),
               env: process.env,
             }),

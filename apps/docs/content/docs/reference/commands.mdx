@@ -229,11 +229,12 @@ Install `kask`'s bundled skills, MCP server config, agent hooks, or shell shim. 
 
 ### `kask mcp` & `kask mcp config`
 
-Serve the 6 direct MCP tools over stdio, or print JSON config snippets.
+Serve the 6 direct MCP tools and the MCP Skills Extension (`io.modelcontextprotocol/skills`) over stdio, or print JSON config snippets.
 
 | Option | Description |
 | --- | --- |
 | `--allow-root <path>...` | Repeatable allowed project roots (defaults to launch `cwd`); with `kask mcp config`, adds them to the generated launch args |
+| `--skills <bundled\|active\|vault\|all>` | Controls which skills `skills/list` and `resources/list` enumerate (default `bundled`, or `KASK_MCP_SKILLS`); all vault and active project skills remain lazily loadable via `skills/get` and `resources/read` |
 | `--agent <claude\|cursor\|vscode>` | Client format printed by `kask mcp config` (defaults to `claude`) |
 
 ### `kask agents`

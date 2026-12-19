@@ -5,9 +5,14 @@ import { getProjectStatus } from "../project/status";
 import { unuseTargets } from "../project/unuse";
 import { useTargets } from "../project/use";
 import { assertAllowedProjectDir } from "./boundary";
+import type { KaskSkillsService } from "./skills/source";
 import type { RouterStrategy, RuntimeEnv } from "../types";
 
-export function createProjectMcpTools(allowedRoots: ReadonlyArray<string>, env: RuntimeEnv) {
+export function createProjectMcpTools(
+  allowedRoots: ReadonlyArray<string>,
+  skillsService: KaskSkillsService,
+  env: RuntimeEnv,
+) {
   const projectStatusTool = defineCommand(
     "project_status",
     {
@@ -32,7 +37,10 @@ export function createProjectMcpTools(allowedRoots: ReadonlyArray<string>, env: 
         .action(async ({ flags }) => {
           const canonicalDir = await assertAllowedProjectDir(flags.projectDir, allowedRoots, env);
 
-          const status = await getProjectStatus({ projectDir: canonicalDir, env });
+          const [status, skillUris] = await Promise.all([
+            getProjectStatus({ projectDir: canonicalDir, env }),
+            skillsService.resolveProjectSkillUris(canonicalDir),
+          ]);
 
           return {
             projectDir: status.scopeRoot,
@@ -40,18 +48,29 @@ export function createProjectMcpTools(allowedRoots: ReadonlyArray<string>, env: 
             filesystem: {
               canonicalSkillsDir: join(status.scopeRoot, ".agents", "skills"),
               adaptersLinked: status.adapters,
-              entries: status.entries.map((e) => ({
-                id: e.id,
-                publicName: e.publicName,
-                kind: e.kind,
-                mode: e.mode,
-                delivery: e.delivery,
-                path: e.path,
-                drift: e.drift,
-                treeDigest: e.treeDigest,
-                projectionDigest: e.projectionDigest,
-                members: e.members,
-              })),
+              entries: status.entries.map((e) => {
+                const skillUri = skillUris.byEntryKey.get(`${e.kind}:${e.publicName}`);
+
+                const members = e.members?.map((m) => {
+                  const memberUri = skillUris.byMemberId.get(`${e.id}#${m.name}`);
+
+                  return memberUri ? { ...m, skillUri: memberUri } : m;
+                });
+
+                return {
+                  id: e.id,
+                  publicName: e.publicName,
+                  kind: e.kind,
+                  mode: e.mode,
+                  delivery: e.delivery,
+                  path: e.path,
+                  ...(skillUri ? { skillUri } : {}),
+                  drift: e.drift,
+                  treeDigest: e.treeDigest,
+                  projectionDigest: e.projectionDigest,
+                  ...(members !== undefined ? { members } : {}),
+                };
+              }),
               external: status.external,
             },
             agentPromptPickers: {
@@ -152,6 +171,8 @@ export function createProjectMcpTools(allowedRoots: ReadonlyArray<string>, env: 
             env,
           });
 
+          await skillsService.invalidateProject(canonicalDir);
+
           const contents: Record<string, string> = {};
 
           if (flags.includeContent) {
@@ -164,10 +185,19 @@ export function createProjectMcpTools(allowedRoots: ReadonlyArray<string>, env: 
             }
           }
 
+          const skillUris = await skillsService.resolveProjectSkillUris(canonicalDir);
+
           return {
             projectDir: res.scopeRoot,
             filesystem: {
-              installed: res.activated,
+              installed: res.activated.map((item) => {
+                const skillUri =
+                  item.kind === "pack" && item.id.includes("#")
+                    ? skillUris.byMemberId.get(item.id)
+                    : skillUris.byEntryKey.get(`${item.kind}:${item.publicName}`);
+
+                return skillUri ? { ...item, skillUri } : item;
+              }),
               adaptersLinked: res.adapters,
             },
             agentPromptPickers: {
@@ -227,6 +257,8 @@ export function createProjectMcpTools(allowedRoots: ReadonlyArray<string>, env: 
             fromPack: flags.fromPack,
             env,
           });
+
+          await skillsService.invalidateProject(canonicalDir);
 
           return {
             projectDir: res.scopeRoot,
