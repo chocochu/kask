@@ -17,7 +17,7 @@
     "publint": "bun run build && bunx publint packages/kask/.crust/root --strict",
     "release": "./tegami.config.mts",
     "tegami": "./tegami.config.mts",
-    "check": "bun fmt --check && bun run lint && bun run typecheck && bun run knip && bun run test && bun run publint"
+    "check": "bun fmt --check && bun run --parallel lint typecheck knip test publint"
   },
   "devDependencies": {
     "@interfere/landmines": "^0.4.0",
