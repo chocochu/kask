@@ -17,6 +17,7 @@ Run from the repository root:
 - `bun run check` — Full verification gate (`bun fmt --check`, `lint`, `typecheck`, `knip`, `test`, `publint`).
 - `bun run format` — Format files with `bun fmt` (`printWidth = 100` in `bunfig.toml`).
 - `bun run lint` — `bun lint --no-script --type-aware --max-warnings=0` (configured via `oxlint.config.ts`, including type-aware checks and `@interfere/landmines` rules).
+- `bun run typecheck` — `bun check --no-script -p packages/kask/tsconfig.src.json` (Bun 1.5 built-in TypeScript checker).
 - `bun run knip` — `knip --no-progress --treat-config-hints-as-errors` (unused files, exports, types, and dependencies across all workspaces; `knip.json`).
 - `bun run test` — Run `bun test packages/kask`.
 - `bun run build` — Build `packages/kask` via `crust build --no-typecheck`.

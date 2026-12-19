@@ -7,7 +7,7 @@
     "dev": "fumapress dev",
     "build": "fumapress build",
     "start": "fumapress start",
-    "typecheck": "tsrs --noEmit"
+    "typecheck": "bun check --no-script"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
@@ -30,7 +30,6 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.3.5",
-    "tsrs": "7.1.0-rc.2",
     "vite": "^8.4.4"
   }
 }
