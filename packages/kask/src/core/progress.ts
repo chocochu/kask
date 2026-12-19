@@ -112,37 +112,46 @@ export function sanitizeProgressTarget(raw: string) {
   return displayRepo(trimmed);
 }
 
-export function withProgressScope<T>(
-  options: {
-    enabled: boolean;
-    sink?: TerminalOutput | undefined;
-    env?: Readonly<Record<string, string | undefined>> | undefined;
-  },
-  fn: () => T,
-) {
-  if (!options.enabled) return progressStorage.run(undefined as unknown as ProgressScope, fn);
+interface ProgressScopeOptions {
+  readonly enabled: boolean;
+  readonly sink?: TerminalOutput | undefined;
+  readonly sigint?: "exit" | false | undefined;
+  readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+}
+
+function resolveProgressScope(options: ProgressScopeOptions) {
+  if (!options.enabled) return undefined;
 
   const env = options.env ?? process.env;
 
-  if (isCiEnv(env) || isDumbTerm(env)) {
-    return progressStorage.run(undefined as unknown as ProgressScope, fn);
-  }
+  if (isCiEnv(env) || isDumbTerm(env)) return undefined;
 
   const hasCustomSink = options.sink !== undefined;
   const sink = options.sink ?? defaultStderrSink;
 
-  if (sink.isTTY !== true) {
-    return progressStorage.run(undefined as unknown as ProgressScope, fn);
-  }
+  if (sink.isTTY !== true) return undefined;
 
-  return progressStorage.run(
-    {
-      sink,
-      sigint: hasCustomSink ? false : "exit",
-      active: null,
-    },
-    fn,
-  );
+  const scope: ProgressScope = {
+    sink,
+    sigint: options.sigint ?? (hasCustomSink ? false : "exit"),
+    active: null,
+  };
+
+  return scope;
+}
+
+export function withProgressScope<T>(options: ProgressScopeOptions, fn: () => T) {
+  return progressStorage.run(resolveProgressScope(options) as unknown as ProgressScope, fn);
+}
+
+export function enterProgressScope(options: ProgressScopeOptions) {
+  const previous = progressStorage.getStore();
+
+  progressStorage.enterWith(resolveProgressScope(options) as unknown as ProgressScope);
+
+  return () => {
+    progressStorage.enterWith(previous as unknown as ProgressScope);
+  };
 }
 
 export function reportProgress(detail: string) {
@@ -202,7 +211,7 @@ export async function runStep<T>(
 
   const handle = spinner({
     message: sanitizeProgressText(base),
-    sink: scope.sink,
+    output: scope.sink,
     sigint: scope.sigint,
   });
 
@@ -331,7 +340,7 @@ export async function runProgress<T>(
   const handle = progress({
     total,
     message: sanitizeProgressText(initialMessage),
-    sink: scope.sink,
+    output: scope.sink,
     sigint: scope.sigint,
   });
 
@@ -439,7 +448,7 @@ export async function runProgressGroup<T>(
     );
   }
 
-  const group = progressGroup({ sink: scope.sink, sigint: scope.sigint });
+  const group = progressGroup({ output: scope.sink, sigint: scope.sigint });
 
   const runner: GroupProgressRunner = {
     async runItem(opts, fn) {

@@ -1,6 +1,6 @@
-import { declareOutput, defineCommand } from "@crustjs/core";
-import { confirmation } from "@crustjs/extensions";
 import { bold, dim, green, yellow } from "@crustjs/style";
+import { defineCommand } from "crustjs";
+import { confirmation } from "crustjs/extensions";
 import { throwIfAborted } from "../core/errors";
 import { reportProgress, runStep } from "../core/progress";
 import { applyImplode, planImplode } from "../setup/implode";
@@ -11,6 +11,20 @@ const LEFTOVER_HINTS: Record<string, string> = {
   source: "kask is running from a source checkout; delete that checkout to remove the CLI.",
   unknown: "Could not tell how kask was installed; remove the CLI with that package manager.",
 };
+
+function formatImplodeLines(
+  removed: ReadonlyArray<{ readonly path: string; readonly what: string }>,
+  uninstall: string | null,
+) {
+  const rows = [
+    ...removed.map((s) => [displayPath(s.path), s.what] as const),
+    ...(uninstall ? [["kask CLI", `via ${uninstall}`] as const] : []),
+  ];
+
+  const width = Math.max(0, ...rows.map(([label]) => label.length));
+
+  return rows.map(([label, what]) => `  ${label.padEnd(width)}  ${dim(what)}`);
+}
 
 export const implodeCommand = defineCommand(
   "implode",
@@ -28,8 +42,7 @@ export const implodeCommand = defineCommand(
           description: "List what would be removed without changing anything",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ flags, ctx, stdout, stderr, signal }) => {
+      .action(async ({ flags, ctx, stderr, signal }) => {
         const { steps, warnings, install } = await runStep(
           "Scanning kask installation",
           async () => {
@@ -60,27 +73,15 @@ export const implodeCommand = defineCommand(
 
         for (const w of warnings) stderr(yellow(`warning: ${w}`));
 
-        const rows = [
-          ...steps.map((s) => [displayPath(s.path), s.what] as const),
-          ...(uninstall ? [["kask CLI", `via ${uninstall}`] as const] : []),
-        ];
+        const lines = formatImplodeLines(result.removed, uninstall);
 
-        const width = Math.max(0, ...rows.map(([label]) => label.length));
-        const lines = rows.map(([label, what]) => `  ${label.padEnd(width)}  ${dim(what)}`);
-
-        if (lines.length === 0) {
-          stdout("Nothing to remove.");
-
+        if (lines.length === 0 || dryRun) {
           return result;
         }
 
-        const write = dryRun ? stdout : stderr;
+        stderr(bold("kask implode will remove:"));
 
-        write(bold(dryRun ? "[dry-run] kask implode would remove:" : "kask implode will remove:"));
-
-        for (const line of lines) write(line);
-
-        if (dryRun) return result;
+        for (const line of lines) stderr(line);
 
         const ask = await ctx.confirm;
 
@@ -99,6 +100,25 @@ export const implodeCommand = defineCommand(
           );
         }
 
+        return { ...result, install: { ...result.install, uninstalled: uninstall !== null } };
+      })
+      .print((result, { stdout }) => {
+        const lines = formatImplodeLines(result.removed, result.install.uninstallCommand);
+
+        if (lines.length === 0) {
+          stdout("Nothing to remove.");
+
+          return;
+        }
+
+        if (result.dryRun) {
+          stdout(bold("[dry-run] kask implode would remove:"));
+
+          for (const line of lines) stdout(line);
+
+          return;
+        }
+
         stdout(green("kask has been removed."));
 
         stdout(
@@ -107,10 +127,8 @@ export const implodeCommand = defineCommand(
           ),
         );
 
-        const hint = LEFTOVER_HINTS[install.method];
+        const hint = LEFTOVER_HINTS[result.install.method];
 
         if (hint) stdout(dim(hint));
-
-        return { ...result, install: { ...result.install, uninstalled: uninstall !== null } };
       }),
 );

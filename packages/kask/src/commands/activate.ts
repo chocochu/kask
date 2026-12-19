@@ -1,7 +1,7 @@
-import { declareOutput, defineCommand } from "@crustjs/core";
-import { confirmation, nextSteps } from "@crustjs/extensions";
-import { multifilter } from "@crustjs/prompts";
 import { bold, cyan, dim, green, yellow } from "@crustjs/style";
+import { multifilter } from "@crustjs/prompts";
+import { defineCommand } from "crustjs";
+import { confirmation, nextSteps } from "crustjs/extensions";
 import { readConfig } from "../core/config";
 import { KaskError } from "../core/errors";
 import { formatTerminalValue, sanitizeTerminalLine } from "../core/text";
@@ -115,8 +115,7 @@ export const useCommand = defineCommand(
           description: "Overwrite unowned or modified destination paths",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ args, flags, ctx, stdout, stderr }) => {
+      .action(async ({ args, flags, ctx, stderr }) => {
         let targets = args.targets;
 
         let packOpt: boolean | RouterStrategy | undefined = flags["pack-strategy"]
@@ -159,13 +158,11 @@ export const useCommand = defineCommand(
           });
 
           if (choices.length === 0) {
-            stdout(dim("Vault is empty. Add skills with `kask add <owner>/<repo>`."));
-
             const steps = await ctx.nextSteps;
 
             steps.add("kask add <owner>/<repo>", "Fetch a skill repository into the local vault");
 
-            return {
+            const emptyResult: Awaited<ReturnType<typeof useTargets>> = {
               scopeRoot: status.scopeRoot,
               global: status.global,
               activated: [],
@@ -173,6 +170,8 @@ export const useCommand = defineCommand(
               warnings: [],
               agentNotes: [],
             };
+
+            return emptyResult;
           }
 
           targets = await promptVaultTargetPick({
@@ -207,9 +206,16 @@ export const useCommand = defineCommand(
           stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
         }
 
-        printActivation(result, stdout);
-
         return result;
+      })
+      .print((result, { stdout }) => {
+        if (result.activated.length === 0) {
+          stdout(dim("Vault is empty. Add skills with `kask add <owner>/<repo>`."));
+
+          return;
+        }
+
+        printActivation(result, stdout);
       }),
 );
 
@@ -251,8 +257,7 @@ export const unuseCommand = defineCommand(
           description: "Remove even if destination was modified on disk",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ args, flags, stdout }) => {
+      .action(async ({ args, flags }) => {
         let targets = args.targets;
 
         if (targets.length === 0) {
@@ -307,18 +312,14 @@ export const unuseCommand = defineCommand(
           }
 
           if (choices.length === 0) {
-            stdout(
-              dim(
-                `No matching kask-managed skills active in ${status.global ? "~/.agents/skills" : formatTerminalValue(displayPath(status.scopeRoot))}.`,
-              ),
-            );
-
-            return {
+            const emptyResult: Awaited<ReturnType<typeof unuseTargets>> = {
               scopeRoot: status.scopeRoot,
               global: status.global,
               deactivated: [],
               removedPaths: [],
             };
+
+            return emptyResult;
           }
 
           targets = await multifilter({
@@ -329,13 +330,24 @@ export const unuseCommand = defineCommand(
           });
         }
 
-        const result = await unuseTargets(targets, {
+        return unuseTargets(targets, {
           projectDir: flags.project,
           global: flags.global,
           unpromote: flags.unpromote,
           fromPack: flags["from-pack"],
           force: flags.force,
         });
+      })
+      .print((result, { stdout }) => {
+        if (result.deactivated.length === 0) {
+          stdout(
+            dim(
+              `No matching kask-managed skills active in ${result.global ? "~/.agents/skills" : formatTerminalValue(displayPath(result.scopeRoot))}.`,
+            ),
+          );
+
+          return;
+        }
 
         stdout(
           `${green("Deactivated")} ${result.deactivated.map((item) => sanitizeTerminalLine(displayRepo(item))).join(", ")}`,
@@ -348,8 +360,6 @@ export const unuseCommand = defineCommand(
             ),
           );
         }
-
-        return result;
       }),
 );
 
@@ -385,8 +395,7 @@ export const upgradeCommand = defineCommand(
           description: "Overwrite locally modified destinations",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ flags, ctx, stdout, stderr }) => {
+      .action(async ({ flags, ctx, stderr }) => {
         if (!flags["dry-run"] && canGuide(flags)) {
           const preview = await syncProject({
             projectDir: flags.project,
@@ -397,8 +406,6 @@ export const upgradeCommand = defineCommand(
           });
 
           if (preview.changes.length === 0) {
-            stdout(green("Project skills are already up to date with the vault."));
-
             return preview;
           }
 
@@ -425,15 +432,8 @@ export const upgradeCommand = defineCommand(
           stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
         }
 
-        if (result.changes.length === 0) {
-          stdout(green("Project skills are already up to date with the vault."));
-
-          return result;
-        }
-
-        printSyncChanges(result.changes, Boolean(flags["dry-run"]), stdout);
-
         if (
+          result.changes.length > 0 &&
           canGuide(flags) &&
           flags["dry-run"] &&
           (flags.project === undefined || isTerminalSafeArg(flags.project))
@@ -454,5 +454,14 @@ export const upgradeCommand = defineCommand(
         }
 
         return result;
+      })
+      .print((result, { flags, stdout }) => {
+        if (result.changes.length === 0) {
+          stdout(green("Project skills are already up to date with the vault."));
+
+          return;
+        }
+
+        printSyncChanges(result.changes, Boolean(flags["dry-run"]), stdout);
       }),
 );

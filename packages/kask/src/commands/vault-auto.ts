@@ -1,5 +1,5 @@
-import { declareOutput, defineCommand, defineContext, defineExtension } from "@crustjs/core";
 import { bold, dim, green, red, yellow } from "@crustjs/style";
+import { defineCommand, defineContext, defineExtension } from "crustjs";
 import { KaskError } from "../core/errors";
 import { formatTerminalValue } from "../core/text";
 import {
@@ -29,11 +29,7 @@ export const rawOutput = defineExtension("kask:raw-output").factory((extension) 
     }),
 );
 
-function printAutoPass(
-  pass: VaultAutoPassResult,
-  writeOut: (line: string) => void,
-  writeErr: (line: string) => void,
-) {
+function printAutoPassStderr(pass: VaultAutoPassResult, writeErr: (line: string) => void) {
   const stamp = dim(`[pass ${pass.pass} · ${pass.checkedAt}]`);
 
   for (const warning of pass.warnings) {
@@ -45,6 +41,14 @@ function printAutoPass(
       `${stamp} ${red("error")} ${bold(formatTerminalValue(displayRepo(err.repoKey)))}: ${formatTerminalValue(err.error)}`,
     );
   }
+
+  if (pass.interrupted) {
+    writeErr(`${stamp} ${dim("Interrupted before completing all repository updates.")}`);
+  }
+}
+
+function printAutoPassStdout(pass: VaultAutoPassResult, writeOut: (line: string) => void) {
+  const stamp = dim(`[pass ${pass.pass} · ${pass.checkedAt}]`);
 
   if (pass.repos.length === 0) {
     if (pass.errors.length === 0) {
@@ -83,10 +87,16 @@ function printAutoPass(
   for (const u of pass.updates) {
     printVaultUpdateDiff(u, writeOut, { prefix: `${stamp} ` });
   }
+}
 
-  if (pass.interrupted) {
-    writeErr(`${stamp} ${dim("Interrupted before completing all repository updates.")}`);
-  }
+function printAutoPass(
+  pass: VaultAutoPassResult,
+  writeOut: (line: string) => void,
+  writeErr: (line: string) => void,
+) {
+  printAutoPassStderr(pass, writeErr);
+
+  printAutoPassStdout(pass, writeOut);
 }
 
 export const vaultAutoCommand = defineCommand(
@@ -129,7 +139,6 @@ export const vaultAutoCommand = defineCommand(
           description: "Bypass strict trust policy when --apply updates skills",
         },
       })
-      .output(declareOutput<VaultAutoPassResult | undefined>())
       .action(async ({ args, flags, ctx, stdout, stderr, signal, exitCode }) => {
         const apply = flags.apply === true;
         const jsonMode = isJsonOutput(flags);
@@ -153,25 +162,7 @@ export const vaultAutoCommand = defineCommand(
           });
 
           if (!jsonMode) {
-            printAutoPass(pass, stdout, stderr);
-
-            if (
-              !apply &&
-              pass.repos.some((r) => r.status === "update-available") &&
-              pass.errors.length === 0
-            ) {
-              stdout(
-                dim(
-                  "Preview pass complete. Pass --apply to update ~/.kask/, or --interval 6h to run periodically.",
-                ),
-              );
-            } else if (apply && pass.updates.length > 0) {
-              stdout(
-                dim(
-                  "Pinned projects were not modified. Run `kask upgrade` inside a project to advance its pins.",
-                ),
-              );
-            }
+            printAutoPassStderr(pass, stderr);
           }
 
           if (pass.errors.length > 0) {
@@ -223,5 +214,30 @@ export const vaultAutoCommand = defineCommand(
         }
 
         return undefined;
+      })
+      .print((pass, { flags, stdout }) => {
+        if (!pass) return;
+
+        const apply = flags.apply === true;
+
+        printAutoPassStdout(pass, stdout);
+
+        if (
+          !apply &&
+          pass.repos.some((r) => r.status === "update-available") &&
+          pass.errors.length === 0
+        ) {
+          stdout(
+            dim(
+              "Preview pass complete. Pass --apply to update ~/.kask/, or --interval 6h to run periodically.",
+            ),
+          );
+        } else if (apply && pass.updates.length > 0) {
+          stdout(
+            dim(
+              "Pinned projects were not modified. Run `kask upgrade` inside a project to advance its pins.",
+            ),
+          );
+        }
       }),
 );

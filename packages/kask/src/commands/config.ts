@@ -1,7 +1,8 @@
-import { declareOutput, defineCommand } from "@crustjs/core";
+import { table } from "@crustjs/format";
 import { multiselect, select } from "@crustjs/prompts";
-import type {} from "@crustjs/prompts/extension";
-import { bold, dim, green, table } from "@crustjs/style";
+import { bold, dim, green } from "@crustjs/style";
+import { defineCommand } from "crustjs";
+import type {} from "crustjs/extensions/prompts";
 import { getAgentCapability, resolveAgentGlobalSkillsDir } from "../agents/capabilities";
 import { inspectAgents } from "../agents/detect";
 import { readConfig, updateConfig } from "../core/config";
@@ -58,8 +59,7 @@ export const agentsCommand = defineCommand(
           description: "Show all supported agents, including undetected ones",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ flags, stdout }) => {
+      .action(async ({ flags }) => {
         const hasMutation = Boolean(
           flags.pin?.length ||
           flags.unpin?.length ||
@@ -231,41 +231,6 @@ export const agentsCommand = defineCommand(
           ? inspected
           : inspected.filter((a) => a.detected || a.pinned || a.disabled || a.active);
 
-        stdout(`${bold("Adapter mode:")} ${config.agents.mode}`);
-
-        if (visible.length === 0) {
-          stdout(
-            dim(
-              "No coding agents detected on this machine. Run `kask agents --all` to list all supported agents.",
-            ),
-          );
-        } else {
-          const rows = visible.map((a) => [
-            a.capability.id,
-            a.capability.universal
-              ? a.capability.globalAdapter
-                ? "universal (global adapter)"
-                : "universal"
-              : "adapter",
-            a.detected ? green("yes") : dim("no"),
-            a.disabled
-              ? "disabled"
-              : a.pinned
-                ? "pinned"
-                : a.active
-                  ? green("active")
-                  : dim("inactive"),
-            a.capability.projectDir,
-            a.capability.promptTriggerPrefix ?? a.capability.promptPicker,
-          ]);
-
-          stdout(
-            table(["Agent", "Class", "Detected", "Status", "Project Dir", "Picker"], rows, {
-              border: false,
-            }),
-          );
-        }
-
         return {
           mode: config.agents.mode,
           pinned: config.agents.pinned,
@@ -290,5 +255,50 @@ export const agentsCommand = defineCommand(
             discoveryBehavior: a.capability.discoveryBehavior,
           })),
         };
+      })
+      .print((result, { stdout }) => {
+        stdout(`${bold("Adapter mode:")} ${result.mode}`);
+
+        if (result.agents.length === 0) {
+          stdout(
+            dim(
+              "No coding agents detected on this machine. Run `kask agents --all` to list all supported agents.",
+            ),
+          );
+
+          return;
+        }
+
+        stdout(
+          table(result.agents, {
+            columns: [
+              { header: "Agent", value: (a) => a.id },
+              {
+                header: "Class",
+                value: (a) =>
+                  a.universal
+                    ? a.globalAdapter
+                      ? "universal (global adapter)"
+                      : "universal"
+                    : "adapter",
+              },
+              { header: "Detected", value: (a) => (a.detected ? green("yes") : dim("no")) },
+              {
+                header: "Status",
+                value: (a) =>
+                  a.disabled
+                    ? "disabled"
+                    : a.pinned
+                      ? "pinned"
+                      : a.active
+                        ? green("active")
+                        : dim("inactive"),
+              },
+              { header: "Project Dir", value: (a) => a.projectDir },
+              { header: "Picker", value: (a) => a.promptTriggerPrefix ?? a.promptPicker },
+            ],
+            border: false,
+          }),
+        );
       }),
 );

@@ -1,4 +1,4 @@
-import { declareOutput, defineCommand } from "@crustjs/core";
+import { declareResult, defineCommand } from "crustjs";
 import { resolveVaultRef } from "../core/addressing";
 import { mapWithConcurrency } from "../core/concurrency";
 import { KaskError } from "../core/errors";
@@ -40,7 +40,7 @@ export function createVaultMcpTools(
             description: "Optional repository or owner filter (e.g. vercel-labs/agent-skills)",
           },
         })
-        .output(declareOutput<Record<string, unknown>>())
+        .result(declareResult<Record<string, unknown>>())
         .action(async ({ flags }) => {
           const vault = await readVaultLock(env);
 
@@ -105,7 +105,7 @@ export function createVaultMcpTools(
             description: "Maximum number of matches to return",
           },
         })
-        .output(declareOutput<Record<string, unknown>>())
+        .result(declareResult<Record<string, unknown>>())
         .action(async ({ flags }) => {
           let activeIds = new Set<string>();
 
@@ -183,7 +183,7 @@ export function createVaultMcpTools(
             description: "Include full SKILL.md markdown body",
           },
         })
-        .output(declareOutput<Record<string, unknown>>())
+        .result(declareResult<Record<string, unknown>>())
         .action(async ({ flags }) => {
           const vault = await readVaultLock(env);
 

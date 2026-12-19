@@ -1,5 +1,5 @@
-import { declareOutput, defineCommand } from "@crustjs/core";
 import { bold, dim, green, yellow } from "@crustjs/style";
+import { defineCommand } from "crustjs";
 import { throwIfAborted } from "../core/errors";
 import { reportProgress, runStep } from "../core/progress";
 import {
@@ -25,8 +25,7 @@ export function createSelfUpdateCommand(currentVersion: string) {
             description: "Show the detected install method and update command without running it",
           },
         })
-        .output(declareOutput<Record<string, unknown>>())
-        .action(async ({ flags, stdout, stderr, signal }) => {
+        .action(async ({ flags, stderr, signal }) => {
           const { install, latestVersion, checkWarning } = await runStep(
             "Checking installed kask",
             async () => {
@@ -77,21 +76,15 @@ export function createSelfUpdateCommand(currentVersion: string) {
           };
 
           if (latestVersion && isUpToDate(currentVersion, latestVersion)) {
-            stdout(green(`kask ${currentVersion} is already up to date.`));
+            return result;
+          }
 
+          if (result.dryRun) {
             return result;
           }
 
           const target = latestVersion ? `${currentVersion} -> ${latestVersion}` : currentVersion;
           const commandLine = install.command.join(" ");
-
-          if (result.dryRun) {
-            stdout(
-              `[dry-run] Would update kask ${target} via ${install.method}: ${bold(commandLine)}`,
-            );
-
-            return result;
-          }
 
           throwIfAborted(signal);
 
@@ -99,9 +92,24 @@ export function createSelfUpdateCommand(currentVersion: string) {
 
           await runPackageManager(install.command, process.env, "SELF_UPDATE_FAILED", signal);
 
-          stdout(green(`Updated kask${latestVersion ? ` to ${latestVersion}` : ""}.`));
-
           return { ...result, updated: true };
+        })
+        .print((result) => {
+          if (result.updated) {
+            return green(
+              `Updated kask${result.latestVersion ? ` to ${result.latestVersion}` : ""}.`,
+            );
+          }
+
+          if (result.dryRun) {
+            const target = result.latestVersion
+              ? `${result.currentVersion} -> ${result.latestVersion}`
+              : result.currentVersion;
+
+            return `[dry-run] Would update kask ${target} via ${result.method}: ${bold(result.command.join(" "))}`;
+          }
+
+          return green(`kask ${result.currentVersion} is already up to date.`);
         }),
   );
 }

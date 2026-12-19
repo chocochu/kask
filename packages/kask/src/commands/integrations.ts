@@ -1,8 +1,9 @@
-import { declareOutput, defineCommand } from "@crustjs/core";
-import { confirmation, nextSteps } from "@crustjs/extensions";
+import { table } from "@crustjs/format";
 import { MCP_CLIENTS, renderClaudeAddCommand, renderClientConfig } from "@crustjs/mcp";
 import { multiselect } from "@crustjs/prompts";
-import { bold, dim, green, table, yellow } from "@crustjs/style";
+import { bold, dim, green, yellow } from "@crustjs/style";
+import { defineCommand } from "crustjs";
+import { confirmation, nextSteps } from "crustjs/extensions";
 import { runStep, withProgressScope } from "../core/progress";
 import { formatTerminalValue, sanitizeTerminalLine } from "../core/text";
 import { serveKaskMcpStdio } from "../mcp/index";
@@ -35,19 +36,28 @@ function printMigrateReport(report: MigrateReport, writeLine: (line: string) => 
   } else {
     writeLine("");
 
-    const rows = report.items.map((item) => {
-      const cleanReason = formatTerminalValue(item.reason);
+    writeLine(
+      table(report.items, {
+        columns: [
+          { header: "Skill", value: (item) => formatTerminalValue(item.name) },
+          { header: "Scope", value: (item) => item.scope },
+          { header: "Action", value: (item) => item.action },
+          {
+            header: "Destination",
+            value: (item) => sanitizeTerminalLine(item.destinationRepoKey ?? "-"),
+          },
+          {
+            header: "Notes",
+            value: (item) => {
+              const cleanReason = formatTerminalValue(item.reason);
 
-      return [
-        formatTerminalValue(item.name),
-        item.scope,
-        item.action,
-        sanitizeTerminalLine(item.destinationRepoKey ?? "-"),
-        cleanReason.length > 64 ? `${cleanReason.slice(0, 61)}...` : cleanReason,
-      ];
-    });
-
-    writeLine(table(["Skill", "Scope", "Action", "Destination", "Notes"], rows, { border: false }));
+              return cleanReason.length > 64 ? `${cleanReason.slice(0, 61)}...` : cleanReason;
+            },
+          },
+        ],
+        border: false,
+      }),
+    );
   }
 
   if (report.legacyLinks.length > 0) {
@@ -162,8 +172,7 @@ export const migrateCommand = defineCommand(
           description: "Optional project directory to include in migration scan",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ flags, ctx, stdout, stderr, signal }) => {
+      .action(async ({ flags, ctx, stderr, signal }) => {
         const hasExplicitMode = Boolean(flags["dry-run"] || flags.apply || flags["clean-links"]);
 
         if (!hasExplicitMode && canGuide(flags)) {
@@ -178,8 +187,6 @@ export const migrateCommand = defineCommand(
           const danglingCount = preview.legacyLinks.filter((l) => l.dangling).length;
 
           if (importableCount === 0 && danglingCount === 0) {
-            printMigrateReport(preview, stdout);
-
             return preview;
           }
 
@@ -217,8 +224,6 @@ export const migrateCommand = defineCommand(
           });
 
           if (selected.length === 0) {
-            printMigrateReport(preview, stdout);
-
             return preview;
           }
 
@@ -236,17 +241,13 @@ export const migrateCommand = defineCommand(
 
           await ask(`Proceed to ${actionSummary}?`);
 
-          const report = await runMigrate({
+          return runMigrate({
             projectDir: flags.project,
             apply: doApply,
             cleanLinks: doCleanLinks,
             includeExternal: flags["include-external"],
             signal,
           });
-
-          printMigrateReport(report, stdout);
-
-          return report;
         }
 
         const report = await runMigrate({
@@ -257,8 +258,6 @@ export const migrateCommand = defineCommand(
           includeExternal: flags["include-external"],
           signal,
         });
-
-        printMigrateReport(report, stdout);
 
         if (canGuide(flags) && (flags.project === undefined || isTerminalSafeArg(flags.project))) {
           const steps = await ctx.nextSteps;
@@ -286,8 +285,13 @@ export const migrateCommand = defineCommand(
         }
 
         return report;
+      })
+      .print((report, { stdout }) => {
+        printMigrateReport(report, stdout);
       }),
 );
+
+const renderedMcpConfig = new WeakMap<object, string>();
 
 export function createMcpCommand(version: string) {
   return defineCommand(
@@ -343,8 +347,7 @@ export function createMcpCommand(version: string) {
                   description: "Include --skills mode in generated MCP launch args",
                 },
               })
-              .output(declareOutput<Record<string, unknown>>())
-              .action(async ({ flags, stdout, stderr }) => {
+              .action(async ({ flags, stderr }) => {
                 const baseLaunch = await runStep(
                   "Resolving MCP launch configuration",
                   () => resolveMcpLaunch(process.env),
@@ -368,18 +371,23 @@ export function createMcpCommand(version: string) {
 
                 const rendered = renderClientConfig(flags.agent, "kask", launch);
 
-                stdout(rendered);
-
                 if (flags.agent === "claude") {
                   stderr(`Or run: ${renderClaudeAddCommand("kask", launch)}`);
                 }
 
+                let result: Record<string, unknown>;
+
                 try {
-                  return JSON.parse(rendered) as Record<string, unknown>;
+                  result = JSON.parse(rendered) as Record<string, unknown>;
                 } catch {
-                  return { agent: flags.agent, config: rendered, launch };
+                  result = { agent: flags.agent, config: rendered, launch };
                 }
-              }),
+
+                renderedMcpConfig.set(result, rendered);
+
+                return result;
+              })
+              .print((result) => renderedMcpConfig.get(result) ?? JSON.stringify(result, null, 2)),
         )
         .action(async ({ flags }) => {
           await withProgressScope({ enabled: false }, () =>

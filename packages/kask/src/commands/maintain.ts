@@ -1,7 +1,8 @@
-import { declareOutput, defineCommand } from "@crustjs/core";
-import { confirmation, nextSteps } from "@crustjs/extensions";
+import { table } from "@crustjs/format";
 import { multifilter } from "@crustjs/prompts";
-import { dim, green, table, yellow } from "@crustjs/style";
+import { dim, green, yellow } from "@crustjs/style";
+import { defineCommand } from "crustjs";
+import { confirmation, nextSteps } from "crustjs/extensions";
 import { resolveVaultRef } from "../core/addressing";
 import { KaskError, throwIfAborted } from "../core/errors";
 import { runProgress, runStep, sanitizeProgressTarget } from "../core/progress";
@@ -30,34 +31,11 @@ export const outdatedCommand = defineCommand(
         type: "string",
         description: "Optional repository to check (defaults to all vault repos)",
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ args, flags, ctx, stdout, signal }) => {
+      .action(async ({ args, flags, ctx, signal }) => {
         const results = await checkVaultUpdates(args.repo, process.env, { signal });
 
-        if (results.length === 0) {
-          stdout(dim("No repositories in vault."));
-
-          return { repos: [] };
-        }
-
-        const rows = results.map((r) => [
-          formatTerminalValue(displayRepo(r.repoKey)),
-          formatTerminalValue(r.ref),
-          r.status === "update-available"
-            ? yellow("update available")
-            : r.status === "up-to-date"
-              ? green("up to date")
-              : dim(formatTerminalValue(r.status)),
-          dim(
-            r.status === "update-available" && r.latestSha
-              ? `${r.currentShas.map(shortCommit).join(", ")} → ${shortCommit(r.latestSha)}`
-              : r.currentShas.map(shortCommit).join(", "),
-          ),
-        ]);
-
-        stdout(table(["Repository", "Ref", "Status", "Commit"], rows, { border: false }));
-
         if (
+          results.length > 0 &&
           canGuide(flags) &&
           results.some((r) => r.status === "update-available") &&
           (args.repo === undefined || isTerminalSafeArg(args.repo))
@@ -75,6 +53,41 @@ export const outdatedCommand = defineCommand(
         }
 
         return { repos: results };
+      })
+      .print((result, { stdout }) => {
+        if (result.repos.length === 0) {
+          stdout(dim("No repositories in vault."));
+
+          return;
+        }
+
+        stdout(
+          table(result.repos, {
+            columns: [
+              { header: "Repository", value: (r) => formatTerminalValue(displayRepo(r.repoKey)) },
+              { header: "Ref", value: (r) => formatTerminalValue(r.ref) },
+              {
+                header: "Status",
+                value: (r) =>
+                  r.status === "update-available"
+                    ? yellow("update available")
+                    : r.status === "up-to-date"
+                      ? green("up to date")
+                      : dim(formatTerminalValue(r.status)),
+              },
+              {
+                header: "Commit",
+                value: (r) =>
+                  dim(
+                    r.status === "update-available" && r.latestSha
+                      ? `${r.currentShas.map(shortCommit).join(", ")} → ${shortCommit(r.latestSha)}`
+                      : r.currentShas.map(shortCommit).join(", "),
+                  ),
+              },
+            ],
+            border: false,
+          }),
+        );
       }),
 );
 
@@ -105,8 +118,7 @@ export const updateCommand = defineCommand(
           description: "Bypass strict trust policy for this update",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ args, flags, ctx, stdout, stderr, signal }) => {
+      .action(async ({ args, flags, ctx, stderr, signal }) => {
         const result = await updateVault(args.repo, {
           diff: flags.diff,
           dryRun: flags["dry-run"],
@@ -118,25 +130,7 @@ export const updateCommand = defineCommand(
           stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
         }
 
-        if (result.updates.length === 0) {
-          stdout(green("Vault is already up to date."));
-
-          return result;
-        }
-
-        const prefix = result.dryRun ? "[dry-run] " : "";
-
-        for (const u of result.updates) {
-          printVaultUpdateDiff(u, stdout, { prefix, fullRepoKey: true });
-        }
-
-        stdout(
-          dim(
-            "Pinned projects were not modified. Run `kask upgrade` inside a project to advance its pins.",
-          ),
-        );
-
-        if (canGuide(flags)) {
+        if (result.updates.length > 0 && canGuide(flags)) {
           const steps = await ctx.nextSteps;
 
           if (result.dryRun) {
@@ -160,6 +154,25 @@ export const updateCommand = defineCommand(
         }
 
         return result;
+      })
+      .print((result, { stdout }) => {
+        if (result.updates.length === 0) {
+          stdout(green("Vault is already up to date."));
+
+          return;
+        }
+
+        const prefix = result.dryRun ? "[dry-run] " : "";
+
+        for (const u of result.updates) {
+          printVaultUpdateDiff(u, stdout, { prefix, fullRepoKey: true });
+        }
+
+        stdout(
+          dim(
+            "Pinned projects were not modified. Run `kask upgrade` inside a project to advance its pins.",
+          ),
+        );
       }),
 );
 
@@ -179,8 +192,7 @@ export const removeCommand = defineCommand(
         description:
           "Repository or skill reference to remove from vault (opens interactive picker if omitted in a terminal)",
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ args, flags, ctx, stdout, signal }) => {
+      .action(async ({ args, flags, ctx, signal }) => {
         let refsToRemove: string[];
 
         if (args.ref) {
@@ -231,9 +243,7 @@ export const removeCommand = defineCommand(
           });
 
           if (choices.length === 0) {
-            stdout(dim("Vault is empty."));
-
-            return { removed: [], repoRemoved: false };
+            return { removed: [] as string[], repoRemoved: false };
           }
 
           const picked = await multifilter({
@@ -285,12 +295,6 @@ export const removeCommand = defineCommand(
               : "Removed entries from vault",
         );
 
-        stdout(
-          `${green("Removed")} ${removed.length} skill${removed.length === 1 ? "" : "s"} from vault catalog: ${removed.map(formatTerminalValue).join(", ")}`,
-        );
-
-        stdout(dim("Immutable store trees remain until `kask gc` so pinned projects stay intact."));
-
         if (canGuide(flags) && removed.length > 0) {
           const steps = await ctx.nextSteps;
 
@@ -302,6 +306,19 @@ export const removeCommand = defineCommand(
         }
 
         return { removed, repoRemoved };
+      })
+      .print((result, { stdout }) => {
+        if (result.removed.length === 0) {
+          stdout(dim("Vault is empty."));
+
+          return;
+        }
+
+        stdout(
+          `${green("Removed")} ${result.removed.length} skill${result.removed.length === 1 ? "" : "s"} from vault catalog: ${result.removed.map(formatTerminalValue).join(", ")}`,
+        );
+
+        stdout(dim("Immutable store trees remain until `kask gc` so pinned projects stay intact."));
       }),
 );
 
@@ -319,16 +336,11 @@ export const vaultCommand = defineCommand(
         },
         (sub) =>
           sub
-            .output(declareOutput<Record<string, unknown>>())
-            .action(async ({ stdout, signal }) => {
-              const result = await restoreVault(process.env, { signal });
-
-              stdout(
+            .action(({ signal }) => restoreVault(process.env, { signal }))
+            .print(
+              (result) =>
                 `${green("Vault restored")}: ${result.restored.length} fetched, ${result.alreadyPresent.length} already present.`,
-              );
-
-              return result;
-            }),
+            ),
       )
       .add(vaultAutoCommand),
 );
@@ -352,8 +364,7 @@ export const gcCommand = defineCommand(
           description: "Additional project directory(ies) whose pins should be preserved",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ flags, ctx, stdout, stderr, signal }) => {
+      .action(async ({ flags, ctx, stderr, signal }) => {
         const extraProjectDirs = [process.cwd(), ...(flags.project ?? [])];
 
         if (!flags["dry-run"] && canGuide(flags)) {
@@ -364,10 +375,6 @@ export const gcCommand = defineCommand(
           });
 
           if (preview.prunedTrees.length === 0 && preview.prunedProjections.length === 0) {
-            stdout(
-              `${green("Pruned")} 0 tree(s) and 0 projection(s) (kept ${preview.keptTrees} tree(s), ${preview.keptProjections} projection(s)).`,
-            );
-
             return { ...preview, dryRun: false };
           }
 
@@ -388,12 +395,6 @@ export const gcCommand = defineCommand(
           signal,
         });
 
-        const verb = result.dryRun ? "Would prune" : "Pruned";
-
-        stdout(
-          `${green(verb)} ${result.prunedTrees.length} tree(s) and ${result.prunedProjections.length} projection(s) (kept ${result.keptTrees} tree(s), ${result.keptProjections} projection(s)).`,
-        );
-
         if (
           canGuide(flags) &&
           result.dryRun &&
@@ -410,5 +411,10 @@ export const gcCommand = defineCommand(
         }
 
         return result;
+      })
+      .print((result) => {
+        const verb = result.dryRun ? "Would prune" : "Pruned";
+
+        return `${green(verb)} ${result.prunedTrees.length} tree(s) and ${result.prunedProjections.length} projection(s) (kept ${result.keptTrees} tree(s), ${result.keptProjections} projection(s)).`;
       }),
 );

@@ -1,14 +1,14 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { confirm, select } from "@crustjs/prompts";
+import { dim, green } from "@crustjs/style";
+import { defineCommand, defineExtension, type CommandSnapshot } from "crustjs";
 import {
   renderBashCompletion,
   renderFishCompletion,
   renderPowerShellCompletion,
   renderZshCompletion,
-} from "@crustjs/completion";
-import { declareOutput, defineCommand, defineExtension, type CommandSnapshot } from "@crustjs/core";
-import { confirm, select } from "@crustjs/prompts";
-import { dim, green } from "@crustjs/style";
+} from "crustjs/completion";
 import { KaskError } from "../core/errors";
 import { COMPLETION_LOADERS, planCompletion } from "../setup/completion";
 import { detectUserShell } from "../setup/shell";
@@ -41,6 +41,8 @@ const indent = (text: string) =>
     .split("\n")
     .map((line) => `  ${line}`)
     .join("\n");
+
+const completionLines = new WeakMap<object, ReadonlyArray<string>>();
 
 const completionCommand = defineCommand(
   "completion",
@@ -83,7 +85,6 @@ const completionCommand = defineCommand(
             "Write all supported shells' scripts into this directory instead of printing to stdout",
         },
       })
-      .output(declareOutput<string | Record<string, unknown> | undefined>())
       .action(async ({ args, flags, rootCommand, stdout, stderr }) => {
         const outputDir = flags["output-dir"];
 
@@ -119,11 +120,7 @@ const completionCommand = defineCommand(
         }
 
         if (!guided && !flags.write) {
-          const script = await SCRIPTS[shell].render(rootCommand);
-
-          stdout(script);
-
-          return script;
+          return await SCRIPTS[shell].render(rootCommand);
         }
 
         if (shell === "powershell") {
@@ -143,10 +140,13 @@ const completionCommand = defineCommand(
         const plan = await planCompletion(shell);
 
         const where = homePath(plan.path);
-        const result = { shell, path: plan.path, changed: false };
 
         if (plan.installed) {
-          stdout(`Tab completion for ${shell} is already set up in ${where}.`);
+          const result = { shell, path: plan.path, changed: false };
+
+          completionLines.set(result, [
+            `Tab completion for ${shell} is already set up in ${where}.`,
+          ]);
 
           return result;
         }
@@ -159,9 +159,12 @@ const completionCommand = defineCommand(
           const approved = await confirm({ message: `Add it to ${where}?`, default: true });
 
           if (!approved) {
-            stdout(`Nothing changed. To set it up yourself, add this to ${where}:`);
+            const result = { shell, path: plan.path, changed: false };
 
-            stdout(indent(plan.loader));
+            completionLines.set(result, [
+              `Nothing changed. To set it up yourself, add this to ${where}:`,
+              indent(plan.loader),
+            ]);
 
             return result;
           }
@@ -169,17 +172,31 @@ const completionCommand = defineCommand(
 
         await plan.write();
 
-        stdout(`${green("✓")} Added tab completion for ${shell} to ${where}.`);
+        const result = { shell, path: plan.path, changed: true };
 
-        stdout(
+        completionLines.set(result, [
+          `${green("✓")} Added tab completion for ${shell} to ${where}.`,
           dim(
             shell === "fish"
               ? "  It loads the next time you press Tab after `kask`."
               : `  Open a new terminal, or run \`source ${where}\`, to use it.`,
           ),
-        );
+        ]);
 
-        return { ...result, changed: true };
+        return result;
+      })
+      .print((result, { stdout }) => {
+        if (result === undefined) return;
+
+        if (typeof result === "string") {
+          stdout(result);
+
+          return;
+        }
+
+        for (const line of completionLines.get(result) ?? []) {
+          stdout(line);
+        }
       }),
 );
 

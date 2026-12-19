@@ -1,7 +1,7 @@
-import { declareOutput, defineCommand } from "@crustjs/core";
-import { confirmation, nextSteps } from "@crustjs/extensions";
 import { confirm, input, multiselect, select } from "@crustjs/prompts";
 import { bold, cyan, dim, green } from "@crustjs/style";
+import { defineCommand } from "crustjs";
+import { confirmation, nextSteps } from "crustjs/extensions";
 import { inspectAgents } from "../agents/detect";
 import { readConfig } from "../core/config";
 import { KaskError } from "../core/errors";
@@ -165,6 +165,11 @@ async function promptSetupPlan(options: {
   return { skills, mcp, hooks, shell, writeShell, allowRoots, preloadedAgents };
 }
 
+const setupPrintOptions = new WeakMap<
+  SetupReport,
+  { readonly writeShell: boolean; readonly shellOnlyPrint: boolean }
+>();
+
 export const setupCommand = defineCommand(
   "setup",
   {
@@ -225,8 +230,7 @@ export const setupCommand = defineCommand(
           description: "Replace conflicting skill symlinks during --skills",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ flags, ctx, stdout, stderr }) => {
+      .action(async ({ flags, ctx, stderr }) => {
         const hasTargets = Boolean(
           flags.skills || flags.mcp || flags.hooks || flags.shell || flags.all,
         );
@@ -264,8 +268,6 @@ export const setupCommand = defineCommand(
           );
 
           if (flags["dry-run"] || !hasPlannedWrites) {
-            printSetupReport(preview, plan.writeShell, stdout);
-
             if (plan.shell && !plan.writeShell) {
               const steps = await ctx.nextSteps;
 
@@ -275,6 +277,11 @@ export const setupCommand = defineCommand(
                 "Write the shell shim block to your shell rc file",
               );
             }
+
+            setupPrintOptions.set(preview, {
+              writeShell: plan.writeShell,
+              shellOnlyPrint: false,
+            });
 
             return preview;
           }
@@ -301,8 +308,6 @@ export const setupCommand = defineCommand(
             preloadedAgents: plan.preloadedAgents,
           });
 
-          printSetupReport(report, plan.writeShell, stdout);
-
           if (plan.shell && !plan.writeShell) {
             const steps = await ctx.nextSteps;
 
@@ -312,6 +317,11 @@ export const setupCommand = defineCommand(
               "Write the shell shim block to your shell rc file",
             );
           }
+
+          setupPrintOptions.set(report, {
+            writeShell: plan.writeShell,
+            shellOnlyPrint: false,
+          });
 
           return report;
         }
@@ -336,15 +346,13 @@ export const setupCommand = defineCommand(
           !flags.hooks &&
           !flags.all;
 
-        if (shellOnlyPrint && report.shellSnippet) {
-          stdout(report.shellSnippet.trimEnd());
-
-          return report;
-        }
-
-        printSetupReport(report, Boolean(flags.write), stdout);
-
-        if (canGuide(flags) && report.shellSnippet && !flags.write && flags.shell) {
+        if (
+          !shellOnlyPrint &&
+          canGuide(flags) &&
+          report.shellSnippet &&
+          !flags.write &&
+          flags.shell
+        ) {
           const resolvedShell = flags.shell === "auto" ? detectUserShell() : flags.shell;
 
           const steps = await ctx.nextSteps;
@@ -356,7 +364,26 @@ export const setupCommand = defineCommand(
           );
         }
 
+        setupPrintOptions.set(report, {
+          writeShell: Boolean(flags.write),
+          shellOnlyPrint,
+        });
+
         return report;
+      })
+      .print((report, { flags, stdout }) => {
+        const opts = setupPrintOptions.get(report) ?? {
+          writeShell: Boolean(flags.write),
+          shellOnlyPrint: false,
+        };
+
+        if (opts.shellOnlyPrint && report.shellSnippet) {
+          stdout(report.shellSnippet.trimEnd());
+
+          return;
+        }
+
+        printSetupReport(report, opts.writeShell, stdout);
       }),
 );
 
@@ -379,8 +406,7 @@ export const hookRerouteCommand = defineCommand(
           description: "Optional command string (defaults to reading JSON hook payload from stdin)",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ flags, stdin, stdout }) =>
+      .action(async ({ flags, stdin }) =>
         withProgressScope({ enabled: false }, async () => {
           const rawInput =
             flags.command !== undefined
@@ -391,9 +417,8 @@ export const hookRerouteCommand = defineCommand(
             agent: flags.agent,
           });
 
-          stdout(JSON.stringify(evaluated.response));
-
           return evaluated.response;
         }),
-      ),
+      )
+      .print((response) => JSON.stringify(response)),
 );

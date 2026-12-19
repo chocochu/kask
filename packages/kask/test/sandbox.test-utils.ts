@@ -3,10 +3,13 @@ import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ExecuteOptions } from "@crustjs/core";
-import { captureExecute } from "@crustjs/testing";
-import { runInteractive, type InteractiveRun } from "@crustjs/testing/interactive";
-import { createApp } from "../src/app";
+import { stripVTControlCharacters } from "node:util";
+import { withTerminalIO } from "@crustjs/progress";
+import { createPromptIO } from "@crustjs/prompts/testing";
+import { captureExecute, withEnv, type CapturedExecute } from "crustjs/testing";
+import type { InteractiveKey, InteractiveRun } from "crustjs/testing/interactive";
+import { createApp, executeKask } from "../src/app";
+import { normalizeCliArgv } from "../src/argv";
 
 const CLI_SOURCE_ENTRY = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 
@@ -119,48 +122,76 @@ export async function createTestSandbox() {
     },
   ) {
     const app = createApp();
+    const normalizedArgv = normalizeCliArgv(argv);
+    const cwd = options?.cwd ?? root;
 
     const mergedEnv: Record<string, string | undefined> = {
       ...env,
       ...options?.env,
     };
 
-    const targetApp =
-      options?.signal || options?.onStdoutChunk
-        ? {
-            execute: (execOpts?: ExecuteOptions) => {
-              const origStdout = execOpts?.io?.stdout;
+    if (!options?.signal && !options?.onStdoutChunk) {
+      return captureExecute(app, normalizedArgv, {
+        cwd,
+        env: mergedEnv,
+        stdin: options?.stdin,
+      });
+    }
 
-              const hookedStdout =
-                origStdout && options.onStdoutChunk
-                  ? {
-                      ...origStdout,
-                      write: (chunk: string | Uint8Array) => {
-                        const text =
-                          typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    const input = options.stdin;
 
-                        origStdout.write(chunk);
+    const stdin = Object.assign(
+      (async function* () {
+        if (input !== undefined) yield input;
+      })(),
+      { isTTY: false },
+    );
 
-                        options.onStdoutChunk?.(text);
-                      },
-                    }
-                  : origStdout;
+    const savedCwd = process.cwd();
+    const savedExitCode = process.exitCode;
 
-              return app.execute({
-                ...execOpts,
-                ...(execOpts?.io
-                  ? { io: { ...execOpts.io, ...(hookedStdout ? { stdout: hookedStdout } : {}) } }
-                  : {}),
-                ...(options.signal ? { signal: options.signal } : {}),
-              });
+    return withEnv(mergedEnv, async () => {
+      process.chdir(cwd);
+
+      try {
+        const exitCode = await executeKask(app, {
+          argv: normalizedArgv,
+          io: {
+            stdin,
+            stdout: {
+              isTTY: false,
+              write: (chunk: string | Uint8Array) => {
+                const buf = Buffer.from(chunk);
+
+                stdoutChunks.push(buf);
+
+                options.onStdoutChunk?.(typeof chunk === "string" ? chunk : buf.toString("utf8"));
+              },
             },
-          }
-        : app;
+            stderr: {
+              isTTY: false,
+              write: (chunk: string | Uint8Array) => {
+                stderrChunks.push(Buffer.from(chunk));
+              },
+            },
+          },
+          ...(options.signal ? { signal: options.signal } : {}),
+        });
 
-    return captureExecute(targetApp, argv, {
-      cwd: options?.cwd ?? root,
-      env: mergedEnv,
-      stdin: options?.stdin,
+        const captured: CapturedExecute = {
+          stdout: stripVTControlCharacters(Buffer.concat(stdoutChunks).toString("utf8")),
+          stderr: stripVTControlCharacters(Buffer.concat(stderrChunks).toString("utf8")),
+          exitCode,
+        };
+
+        return captured;
+      } finally {
+        process.chdir(savedCwd);
+
+        process.exitCode = savedExitCode ?? 0;
+      }
     });
   }
 
@@ -169,16 +200,170 @@ export async function createTestSandbox() {
     options?: { cwd?: string; env?: Record<string, string | undefined> },
   ) {
     const app = createApp();
+    const normalizedArgv = normalizeCliArgv(argv);
+    const cwd = options?.cwd ?? root;
 
     const mergedEnv: Record<string, string | undefined> = {
       ...env,
       ...options?.env,
     };
 
-    return runInteractive(app, argv, {
-      cwd: options?.cwd ?? root,
-      env: mergedEnv,
-    });
+    const harness = createPromptIO();
+    const terminal = harness.io.output;
+    const screenListeners = new Set<() => void>();
+
+    const notifyScreen = () => {
+      for (const listener of Array.from(screenListeners)) listener();
+    };
+
+    const origTerminalWrite = terminal.write.bind(terminal);
+
+    terminal.write = (chunk: string) => {
+      origTerminalWrite(chunk);
+
+      notifyScreen();
+    };
+
+    const controller = new AbortController();
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    const stderrDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
+
+    const stdout = {
+      write: (chunk: string | Uint8Array) => {
+        stdoutChunks.push(Buffer.from(chunk));
+      },
+      isTTY: false,
+    };
+
+    const stderr = {
+      write: (chunk: string | Uint8Array) => {
+        stderrChunks.push(Buffer.from(chunk));
+
+        terminal.write(
+          typeof chunk === "string"
+            ? stderrDecoder.decode() + chunk
+            : stderrDecoder.decode(chunk, { stream: true }),
+        );
+      },
+      isTTY: true,
+      get columns() {
+        return terminal.columns;
+      },
+    };
+
+    const cancel = () =>
+      controller.abort(
+        Object.assign(new DOMException("Cancelled", "AbortError"), { cause: "SIGINT" }),
+      );
+
+    let exitCode: number | undefined;
+
+    const done = (async () => {
+      const savedCwd = process.cwd();
+      const savedExitCode = process.exitCode;
+
+      const code = await withEnv(mergedEnv, async () => {
+        process.chdir(cwd);
+
+        try {
+          return await withTerminalIO(harness.io, () =>
+            executeKask(app, {
+              argv: normalizedArgv,
+              io: {
+                stdin: harness.io.input,
+                stdout,
+                stderr,
+              },
+              signal: controller.signal,
+            }),
+          );
+        } finally {
+          process.chdir(savedCwd);
+
+          process.exitCode = savedExitCode ?? 0;
+        }
+      });
+
+      const rest = stderrDecoder.decode();
+
+      if (rest) terminal.write(rest);
+
+      exitCode = code;
+
+      notifyScreen();
+
+      return {
+        stdout: stripVTControlCharacters(Buffer.concat(stdoutChunks).toString("utf8")),
+        stderr: stripVTControlCharacters(Buffer.concat(stderrChunks).toString("utf8")),
+        exitCode: code,
+      };
+    })();
+
+    const interactiveRun: InteractiveRun = {
+      waitFor: (pattern: RegExp, timeoutMs = 5_000) => {
+        const matcher = new RegExp(pattern.source, pattern.flags.replaceAll(/[gy]/g, ""));
+
+        if (matcher.test(harness.screen())) return Promise.resolve();
+
+        if (exitCode !== undefined) {
+          return Promise.reject(
+            new Error(
+              `waitFor(${matcher}) never matched; the application already exited with code ${exitCode}. Screen:\n${harness.screen()}`,
+            ),
+          );
+        }
+
+        const deferred = Promise.withResolvers<void>();
+
+        const cleanup = () => {
+          screenListeners.delete(check);
+
+          clearTimeout(timer);
+        };
+
+        const check = () => {
+          if (matcher.test(harness.screen())) {
+            cleanup();
+
+            deferred.resolve();
+          } else if (exitCode !== undefined) {
+            cleanup();
+
+            deferred.reject(
+              new Error(
+                `waitFor(${matcher}) never matched; the application already exited with code ${exitCode}. Screen:\n${harness.screen()}`,
+              ),
+            );
+          }
+        };
+
+        const timer = globalThis.setTimeout(() => {
+          cleanup();
+
+          cancel();
+
+          deferred.reject(
+            new Error(
+              `waitFor(${matcher}) timed out after ${timeoutMs}ms. Screen:\n${harness.screen()}`,
+            ),
+          );
+        }, timeoutMs);
+
+        screenListeners.add(check);
+
+        return deferred.promise;
+      },
+      type: (text: string) => harness.type(text),
+      keys: (...keys: Array<InteractiveKey>) => harness.keys(...keys),
+      resize: (columns: number, rows: number) => harness.resize(columns, rows),
+      cancel,
+      screen: () => harness.screen(),
+      stdout: () => stripVTControlCharacters(Buffer.concat(stdoutChunks).toString("utf8")),
+      done,
+    };
+
+    return interactiveRun;
   }
 
   function runSubprocessCliWithSignal(

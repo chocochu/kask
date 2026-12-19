@@ -1,15 +1,16 @@
-import { Crust, type ExecuteOptions } from "@crustjs/core";
+import { Crust, defineExtension, execute, type AnyCrust, type ExecuteOptions } from "crustjs";
 import {
   confirmation,
   didYouMean,
   help,
+  helpCommand,
   json,
   nextSteps,
   noColor,
   version,
-} from "@crustjs/extensions";
-import { prompts } from "@crustjs/prompts/extension";
-import { skills } from "@crustjs/skills";
+} from "crustjs/extensions";
+import { prompts } from "crustjs/extensions/prompts";
+import { skills } from "crustjs/skills";
 import { normalizeCliArgv } from "./argv";
 import { unuseCommand, upgradeCommand, useCommand } from "./commands/activate";
 import { addCommand } from "./commands/add";
@@ -32,7 +33,7 @@ import { createSelfUpdateCommand } from "./commands/self-update";
 import { configCommand } from "./commands/settings";
 import { hookRerouteCommand, setupCommand } from "./commands/setup";
 import { rawOutput } from "./commands/vault-auto";
-import { withProgressScope } from "./core/progress";
+import { enterProgressScope } from "./core/progress";
 import pkg from "../package.json" with { type: "json" };
 
 const KASK_VERSION = pkg.version;
@@ -68,13 +69,41 @@ function normalizeCtrlNav(_ch: string | undefined, key?: KeypressKey) {
   }
 }
 
+const kaskRuntime = defineExtension("kask:runtime").factory((ext) =>
+  ext.setup((ctx) => {
+    const jsonRequested =
+      ("json" in ctx.flags && ctx.flags.json === true) || hasTypedJsonFlag(ctx.argv);
+
+    const sink = {
+      get isTTY() {
+        return ctx.stderr.isTTY;
+      },
+      get columns() {
+        return ctx.stderr.columns;
+      },
+      write(text: string) {
+        ctx.stderr.write(text);
+      },
+    };
+
+    const restore = enterProgressScope({
+      enabled: !jsonRequested,
+      sink,
+      sigint: false,
+    });
+
+    ctx.defer(restore);
+  }),
+);
+
 export function createApp() {
-  const app = new Crust("kask", {
+  return new Crust("kask", {
     version: KASK_VERSION,
     description: "Local-first skill package manager and MCP server for AI coding agents",
   })
-    .extend(help({ command: true }))
+    .extend(help({ command: helpCommand }))
     .extend(version())
+    .extend(kaskRuntime())
     .extend(kaskErrors())
     .extend(didYouMean())
     .extend(json())
@@ -123,58 +152,19 @@ export function createApp() {
         implodeCommand,
       ),
     );
+}
 
-  const originalExecute = app.execute.bind(app);
+export async function executeKask(app: AnyCrust, options?: ExecuteOptions) {
+  const argv = normalizeCliArgv(options?.argv ?? process.argv.slice(2));
+  const jsonRequested = hasTypedJsonFlag(argv);
+  const input = options?.io?.stdin ?? process.stdin;
+  const keypressTty = !jsonRequested && isKeypressTty(input) ? input : undefined;
 
-  app.execute = async (options?: ExecuteOptions) => {
-    const argv = normalizeCliArgv(options?.argv ?? process.argv.slice(2));
-    const jsonRequested = hasTypedJsonFlag(argv);
-    const input = options?.io?.stdin ?? process.stdin;
-    const keypressTty = !jsonRequested && isKeypressTty(input) ? input : undefined;
-    const customStderr = options?.io?.stderr;
+  if (keypressTty) keypressTty.prependListener("keypress", normalizeCtrlNav);
 
-    const io = jsonRequested
-      ? (() => {
-          const baseStderr = customStderr ?? process.stderr;
-
-          return {
-            ...options?.io,
-            stderr: {
-              write: (chunk: string | Uint8Array) => baseStderr.write(chunk),
-              isTTY: false,
-            },
-          };
-        })()
-      : options?.io;
-
-    const progressSink = customStderr
-      ? {
-          get isTTY() {
-            return customStderr.isTTY;
-          },
-          get columns() {
-            return customStderr.columns;
-          },
-          write(text: string) {
-            customStderr.write(text);
-          },
-        }
-      : undefined;
-
-    if (keypressTty) keypressTty.prependListener("keypress", normalizeCtrlNav);
-
-    try {
-      return await withProgressScope(
-        {
-          enabled: !jsonRequested,
-          sink: progressSink,
-        },
-        () => originalExecute({ ...options, ...(io ? { io } : {}), argv }),
-      );
-    } finally {
-      if (keypressTty) keypressTty.removeListener("keypress", normalizeCtrlNav);
-    }
-  };
-
-  return app;
+  try {
+    return await execute(app, { ...options, argv });
+  } finally {
+    if (keypressTty) keypressTty.removeListener("keypress", normalizeCtrlNav);
+  }
 }

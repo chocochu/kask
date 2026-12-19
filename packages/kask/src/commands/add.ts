@@ -1,8 +1,8 @@
-import { declareOutput, defineCommand } from "@crustjs/core";
-import { nextSteps } from "@crustjs/extensions";
 import { canPrompt, multifilter, select } from "@crustjs/prompts";
-import type {} from "@crustjs/prompts/extension";
 import { bold, cyan, green, yellow } from "@crustjs/style";
+import { defineCommand } from "crustjs";
+import { nextSteps } from "crustjs/extensions";
+import type {} from "crustjs/extensions/prompts";
 import { KaskError, throwIfAborted } from "../core/errors";
 import { formatTerminalIdentifier, formatTerminalValue } from "../core/text";
 import { useTargets } from "../project/use";
@@ -107,8 +107,7 @@ export const addCommand = defineCommand(
           description: "Overwrite unowned or modified files if activating with --use",
         },
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ args, flags, ctx, stdout, stderr, signal }) => {
+      .action(async ({ args, flags, ctx, stderr, signal }) => {
         if (!flags.use && !flags.global) {
           const activationOnlyFlags = [
             flags.copy ? "--copy" : null,
@@ -190,21 +189,6 @@ export const addCommand = defineCommand(
           stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
         }
 
-        stdout(
-          `${green("Added")} ${plural(result.addedSkills.length, "skill")} from ${bold(formatTerminalValue(displayRepo(result.repoKey)))}`,
-        );
-
-        stdout(
-          formatRows(
-            result.addedSkills.map((s) => [
-              s.hasScripts
-                ? `${cyan(formatTerminalIdentifier(s.name))} ${yellow("scripts")}`
-                : cyan(formatTerminalIdentifier(s.name)),
-              s.description,
-            ]),
-          ),
-        );
-
         let activation: Awaited<ReturnType<typeof useTargets>> | undefined;
 
         if (flags.use || flags.global) {
@@ -234,8 +218,6 @@ export const addCommand = defineCommand(
           for (const warning of activation.warnings) {
             stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
           }
-
-          printActivation(activation, stdout);
         } else if (canGuide(flags) && isTerminalSafeArg(result.repoKey)) {
           const steps = await ctx.nextSteps;
 
@@ -268,5 +250,25 @@ export const addCommand = defineCommand(
           ...result,
           ...(activation ? { activation } : {}),
         };
+      })
+      .print((result, { stdout }) => {
+        stdout(
+          `${green("Added")} ${plural(result.addedSkills.length, "skill")} from ${bold(formatTerminalValue(displayRepo(result.repoKey)))}`,
+        );
+
+        stdout(
+          formatRows(
+            result.addedSkills.map((s) => [
+              s.hasScripts
+                ? `${cyan(formatTerminalIdentifier(s.name))} ${yellow("scripts")}`
+                : cyan(formatTerminalIdentifier(s.name)),
+              s.description,
+            ]),
+          ),
+        );
+
+        if (result.activation) {
+          printActivation(result.activation, stdout);
+        }
       }),
 );

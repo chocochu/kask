@@ -1,5 +1,3 @@
-import { Crust, type AnyCrust, type CommandSnapshot } from "@crustjs/core";
-import { parseCommandInput } from "@crustjs/core/tooling";
 import { mcp, toolResultFromOutcome, toolsFromSnapshot, type McpTool } from "@crustjs/mcp";
 import {
   McpServer,
@@ -8,6 +6,16 @@ import {
   type Tool,
 } from "@modelcontextprotocol/server";
 import { StdioServerTransport, serveStdio } from "@modelcontextprotocol/server/stdio";
+import {
+  Crust,
+  run,
+  snapshot as snapshotApp,
+  type AnyCrust,
+  type CommandSnapshot,
+  type InvocationOptions,
+  type RunOutcome,
+} from "crustjs";
+import { parseCommandInput, type RunInputPayload } from "crustjs/tooling";
 import { resolveAllowedRoots } from "./boundary";
 import { createProjectMcpTools } from "./project-tools";
 import { createKaskSkillsSource, type KaskSkillsService } from "./skills/source";
@@ -47,7 +55,7 @@ function createMcpApp(options: CreateMcpAppOptions) {
     version: options.version,
     description: "Local-first skill package manager MCP server",
   })
-    .extend(mcp({ discovery: "direct" }))
+    .extend(mcp())
     .add(...vaultTools, ...projectTools);
 }
 
@@ -99,7 +107,7 @@ async function createKaskMcpServerFactory(options: {
     env,
   });
 
-  const snapshot = await mcpApp.snapshot();
+  const snapshot = await snapshotApp(mcpApp);
 
   const tools = toolsFromSnapshot(snapshot);
   const listedTools = tools.map(toListedTool);
@@ -166,7 +174,15 @@ async function createKaskMcpServerFactory(options: {
               }).catch((err: unknown) => logMcpWarning("progress notification failed", err));
             };
 
-      const outcome = await (mcpApp as AnyCrust).run(
+      const runCommand = run as (
+        app: AnyCrust,
+        path: ReadonlyArray<string>,
+        inputPayload: RunInputPayload,
+        runOptions?: InvocationOptions,
+      ) => Promise<RunOutcome<unknown>>;
+
+      const outcome = await runCommand(
+        mcpApp,
         entry.tool.path,
         input,
         onEvent === undefined ? { signal } : { signal, onEvent },

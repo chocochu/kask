@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-import { createApp } from "./app";
+import { createApp, executeKask } from "./app";
 
-const app = createApp();
-
-await app.execute();
+await executeKask(createApp());

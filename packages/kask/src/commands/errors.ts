@@ -1,7 +1,7 @@
 import { sep } from "node:path";
-import { CrustError, defineExtension, type CommandSnapshot } from "@crustjs/core";
-import { isListed } from "@crustjs/core/tooling";
-import { createStyle } from "@crustjs/style";
+import { bold, createStyle, cyan, red } from "@crustjs/style";
+import { CrustError, defineExtension, type CommandSnapshot, type OutputStream } from "crustjs";
+import { isListed } from "crustjs/tooling";
 import { KaskError } from "../core/errors";
 import { getHomeDir, isFilesystemRoot } from "../core/paths";
 import { sanitizeTerminalLine, sanitizeTerminalText } from "../core/text";
@@ -111,15 +111,19 @@ function shortenPaths(text: string) {
   return relativeToCwd.replaceAll(`${home}${sep}`, `~${sep}`).replaceAll(`"${home}"`, '"~"');
 }
 
-function renderTerminalError(error: unknown, commandPath: ReadonlyArray<string>) {
-  const s = createStyle({ overrides: { isTTY: true } });
+function renderTerminalError(
+  error: unknown,
+  commandPath: ReadonlyArray<string>,
+  stderr: OutputStream,
+) {
+  const paint = createStyle({ output: stderr });
   const { message, hints } = describeError(error, commandPath);
   const clean = (text: string) => shortenPaths(sanitizeTerminalText(text));
-  const code = (text: string) => text.replace(/`[^`\n]+`/g, (span) => s.bold(span));
+  const code = (text: string) => text.replace(/`[^`\n]+`/g, (span) => paint(bold)(span));
 
   return [
-    `${s.bold(s.red("Error:"))} ${clean(message)}`,
-    ...hints.map((hint) => `${s.cyan("→")} ${code(clean(hint))}`),
+    `${paint(red, bold)("Error:")} ${clean(message)}`,
+    ...hints.map((hint) => `${paint(cyan)("→")} ${code(clean(hint))}`),
   ].join("\n");
 }
 
@@ -138,7 +142,8 @@ export const kaskErrors = defineExtension("kask:errors").factory((ext) =>
   ext.onError((error, ctx) => {
     if (isJsonErr(ctx) || isCancellationError(error)) return;
 
-    if (ctx.stderr.isTTY) return () => ctx.stderr(renderTerminalError(error, ctx.commandPath));
+    if (ctx.stderr.isTTY)
+      return () => ctx.stderr(renderTerminalError(error, ctx.commandPath, ctx.stderr));
 
     if (error instanceof CrustError && error.is("COMMAND_NOT_FOUND")) {
       const text = sanitizedUnknownCommand(error);

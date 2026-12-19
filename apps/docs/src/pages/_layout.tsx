@@ -8,7 +8,7 @@ export default async function Layout({
   children,
 }: WakuRouteProps<typeof app> & { children: ReactNode }) {
   const layoutProps = await getPressContext<typeof app>().getLayoutProps({ lang });
-  const { nav, links, githubUrl, i18n, themeSwitch, searchToggle } = layoutProps;
+  const { nav, links, githubUrl, themeSwitch, searchToggle } = layoutProps;
 
   return (
     <HomeLayout
@@ -16,7 +16,6 @@ export default async function Layout({
       nav={nav}
       links={links}
       githubUrl={githubUrl}
-      i18n={i18n}
       themeSwitch={themeSwitch}
       searchToggle={searchToggle}
     >

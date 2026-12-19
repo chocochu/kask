@@ -1,5 +1,6 @@
 import { dirname, isAbsolute, relative, sep } from "node:path";
-import { bold, cyan, dim, green, padEnd, stringWidth, yellow } from "@crustjs/style";
+import { padEnd, stringWidth, truncate as formatTruncate } from "@crustjs/format";
+import { bold, cyan, dim, green, yellow } from "@crustjs/style";
 import { AGENT_CAPABILITIES } from "../agents/capabilities";
 import { getHomeDir } from "../core/paths";
 import { displayRepo, formatTerminalValue, sanitizeTerminalLine } from "../core/text";
@@ -20,24 +21,7 @@ function isInside(path: string, root: string) {
 }
 
 function truncate(text: string, width: number) {
-  const singleLine = sanitizeTerminalLine(text);
-
-  if (stringWidth(singleLine) <= width) return singleLine;
-
-  let out = "";
-  let used = 0;
-
-  for (const char of singleLine) {
-    const charWidth = stringWidth(char);
-
-    if (used + charWidth > width - 1) break;
-
-    out += char;
-
-    used += charWidth;
-  }
-
-  return `${out.trimEnd()}…`;
+  return formatTruncate(sanitizeTerminalLine(text), width, { ellipsis: "…" });
 }
 
 export function formatRows(

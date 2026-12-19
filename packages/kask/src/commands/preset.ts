@@ -1,8 +1,9 @@
-import { declareOutput, defineCommand } from "@crustjs/core";
-import { confirmation, nextSteps } from "@crustjs/extensions";
+import { table } from "@crustjs/format";
 import { select } from "@crustjs/prompts";
-import type {} from "@crustjs/prompts/extension";
-import { cyan, dim, green, table } from "@crustjs/style";
+import { cyan, dim, green } from "@crustjs/style";
+import { defineCommand } from "crustjs";
+import { confirmation, nextSteps } from "crustjs/extensions";
+import type {} from "crustjs/extensions/prompts";
 import { readConfig, updateConfig } from "../core/config";
 import { KaskError } from "../core/errors";
 import { runStep } from "../core/progress";
@@ -25,35 +26,45 @@ const presetListCommand = defineCommand(
     description: "List all configured presets",
   },
   (sub) =>
-    sub.output(declareOutput<Record<string, unknown>>()).action(async ({ stdout }) => {
-      const config = await runStep("Loading presets", () => readConfig(), {
-        delayMs: 120,
-        done: (loaded) => {
-          const count = Object.keys(loaded.presets).length;
+    sub
+      .action(async () => {
+        const config = await runStep("Loading presets", () => readConfig(), {
+          delayMs: 120,
+          done: (loaded) => {
+            const count = Object.keys(loaded.presets).length;
 
-          return count === 0
-            ? "No presets configured"
-            : `Loaded ${count} preset${count === 1 ? "" : "s"}`;
-        },
-      });
+            return count === 0
+              ? "No presets configured"
+              : `Loaded ${count} preset${count === 1 ? "" : "s"}`;
+          },
+        });
 
-      const entries = Object.entries(config.presets).sort(([a], [b]) => (a < b ? -1 : 1));
+        return { presets: config.presets };
+      })
+      .print((result, { stdout }) => {
+        const entries = Object.entries(result.presets).sort(([a], [b]) => (a < b ? -1 : 1));
 
-      if (entries.length === 0) {
-        stdout(dim("No presets configured. Create one with `kask preset set <name> <skills...>`."));
+        if (entries.length === 0) {
+          stdout(
+            dim("No presets configured. Create one with `kask preset set <name> <skills...>`."),
+          );
 
-        return { presets: {} };
-      }
+          return;
+        }
 
-      const rows = entries.map(([name, refs]) => [
-        `@${formatTerminalIdentifier(name)}`,
-        refs.map(formatTerminalIdentifier).join(", "),
-      ]);
-
-      stdout(table(["Preset", "Targets"], rows, { border: false }));
-
-      return { presets: config.presets };
-    }),
+        stdout(
+          table(entries, {
+            columns: [
+              { header: "Preset", value: ([name]) => `@${formatTerminalIdentifier(name)}` },
+              {
+                header: "Targets",
+                value: ([, refs]) => refs.map(formatTerminalIdentifier).join(", "),
+              },
+            ],
+            border: false,
+          }),
+        );
+      }),
 );
 
 const presetSetCommand = defineCommand(
@@ -81,8 +92,7 @@ const presetSetCommand = defineCommand(
             "Skill or repository references to include in the preset (opens interactive picker if omitted in a terminal)",
         },
       )
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ args, flags, ctx, stdout }) => {
+      .action(async ({ args, flags, ctx }) => {
         const name = args.name.replace(/^@/, "").trim();
 
         if (!name) {
@@ -139,12 +149,6 @@ const presetSetCommand = defineCommand(
           { delayMs: 120, done: `Saved preset @${name}` },
         );
 
-        const safeName = formatTerminalIdentifier(name);
-
-        stdout(
-          `${green("Saved")} preset ${cyan(`@${safeName}`)}: ${targets.map(formatTerminalIdentifier).join(", ")}`,
-        );
-
         if (canGuide(flags) && isTerminalSafeArg(name)) {
           const steps = await ctx.nextSteps;
 
@@ -156,6 +160,11 @@ const presetSetCommand = defineCommand(
         }
 
         return { name, targets };
+      })
+      .print((result) => {
+        const safeName = formatTerminalIdentifier(result.name);
+
+        return `${green("Saved")} preset ${cyan(`@${safeName}`)}: ${result.targets.map(formatTerminalIdentifier).join(", ")}`;
       }),
 );
 
@@ -175,8 +184,7 @@ const presetRemoveCommand = defineCommand(
         description:
           "Preset name (without leading @; opens interactive picker if omitted in a terminal)",
       })
-      .output(declareOutput<Record<string, unknown>>())
-      .action(async ({ args, flags, ctx, stdout }) => {
+      .action(async ({ args, flags, ctx }) => {
         const config = await runStep("Loading presets", () => readConfig(), {
           delayMs: 120,
           done: "Loaded presets",
@@ -194,9 +202,7 @@ const presetRemoveCommand = defineCommand(
           const entries = Object.entries(config.presets).sort(([a], [b]) => a.localeCompare(b));
 
           if (entries.length === 0) {
-            stdout(dim("No presets configured."));
-
-            return { removed: null };
+            return { removed: null as string | null };
           }
 
           name = await select({
@@ -236,10 +242,13 @@ const presetRemoveCommand = defineCommand(
           { delayMs: 120, done: `Removed preset @${removedName}` },
         );
 
-        stdout(`${green("Removed")} preset ${cyan(`@${formatTerminalIdentifier(removedName)}`)}.`);
-
         return { removed: removedName };
-      }),
+      })
+      .print((result) =>
+        result.removed === null
+          ? dim("No presets configured.")
+          : `${green("Removed")} preset ${cyan(`@${formatTerminalIdentifier(result.removed)}`)}.`,
+      ),
 );
 
 export const presetCommand = defineCommand(
