@@ -87,6 +87,12 @@ describe("kask config command", () => {
 
     const schema = JSON.parse((await run(["schema"])).stdout);
 
+    const schemaJson = await run(["schema", "--json"]);
+
+    expect(schemaJson.exitCode).toBe(0);
+    expect(schemaJson.stderr).toBe("");
+    expect(JSON.parse(schemaJson.stdout)).toEqual(schema);
+
     expect(schema.required).toBeUndefined();
     expect(schema.properties.trust.properties.mode.enum).toEqual(["open", "warn", "strict"]);
     expect(PartialKaskConfigSchema.safeParse({ trust: { mode: "strict" } }).success).toBe(true);

@@ -70,3 +70,40 @@ export const sanitizeTerminalLine = (v: string) =>
 export function displayRepo(repoKey: string) {
   return repoKey.startsWith("github.com/") ? repoKey.slice("github.com/".length) : repoKey;
 }
+
+const URL_TOKEN_RE = /\b(?:https?|ssh):\/\/[^\s"'<>]+/gi;
+
+function redactUrl(raw: string) {
+  const parsed = URL.parse(raw);
+
+  if (!parsed) return raw;
+
+  return `${parsed.protocol}//${parsed.host}${parsed.pathname === "/" ? "" : parsed.pathname}`;
+}
+
+export const sanitizeProgressText = (text: string) =>
+  formatTerminalValue(text.replace(URL_TOKEN_RE, redactUrl));
+
+export function sanitizeProgressTarget(raw: string) {
+  const trimmed = raw.trim();
+  const parsed = URL.parse(trimmed);
+
+  if (
+    parsed &&
+    (parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "ssh:")
+  ) {
+    const cleanPath = parsed.pathname.replace(/^\/+|\/+$/g, "").replace(/\.git$/i, "");
+
+    return cleanPath ? displayRepo(`${parsed.host}/${cleanPath}`) : parsed.host;
+  }
+
+  const scpMatch = /^(?:[^@\s/]+@)([^:\s/]+):(.+)$/.exec(trimmed);
+
+  if (scpMatch?.[1] && scpMatch[2]) {
+    const cleanPath = scpMatch[2].replace(/^\/+|\/+$/g, "").replace(/\.git$/i, "");
+
+    return displayRepo(`${scpMatch[1]}/${cleanPath}`);
+  }
+
+  return displayRepo(trimmed);
+}

@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { createStore } from "@crustjs/store";
 import { type AnyCrust, Crust, defineExtension, execute, type ExecuteOptions } from "crustjs";
 import {
@@ -39,11 +41,42 @@ import { configCommand } from "./commands/settings";
 import { hookRerouteCommand, setupCommand } from "./commands/setup";
 import { rawOutput } from "./commands/vault-auto";
 import { getKaskHome } from "./core/paths";
-import { enterProgressScope } from "./core/progress";
+import { enterProgressScope, withProgressScope } from "./core/progress";
 import { KASK_NPM_PACKAGE } from "./setup/mcp";
 
 const KASK_VERSION = pkg.version;
 const KASK_DOCS_URL = "https://kask.chocology.dev";
+const UPDATE_NOTIFIER_TIMEOUT_MS = 1_500;
+
+interface NotifierStateCell {
+  suppressed: boolean;
+}
+
+const notifierStorage = new AsyncLocalStorage<NotifierStateCell>();
+
+const isNotifierSuppressed = () => notifierStorage.getStore()?.suppressed === true;
+
+function enterNotifierSuppression(suppressed: boolean) {
+  const existing = notifierStorage.getStore();
+
+  if (existing) {
+    const previous = existing.suppressed;
+
+    existing.suppressed = suppressed;
+
+    return () => {
+      existing.suppressed = previous;
+    };
+  }
+
+  const cell: NotifierStateCell = { suppressed };
+
+  notifierStorage.enterWith(cell);
+
+  return () => {
+    cell.suppressed = false;
+  };
+}
 
 const UPDATE_NOTIFIER_SILENT_COMMANDS = new Set([
   "mcp",
@@ -51,6 +84,7 @@ const UPDATE_NOTIFIER_SILENT_COMMANDS = new Set([
   "self-update",
   "implode",
   "completion",
+  "help",
 ]);
 
 interface CreateAppOptions {
@@ -75,8 +109,14 @@ function createUpdateNotifierCache() {
     });
 
   const adapter: UpdateNotifierCacheAdapter = {
-    read: () => openStore().read(),
+    read: async () => {
+      if (isNotifierSuppressed()) return { lastCheckedAt: Date.now() };
+
+      return openStore().read();
+    },
     write: async (state) => {
+      if (isNotifierSuppressed()) return;
+
       await openStore().write({
         lastCheckedAt: state.lastCheckedAt,
         latestVersion: state.latestVersion,
@@ -148,22 +188,13 @@ const kaskRuntime = defineExtension("kask:runtime").factory((ext) =>
 
     const suppressNotifier =
       jsonRequested ||
+      !ctx.stdout.isTTY ||
       (topCommand !== undefined && UPDATE_NOTIFIER_SILENT_COMMANDS.has(topCommand)) ||
       isShellOnlySetupInvocation(topCommand, ctx.argv);
 
-    if (suppressNotifier && !process.env.NO_UPDATE_NOTIFIER) {
-      const previous = process.env.NO_UPDATE_NOTIFIER;
+    const restoreNotifier = enterNotifierSuppression(suppressNotifier);
 
-      process.env.NO_UPDATE_NOTIFIER = "1";
-
-      ctx.defer(() => {
-        if (previous === undefined) {
-          delete process.env.NO_UPDATE_NOTIFIER;
-        } else {
-          process.env.NO_UPDATE_NOTIFIER = previous;
-        }
-      });
-    }
+    ctx.defer(restoreNotifier);
 
     const sink = {
       get isTTY() {
@@ -206,10 +237,14 @@ export function createApp(options?: CreateAppOptions) {
     .extend(
       updateNotifier({
         packageName: KASK_NPM_PACKAGE,
+        timeoutMs: UPDATE_NOTIFIER_TIMEOUT_MS,
         updateCommand: "kask self-update",
         updateDocsUrl: KASK_DOCS_URL,
         ...(options?.updateNotifier?.latestVersion
-          ? { latestVersion: options.updateNotifier.latestVersion }
+          ? {
+              latestVersion: (signal) =>
+                isNotifierSuppressed() ? undefined : options.updateNotifier!.latestVersion!(signal),
+            }
           : {}),
         cache: {
           adapter: createUpdateNotifierCache(),
@@ -270,7 +305,9 @@ export async function executeKask(app: AnyCrust, options?: ExecuteOptions) {
   if (keypressTty) keypressTty.prependListener("keypress", normalizeCtrlNav);
 
   try {
-    return await execute(app, { ...options, argv });
+    return await notifierStorage.run({ suppressed: false }, () =>
+      withProgressScope({ enabled: false }, () => execute(app, { ...options, argv })),
+    );
   } finally {
     if (keypressTty) keypressTty.removeListener("keypress", normalizeCtrlNav);
   }

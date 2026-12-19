@@ -66,7 +66,15 @@ describe("terminal escape sanitization", () => {
 
     expect(JSON.parse(errJ.stderr).message).toContain(payload);
 
-    expect((await runRaw(["lst"])).stderr).toContain('Did you mean "list"?');
+    expect((await runRaw(["lst"])).stderr).toContain("Did you mean `kask list`?");
+
+    expect((await runRaw(["zzz"])).stderr).toBe(
+      'Error: Unknown command "zzz". Run `kask --help` to see available commands.\n',
+    );
+
+    expect((await runRaw(["vault", `${CSI}boom\x1b[0m`])).stderr).toMatch(
+      /^Error: Unknown command ".*"\. Run `kask vault --help` to see available commands\.\n$/,
+    );
 
     expect((await runRaw(["vault", `${CSI}boom\x1b[0m`])).stderr).not.toContain("\x1b");
 

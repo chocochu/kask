@@ -6,6 +6,7 @@ import { throwIfAborted } from "../core/errors";
 import { reportProgress, runStep } from "../core/progress";
 import { applyImplode, planImplode } from "../setup/implode";
 import { detectInstall, runPackageManager } from "../setup/self-update";
+import { isJsonOutput } from "./interactive";
 import { displayPath } from "./output";
 
 const LEFTOVER_HINTS: Record<string, string> = {
@@ -72,7 +73,9 @@ export const implodeCommand = defineCommand(
           install: { method: install.method, uninstallCommand: uninstall, uninstalled: false },
         };
 
-        for (const w of warnings) stderr(yellow(`warning: ${w}`));
+        if (!isJsonOutput(flags)) {
+          for (const w of warnings) stderr(yellow(`warning: ${w}`));
+        }
 
         const lines = formatImplodeLines(result.removed, uninstall);
 
@@ -80,9 +83,11 @@ export const implodeCommand = defineCommand(
           return result;
         }
 
-        stderr(bold("kask implode will remove:"));
+        if (!isJsonOutput(flags)) {
+          stderr(bold("kask implode will remove:"));
 
-        for (const line of lines) stderr(line);
+          for (const line of lines) stderr(line);
+        }
 
         const ask = await ctx.confirm;
 

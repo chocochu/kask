@@ -186,8 +186,10 @@ export const addCommand = defineCommand(
 
         throwIfAborted(signal);
 
-        for (const warning of result.warnings) {
-          stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
+        if (!isJsonOutput(flags)) {
+          for (const warning of result.warnings) {
+            stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
+          }
         }
 
         let activation: Awaited<ReturnType<typeof useTargets>> | undefined;
@@ -216,8 +218,10 @@ export const addCommand = defineCommand(
             force: flags.force,
           });
 
-          for (const warning of activation.warnings) {
-            stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
+          if (!isJsonOutput(flags)) {
+            for (const warning of activation.warnings) {
+              stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
+            }
           }
         } else if (canGuide(flags) && isTerminalSafeArg(result.repoKey)) {
           const steps = await ctx.nextSteps;

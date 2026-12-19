@@ -15,7 +15,7 @@ import { readVaultLock } from "../vault/catalog";
 import { checkVaultUpdates, updateVault } from "../vault/maintain";
 import { removeFromVault } from "../vault/remove";
 import { upgradeCommand } from "./activate";
-import { buildVaultTargetChoices, canGuide, isTerminalSafeArg } from "./interactive";
+import { buildVaultTargetChoices, canGuide, isJsonOutput, isTerminalSafeArg } from "./interactive";
 import { displayRepo, printVaultUpdateDiff, shortCommit } from "./output";
 import { vaultAutoCommand } from "./vault-auto";
 
@@ -127,8 +127,10 @@ export const updateCommand = defineCommand(
           signal,
         });
 
-        for (const warning of result.warnings) {
-          stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
+        if (!isJsonOutput(flags)) {
+          for (const warning of result.warnings) {
+            stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
+          }
         }
 
         if (result.updates.length > 0 && canGuide(flags)) {

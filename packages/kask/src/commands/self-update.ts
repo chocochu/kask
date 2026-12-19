@@ -10,6 +10,37 @@ import {
   runPackageManager,
   unsupportedInstallError,
 } from "../setup/self-update";
+import { isJsonOutput } from "./interactive";
+
+export interface SelfUpdateResult {
+  readonly method: string;
+  readonly entryPath: string;
+  readonly command: ReadonlyArray<string>;
+  readonly currentVersion: string;
+  readonly latestVersion: string | null;
+  readonly dryRun: boolean;
+  readonly updated: boolean;
+}
+
+export function formatSelfUpdateResult(result: SelfUpdateResult) {
+  if (result.updated) {
+    return green(`Updated kask${result.latestVersion ? ` to ${result.latestVersion}` : ""}.`);
+  }
+
+  if (result.latestVersion && isUpToDate(result.currentVersion, result.latestVersion)) {
+    return green(`kask ${result.currentVersion} is already up to date.`);
+  }
+
+  if (result.dryRun) {
+    const target = result.latestVersion
+      ? `${result.currentVersion} -> ${result.latestVersion}`
+      : result.currentVersion;
+
+    return `[dry-run] Would update kask ${target} via ${result.method}: ${bold(result.command.join(" "))}`;
+  }
+
+  return green(`kask ${result.currentVersion} is already up to date.`);
+}
 
 export function createSelfUpdateCommand(currentVersion: string) {
   return defineCommand(
@@ -62,7 +93,7 @@ export function createSelfUpdateCommand(currentVersion: string) {
 
           throwIfAborted(signal);
 
-          if (checkWarning) stderr(yellow(checkWarning));
+          if (checkWarning && !isJsonOutput(flags)) stderr(yellow(checkWarning));
 
           if (!install.command) throw unsupportedInstallError(install.method, install.entryPath);
 
@@ -89,28 +120,14 @@ export function createSelfUpdateCommand(currentVersion: string) {
 
           throwIfAborted(signal);
 
-          stderr(dim(`Updating kask ${target} via ${install.method}: ${commandLine}`));
+          if (!isJsonOutput(flags)) {
+            stderr(dim(`Updating kask ${target} via ${install.method}: ${commandLine}`));
+          }
 
           await runPackageManager(install.command, process.env, "SELF_UPDATE_FAILED", signal);
 
           return { ...result, updated: true };
         })
-        .print((result) => {
-          if (result.updated) {
-            return green(
-              `Updated kask${result.latestVersion ? ` to ${result.latestVersion}` : ""}.`,
-            );
-          }
-
-          if (result.dryRun) {
-            const target = result.latestVersion
-              ? `${result.currentVersion} -> ${result.latestVersion}`
-              : result.currentVersion;
-
-            return `[dry-run] Would update kask ${target} via ${result.method}: ${bold(result.command.join(" "))}`;
-          }
-
-          return green(`kask ${result.currentVersion} is already up to date.`);
-        }),
+        .print(formatSelfUpdateResult),
   );
 }

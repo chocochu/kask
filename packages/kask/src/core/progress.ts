@@ -4,7 +4,9 @@ import { isatty } from "node:tty";
 
 import { progress, progressGroup, spinner, type TerminalOutput } from "@crustjs/progress";
 
-import { displayRepo, formatTerminalValue } from "./text";
+import { sanitizeProgressTarget, sanitizeProgressText } from "./text";
+
+export { sanitizeProgressTarget };
 
 interface ActiveSink {
   readonly getMessage: () => string;
@@ -27,8 +29,12 @@ type ProgressOutcome =
 
 type DoneResolver<T> = ProgressOutcome | ((result: T) => ProgressOutcome);
 
-const URL_TOKEN_RE = /\b(?:https?|ssh):\/\/[^\s"'<>]+/gi;
-const progressStorage = new AsyncLocalStorage<ProgressScope>();
+interface ProgressScopeCell {
+  scope: ProgressScope | undefined;
+}
+
+const progressStorage = new AsyncLocalStorage<ProgressScopeCell>();
+const currentProgressScope = () => progressStorage.getStore()?.scope;
 
 function writeStderrRaw(text: string) {
   if (process.platform === "win32") {
@@ -75,41 +81,6 @@ function isCiEnv(env: Readonly<Record<string, string | undefined>> = process.env
 const isDumbTerm = (env: Readonly<Record<string, string | undefined>> = process.env) =>
   (env.TERM ?? "").trim().toLowerCase() === "dumb";
 
-function redactUrl(raw: string) {
-  const parsed = URL.parse(raw);
-
-  if (!parsed) return raw;
-
-  return `${parsed.protocol}//${parsed.host}${parsed.pathname === "/" ? "" : parsed.pathname}`;
-}
-
-const sanitizeProgressText = (text: string) =>
-  formatTerminalValue(text.replace(URL_TOKEN_RE, redactUrl));
-
-export function sanitizeProgressTarget(raw: string) {
-  const trimmed = raw.trim();
-  const parsed = URL.parse(trimmed);
-
-  if (
-    parsed &&
-    (parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "ssh:")
-  ) {
-    const cleanPath = parsed.pathname.replace(/^\/+|\/+$/g, "").replace(/\.git$/i, "");
-
-    return cleanPath ? displayRepo(`${parsed.host}/${cleanPath}`) : parsed.host;
-  }
-
-  const scpMatch = /^(?:[^@\s/]+@)([^:\s/]+):(.+)$/.exec(trimmed);
-
-  if (scpMatch?.[1] && scpMatch[2]) {
-    const cleanPath = scpMatch[2].replace(/^\/+|\/+$/g, "").replace(/\.git$/i, "");
-
-    return displayRepo(`${scpMatch[1]}/${cleanPath}`);
-  }
-
-  return displayRepo(trimmed);
-}
-
 interface ProgressScopeOptions {
   readonly enabled: boolean;
   readonly sink?: TerminalOutput | undefined;
@@ -139,29 +110,42 @@ function resolveProgressScope(options: ProgressScopeOptions) {
 }
 
 export function withProgressScope<T>(options: ProgressScopeOptions, fn: () => T) {
-  return progressStorage.run(resolveProgressScope(options) as unknown as ProgressScope, fn);
+  return progressStorage.run({ scope: resolveProgressScope(options) }, fn);
 }
 
 export function enterProgressScope(options: ProgressScopeOptions) {
-  const previous = progressStorage.getStore();
+  const nextScope = resolveProgressScope(options);
+  const existing = progressStorage.getStore();
 
-  progressStorage.enterWith(resolveProgressScope(options) as unknown as ProgressScope);
+  if (existing) {
+    const previous = existing.scope;
+
+    existing.scope = nextScope;
+
+    return () => {
+      existing.scope = previous;
+    };
+  }
+
+  const cell: ProgressScopeCell = { scope: nextScope };
+
+  progressStorage.enterWith(cell);
 
   return () => {
-    progressStorage.enterWith(previous as unknown as ProgressScope);
+    cell.scope = undefined;
   };
 }
 
 export function reportProgress(detail: string) {
-  progressStorage.getStore()?.active?.setDetail(detail);
+  currentProgressScope()?.active?.setDetail(detail);
 }
 
 export function setProgressMessage(message: string) {
-  progressStorage.getStore()?.active?.setMessage(message);
+  currentProgressScope()?.active?.setMessage(message);
 }
 
 export function emitProgressNote(message: string) {
-  const scope = progressStorage.getStore();
+  const scope = currentProgressScope();
 
   if (!scope || scope.active) return;
 
@@ -186,7 +170,7 @@ export async function runStep<T>(
     delayMs?: number | undefined;
   },
 ) {
-  const scope = progressStorage.getStore();
+  const scope = currentProgressScope();
 
   if (!scope) return task();
 
@@ -251,7 +235,7 @@ export async function runStep<T>(
   };
 
   try {
-    const result = await progressStorage.run({ ...scope, active }, task);
+    const result = await progressStorage.run({ scope: { ...scope, active } }, task);
 
     if (delayTimer !== undefined) clearTimeout(delayTimer);
 
@@ -293,7 +277,7 @@ export async function runProgress<T>(
   task: (tracker: ProgressTracker) => Promise<T>,
   done?: DoneResolver<T>,
 ) {
-  const scope = progressStorage.getStore();
+  const scope = currentProgressScope();
 
   if (!scope || total <= 0) return task(NOOP_TRACKER);
 
@@ -375,7 +359,7 @@ export async function runProgress<T>(
       let succeeded = false;
 
       try {
-        const res = await progressStorage.run({ ...scope, active }, fn);
+        const res = await progressStorage.run({ scope: { ...scope, active } }, fn);
 
         succeeded = true;
 
@@ -430,7 +414,7 @@ export async function runProgressGroup<T>(
   task: (group: GroupProgressRunner) => Promise<T>,
   fallbackDone?: DoneResolver<T>,
 ) {
-  const scope = progressStorage.getStore();
+  const scope = currentProgressScope();
 
   if (!scope || itemCount <= 0) return task(NOOP_GROUP);
 
@@ -479,7 +463,7 @@ export async function runProgressGroup<T>(
       };
 
       try {
-        const res = await progressStorage.run({ ...scope, active }, () => fn(itemCtl));
+        const res = await progressStorage.run({ scope: { ...scope, active } }, () => fn(itemCtl));
 
         if (count < total) handle.advance(total - count);
 

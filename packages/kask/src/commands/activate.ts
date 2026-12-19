@@ -15,6 +15,7 @@ import { readVaultLock } from "../vault/catalog";
 import {
   buildVaultTargetChoices,
   canGuide,
+  isJsonOutput,
   isTerminalSafeArg,
   promptVaultTargetPick,
   promptWholeRepoActivationMode,
@@ -203,8 +204,10 @@ export const useCommand = defineCommand(
           force: flags.force,
         });
 
-        for (const warning of result.warnings) {
-          stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
+        if (!isJsonOutput(flags)) {
+          for (const warning of result.warnings) {
+            stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
+          }
         }
 
         return result;
@@ -429,8 +432,10 @@ export const upgradeCommand = defineCommand(
           force: flags.force,
         });
 
-        for (const warning of result.warnings) {
-          stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
+        if (!isJsonOutput(flags)) {
+          for (const warning of result.warnings) {
+            stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
+          }
         }
 
         if (

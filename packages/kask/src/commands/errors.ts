@@ -129,17 +129,6 @@ function renderTerminalError(
   ].join("\n");
 }
 
-function sanitizedUnknownCommand(error: CrustError<"COMMAND_NOT_FOUND">) {
-  const sanitized = sanitizeTerminalLine(error.details.input);
-
-  if (sanitized === error.details.input) return undefined;
-
-  const avail = error.details.available;
-  const suffix = avail.length > 0 ? `\n\nAvailable commands: ${avail.join(", ")}` : "";
-
-  return `Unknown command "${sanitized}".${suffix}`;
-}
-
 export const kaskErrors = defineExtension("kask:errors").factory((ext) =>
   ext.onError((error, ctx) => {
     if (isJsonErr(ctx) || isCancellationError(error)) return;
@@ -148,9 +137,10 @@ export const kaskErrors = defineExtension("kask:errors").factory((ext) =>
       return () => ctx.stderr(renderTerminalError(error, ctx.commandPath, ctx.stderr));
 
     if (error instanceof CrustError && error.is("COMMAND_NOT_FOUND")) {
-      const text = sanitizedUnknownCommand(error);
+      const { message, hints } = describeError(error, ctx.commandPath);
+      const line = hints.length > 0 ? `${message} ${hints[0]}` : message;
 
-      return text === undefined ? undefined : () => ctx.stderr(text);
+      return () => ctx.stderr(`Error: ${sanitizeTerminalText(line)}`);
     }
 
     return () => ctx.stderr(`Error: ${sanitizeTerminalText(messageOf(error))}`);

@@ -9,7 +9,7 @@ import { getProjectStatus } from "../project/status";
 import { installFromLockfile } from "../project/sync";
 import { upgradeCommand, useCommand } from "./activate";
 import { searchCommand } from "./browse";
-import { canGuide, isTerminalSafeArg } from "./interactive";
+import { canGuide, isJsonOutput, isTerminalSafeArg } from "./interactive";
 import { agentName, displayRepo, homePath, plural } from "./output";
 
 export const installCommand = defineCommand(
@@ -50,8 +50,10 @@ export const installCommand = defineCommand(
           signal,
         });
 
-        for (const warning of result.warnings) {
-          stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
+        if (!isJsonOutput(flags)) {
+          for (const warning of result.warnings) {
+            stderr(yellow(`warning: ${formatTerminalValue(warning)}`));
+          }
         }
 
         return result;

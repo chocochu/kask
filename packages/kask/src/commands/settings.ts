@@ -305,7 +305,12 @@ export const configCommand = defineCommand(
         ),
         defineCommand("schema", { description: "Print config.json JSON Schema" }, (s) =>
           s
-            .action(() => z.toJSONSchema(PartialKaskConfigSchema, { io: "input" }))
+            .action(
+              () =>
+                JSON.parse(
+                  JSON.stringify(z.toJSONSchema(PartialKaskConfigSchema, { io: "input" })),
+                ) as Record<string, unknown>,
+            )
             .print((schema) => JSON.stringify(schema, null, 2)),
         ),
       )

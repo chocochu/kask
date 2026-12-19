@@ -11,7 +11,7 @@ import { serveKaskMcpStdio } from "../mcp/index";
 import { MCP_SKILLS_MODES } from "../mcp/skills/uri";
 import { type MigrateReport, runMigrate } from "../migrate/index";
 import { resolveMcpLaunch } from "../setup/mcp";
-import { canGuide, isTerminalSafeArg } from "./interactive";
+import { canGuide, isJsonOutput, isTerminalSafeArg } from "./interactive";
 
 type MigrateChoice = "apply" | "clean-links";
 
@@ -372,7 +372,7 @@ export function createMcpCommand(version: string) {
 
                 const rendered = renderClientConfig(flags.agent, "kask", launch);
 
-                if (flags.agent === "claude") {
+                if (flags.agent === "claude" && !isJsonOutput(flags)) {
                   stderr(`Or run: ${renderClaudeAddCommand("kask", launch)}`);
                 }
 

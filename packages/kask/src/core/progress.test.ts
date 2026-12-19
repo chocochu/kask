@@ -5,6 +5,7 @@ import { withTerminalIO } from "@crustjs/progress";
 
 import {
   emitProgressNote,
+  enterProgressScope,
   reportProgress,
   runProgress,
   runProgressGroup,
@@ -339,5 +340,29 @@ describe("ambient Crust progress helpers", () => {
     expect(nestedDisabled.raw()).toBe("");
     expect(ciSink.raw()).toBe("");
     expect(dumbSink.raw()).toBe("");
+
+    const enteredOut = createBufferSink(true);
+
+    const runWithEnter = async () => {
+      const restore = enterProgressScope({
+        enabled: true,
+        sink: enteredOut.sink,
+        env: INTERACTIVE_ENV,
+      });
+
+      try {
+        await Promise.resolve();
+
+        emitProgressNote("inside entered scope");
+      } finally {
+        restore();
+      }
+    };
+
+    await runWithEnter();
+
+    emitProgressNote("outside entered scope");
+
+    expect(enteredOut.plain()).toBe("inside entered scope\n");
   });
 });
