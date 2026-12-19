@@ -17,21 +17,6 @@ export function hasTypedJsonFlag(argv: ReadonlyArray<string>) {
 const isJsonErr = (ctx: { flags: object; argv: ReadonlyArray<string> }) =>
   "json" in ctx.flags ? ctx.flags.json === true : hasTypedJsonFlag(ctx.argv);
 
-function isCancellationError(error: unknown) {
-  let curr: unknown = error;
-
-  for (let i = 0; i < 8 && curr !== null && typeof curr === "object"; i += 1) {
-    if (curr instanceof Error && curr.name === "AbortError") return true;
-
-    curr =
-      "name" in curr && curr.name === "SuppressedError" && "suppressed" in curr
-        ? curr.suppressed
-        : null;
-  }
-
-  return false;
-}
-
 const messageOf = (error: unknown) =>
   error instanceof Error && error.message ? error.message : String(error);
 
@@ -131,7 +116,7 @@ function renderTerminalError(
 
 export const kaskErrors = defineExtension("kask:errors").factory((ext) =>
   ext.onError((error, ctx) => {
-    if (isJsonErr(ctx) || isCancellationError(error)) return;
+    if (isJsonErr(ctx)) return;
 
     if (ctx.stderr.isTTY)
       return () => ctx.stderr(renderTerminalError(error, ctx.commandPath, ctx.stderr));
