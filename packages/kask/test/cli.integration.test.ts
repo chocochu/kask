@@ -448,4 +448,40 @@ describe("Phase 1: Core invariants, incremental transitions, adapters, --copy, g
       wholeRepoSelected: true,
     });
   });
+
+  test("reports a malformed config.json as INVALID_SCHEMA without blocking config path or implode", async () => {
+    const sb = await makeSandbox();
+
+    const configPath = join(sb.kaskHome, "config.json");
+
+    const cases = [
+      ["{bad", `Malformed JSON in config.json at "${configPath}"`],
+      ["[]", `Invalid config.json at "${configPath}": expected a JSON object.`],
+    ] as const;
+
+    for (const [content, summary] of cases) {
+      await writeFile(configPath, content);
+
+      const res = await sb.runSubprocessCli(["config", "get", "vaultDir", "--json"]);
+
+      expect(res.exitCode).toBe(1);
+
+      const error = JSON.parse(res.stderr);
+
+      expect(error.code).toBe("INVALID_SCHEMA");
+      expect(error.message).toStartWith(summary);
+      expect(error.message).toContain("delete the file to reset");
+      expect(error.message).not.toContain("--help");
+    }
+
+    const path = await sb.runSubprocessCli(["config", "path"]);
+
+    expect(path.exitCode).toBe(0);
+    expect(path.stdout.trim()).toBe(configPath);
+
+    const implode = await sb.runSubprocessCli(["implode", "--dry-run", "--json"]);
+
+    expect(implode.exitCode).toBe(0);
+    expect(JSON.parse(implode.stdout).removed[0].path).toBe(sb.kaskHome);
+  });
 });

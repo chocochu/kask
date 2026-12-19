@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 
 import { formatCanonicalSkillId, parseAddress, resolveVaultRef } from "../core/addressing";
 import { readConfig } from "../core/config";
-import { AMBIGUOUS_HINT, KaskError } from "../core/errors";
+import { KaskError } from "../core/errors";
 import { getProjectLockPath, getScopeRoot } from "../core/paths";
 import { runStep, sanitizeProgressTarget } from "../core/progress";
 import { BARE_DOMAIN_RE, resolveGitOrWellKnownKey } from "../core/well-known-address";
@@ -28,9 +28,9 @@ interface UnuseResult {
 }
 
 type UnuseMatch =
-  | { kind: "pack-whole"; entryIndex: number; label: string }
-  | { kind: "pack-member"; entryIndex: number; memberIndex: number; label: string }
-  | { kind: "skill"; entryIndex: number; label: string };
+  | { kind: "pack-whole"; entryIndex: number; id: string; label: string }
+  | { kind: "pack-member"; entryIndex: number; memberIndex: number; id: string; label: string }
+  | { kind: "skill"; entryIndex: number; id: string; label: string };
 
 function findLockMatches(
   lock: ProjectLock,
@@ -57,7 +57,12 @@ function findLockMatches(
         (!resolvedRepoKey && !ownerHint && entry.publicName === target);
 
       if (matchesPackWhole && !options.unpromote && !options.fromPack) {
-        matches.push({ kind: "pack-whole", entryIndex: i, label: entry.id });
+        matches.push({
+          kind: "pack-whole",
+          entryIndex: i,
+          id: entry.id,
+          label: `${entry.id} (pack "${entry.publicName}")`,
+        });
 
         continue;
       }
@@ -69,11 +74,14 @@ function findLockMatches(
           const member = entry.members[memberIdx];
 
           if (member) {
+            const id = formatCanonicalSkillId(entry.id, member.name);
+
             matches.push({
               kind: "pack-member",
               entryIndex: i,
               memberIndex: memberIdx,
-              label: formatCanonicalSkillId(entry.id, member.name),
+              id,
+              label: `${id} (member of pack "${entry.publicName}")`,
             });
           }
         }
@@ -95,12 +103,21 @@ function findLockMatches(
           (entry.publicName === resolvedSkillName || entry.id.endsWith(`#${resolvedSkillName}`)));
 
       if (matchesSkill) {
-        matches.push({ kind: "skill", entryIndex: i, label: entry.id });
+        matches.push({
+          kind: "skill",
+          entryIndex: i,
+          id: entry.id,
+          label: `${entry.id} (${entry.mode === "manual" ? "manual skill" : "skill"} "${entry.publicName}")`,
+        });
       }
     }
   }
 
-  return matches;
+  if (!options.unpromote && !options.fromPack) return matches;
+
+  const memberIds = new Set(matches.filter((m) => m.kind === "pack-member").map((m) => m.id));
+
+  return matches.filter((m) => m.kind !== "skill" || !memberIds.has(m.id));
 }
 
 export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: UnuseOptions = {}) {
@@ -115,6 +132,9 @@ export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: U
   const config = await readConfig(env);
 
   const vault = await readVaultLock(env);
+
+  const memberFlag = options.unpromote ? " --unpromote" : options.fromPack ? " --from-pack" : "";
+  const scopeFlag = globalScope ? " -g" : "";
 
   const targetLabel =
     rawTargets.length === 1
@@ -232,17 +252,34 @@ export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: U
 
           const isWholeRepoRemoval = Boolean(resolvedRepoKey && !resolvedSkillName);
 
-          if (matches.length > 1 && !isWholeRepoRemoval) {
+          const matchedIds = [...new Set(matches.map((m) => m.id))].sort();
+
+          if (matchedIds.length > 1 && !isWholeRepoRemoval) {
             const candidates = matches.map((m) => m.label).sort();
+
+            const commands = matchedIds.map((id) => {
+              const isMember = matches.some((m) => m.id === id && m.kind === "pack-member");
+
+              return `\`kask unuse ${id}${scopeFlag}${isMember ? memberFlag : ""}\``;
+            });
 
             throw new KaskError(
               "AMBIGUOUS_REF",
               `Ambiguous target "${target}" matches multiple active entries:\n${candidates.map((c) => `  - ${c}`).join("\n")}`,
-              { details: { target, candidates }, hint: AMBIGUOUS_HINT },
+              {
+                details: { target, candidates },
+                hint: `Run one of: ${commands.join(", ")}.`,
+              },
             );
           }
 
-          const sortedMatches = [...matches].sort((a, b) => b.entryIndex - a.entryIndex);
+          const byPublicName = matches.filter(
+            (m) => m.kind === "skill" && lock.entries[m.entryIndex]?.publicName === target,
+          );
+
+          const sortedMatches = (byPublicName.length > 0 ? byPublicName : [...matches]).sort(
+            (a, b) => b.entryIndex - a.entryIndex,
+          );
 
           for (const match of sortedMatches) {
             const entry = lock.entries[match.entryIndex];
@@ -299,7 +336,7 @@ export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: U
         return {
           scopeRoot,
           global: globalScope,
-          deactivated,
+          deactivated: [...new Set(deactivated)],
           removedPaths: rec.removedPaths,
         } satisfies UnuseResult;
       }),

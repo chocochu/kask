@@ -186,10 +186,9 @@ describe("Periodic vault auto-update runner (kask vault auto)", () => {
     async (signalName) => {
       const sb = await makeSandbox();
 
-      const res = await sb.runSubprocessCliWithSignal(
-        ["vault", "auto", "--interval", "60s", "--json"],
-        { signalName, triggerOnStdout: '"type":"event"' },
-      );
+      const res = await sb.runSubprocessCli(["vault", "auto", "--interval", "60s", "--json"], {
+        killOnStdout: { text: '"type":"event"', signalName },
+      });
 
       const lines = parseNdjson(res.stdout);
       const expectedExit = signalName === "SIGINT" ? 130 : 143;

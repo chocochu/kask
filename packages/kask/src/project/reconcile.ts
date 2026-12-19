@@ -1,21 +1,17 @@
-import { lstat, mkdir, rm } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, relative } from "node:path";
+import { lstat, rm } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join } from "node:path";
 
 import {
   collectAllowedSkillRoots,
   resolveActiveAdapters,
   resolveDistinctAdapterDirs,
 } from "../agents/detect";
-import { formatCanonicalSkillId } from "../core/addressing";
-import { computeMaterializedCopyDigest, computeTreeDigest, hasGitMetadata } from "../core/digest";
 import { KaskError } from "../core/errors";
 import { resolveCanonicalPath } from "../core/fs";
 import { syncGitInfoExclude } from "../core/git-exclude";
-import { getProjectLockPath, getProjectSkillsDir, getProjectStatePath } from "../core/paths";
+import { getProjectLockPath, getProjectStatePath } from "../core/paths";
 import { reportProgress } from "../core/progress";
-import { assertTreePresent } from "../core/store";
 import type {
-  DeliveryMode,
   KaskConfig,
   ManagedPathRecord,
   ProjectLock,
@@ -24,33 +20,22 @@ import type {
 } from "../types";
 import { registerKnownProjectUnlocked, withVaultLock } from "../vault/catalog";
 import {
+  createCopyDigestCache,
+  materializeDestination,
+  planDesiredDestinations,
+} from "./destinations";
+import {
   assertDestinationWithinAllowedRoots,
   assertProjectMetadataWritable,
-  atomicReplaceWithCopy,
-  atomicReplaceWithSymlink,
   checkDestinationOwnership,
   cleanupEmptyCreatedDirs,
   ensureDirTrackingCreated,
   isDestinationWithinAllowedRoots,
-  makeStateKey,
   type OwnershipConflict,
   readProjectState,
   resolveStateKeyPath,
   writeJsonAtomic,
 } from "./io";
-import { buildAliasProjection, buildManualProjection, buildRouterProjection } from "./projections";
-
-interface DesiredDestination {
-  stateKey: string;
-  absPath: string;
-  entryId: string;
-  kind: "symlink" | "copy" | "projection";
-  sourceDir: string;
-  sourceIsProjection: boolean;
-  symlinkTarget?: string;
-  adapter?: string;
-  expectedDigest?: string;
-}
 
 export async function reconcileProject(options: {
   scopeRoot: string;
@@ -85,164 +70,15 @@ export async function reconcileProject(options: {
   const activeAdapterDirs = await resolveDistinctAdapterDirs(adapters, scopeRoot, globalScope, env);
 
   const allowedSkillRoots = collectAllowedSkillRoots(scopeRoot, globalScope, env);
-  const warnings: string[] = [];
-
-  const desired = new Map<string, DesiredDestination>();
-  const publicNamesSeen = new Map<string, string>();
-
-  function registerCanonicalAndAdapters(params: {
-    publicName: string;
-    entryId: string;
-    kind: "symlink" | "copy" | "projection";
-    sourceDir: string;
-    sourceIsProjection: boolean;
-    delivery: DeliveryMode;
-    expectedDigest?: string;
-  }) {
-    const existingOwner = publicNamesSeen.get(params.publicName);
-
-    if (existingOwner && existingOwner !== params.entryId) {
-      throw new KaskError(
-        "COLLISION",
-        `Public skill name "${params.publicName}" collides between "${existingOwner}" and "${params.entryId}".`,
-        {
-          details: { publicName: params.publicName, existingOwner, entryId: params.entryId },
-          hint: "Use --name to disambiguate.",
-        },
-      );
-    }
-
-    publicNamesSeen.set(params.publicName, params.entryId);
-
-    const canonicalAbs = join(getProjectSkillsDir(scopeRoot), params.publicName);
-    const canonicalKey = makeStateKey(scopeRoot, canonicalAbs);
-    const canonicalKind = params.delivery === "copy" ? "copy" : params.kind;
-
-    desired.set(canonicalKey, {
-      stateKey: canonicalKey,
-      absPath: canonicalAbs,
-      entryId: params.entryId,
-      kind: canonicalKind,
-      sourceDir: params.sourceDir,
-      sourceIsProjection: params.sourceIsProjection,
-      ...(canonicalKind === "copy" ? {} : { symlinkTarget: params.sourceDir }),
-      ...(params.expectedDigest !== undefined ? { expectedDigest: params.expectedDigest } : {}),
-    });
-
-    for (const adapter of activeAdapterDirs) {
-      const adapterAbs = join(adapter.baseDir, params.publicName);
-      const adapterKey = makeStateKey(scopeRoot, adapterAbs);
-      const relTarget = relative(dirname(adapterAbs), canonicalAbs);
-
-      desired.set(adapterKey, {
-        stateKey: adapterKey,
-        absPath: adapterAbs,
-        entryId: params.entryId,
-        kind: "symlink",
-        sourceDir: canonicalAbs,
-        sourceIsProjection: false,
-        symlinkTarget: relTarget,
-        adapter: adapter.id,
-      });
-    }
-  }
-
-  function registerProjection(
-    publicName: string,
-    entryId: string,
-    delivery: DeliveryMode,
-    proj: { dir: string; digest: string },
-  ) {
-    registerCanonicalAndAdapters({
-      publicName,
-      entryId,
-      kind: "projection",
-      sourceDir: proj.dir,
-      sourceIsProjection: true,
-      delivery,
-      expectedDigest: proj.digest,
-    });
-  }
-
-  async function registerFlatSkill(
-    publicName: string,
-    entryId: string,
-    treeDigest: string,
-    delivery: DeliveryMode,
-  ) {
-    const treeDir = await assertTreePresent(treeDigest, env);
-
-    registerCanonicalAndAdapters({
-      publicName,
-      entryId,
-      kind: "symlink",
-      sourceDir: treeDir,
-      sourceIsProjection: false,
-      delivery,
-      expectedDigest: treeDigest,
-    });
-  }
 
   return withVaultLock(async () => {
-    for (const entry of nextLock.entries) {
-      if (entry.kind === "skill") {
-        const hashIdx = entry.id.lastIndexOf("#");
-        const upstreamSkillName = hashIdx !== -1 ? entry.id.slice(hashIdx + 1) : entry.publicName;
-
-        if (entry.mode === "manual" || entry.publicName !== upstreamSkillName) {
-          const projOpts = { treeDigest: entry.treeDigest, publicName: entry.publicName, env };
-
-          const proj =
-            entry.mode === "manual"
-              ? await buildManualProjection(projOpts)
-              : await buildAliasProjection(projOpts);
-
-          registerProjection(entry.publicName, entry.id, entry.delivery, proj);
-        } else {
-          await registerFlatSkill(entry.publicName, entry.id, entry.treeDigest, entry.delivery);
-        }
-      } else if (entry.kind === "pack") {
-        const proj = await buildRouterProjection({
-          strategy: entry.routerStrategy,
-          publicName: entry.publicName,
-          repoLabel: entry.id,
-          members: entry.members,
-          upstreamRouterSkill: entry.upstreamRouterSkill,
-          env,
-        });
-
-        if (frozen && entry.projectionDigest && entry.projectionDigest !== proj.digest) {
-          throw new KaskError(
-            "FROZEN_LOCKFILE",
-            `Frozen lockfile projection mismatch for pack "${entry.publicName}": lockfile pins ${entry.projectionDigest}, rebuilt ${proj.digest}.`,
-            {
-              details: {
-                publicName: entry.publicName,
-                expected: entry.projectionDigest,
-                actual: proj.digest,
-              },
-            },
-          );
-        }
-
-        entry.projectionDigest = proj.digest;
-
-        warnings.push(...proj.warnings);
-
-        registerProjection(entry.publicName, entry.id, entry.delivery, proj);
-
-        for (const member of entry.members) {
-          if (!member.promoted) continue;
-
-          await registerFlatSkill(
-            member.name,
-            formatCanonicalSkillId(entry.id, member.name),
-            member.treeDigest,
-            entry.delivery,
-          );
-        }
-      }
-    }
+    const { desired, warnings } = await planDesiredDestinations({
+      scopeRoot,
+      nextLock,
+      activeAdapterDirs,
+      frozen,
+      env,
+    });
 
     const statePath = getProjectStatePath(scopeRoot);
     const lockPath = getProjectLockPath(scopeRoot);
@@ -291,19 +127,7 @@ export async function reconcileProject(options: {
       staleKeys.push(key);
     }
 
-    const copyDigestCache = new Map<string, string>();
-
-    async function getExpectedCopyDigest(dest: DesiredDestination) {
-      const cached = copyDigestCache.get(dest.stateKey);
-
-      if (cached) return cached;
-
-      const digest = await computeMaterializedCopyDigest(dest.sourceDir, true);
-
-      copyDigestCache.set(dest.stateKey, digest);
-
-      return digest;
-    }
+    const getExpectedCopyDigest = createCopyDigestCache();
 
     if (!force) {
       const conflicts: OwnershipConflict[] = [];
@@ -366,53 +190,15 @@ export async function reconcileProject(options: {
           ? await ensureDirTrackingCreated(dirname(dest.absPath), scopeRoot, knownCreatedDirs)
           : [];
 
-        await mkdir(dirname(dest.absPath), { recursive: true });
-
-        const meta = {
-          entryId: dest.entryId,
-          ...(dest.adapter ? { adapter: dest.adapter } : {}),
-          ...(createdDirs.length > 0 ? { createdDirs } : {}),
-        };
-
-        let record: ManagedPathRecord;
-
-        if (dest.kind === "copy") {
-          let alreadyCurrentDigest: string | null = null;
-
-          const existingStat = await lstat(dest.absPath).catch(() => null);
-
-          if (
-            existingStat?.isDirectory() &&
-            !existingStat.isSymbolicLink() &&
-            !(await hasGitMetadata(dest.absPath))
-          ) {
-            const expectedCopyDigest = await getExpectedCopyDigest(dest);
-
-            const currDigest = await computeTreeDigest(dest.absPath).catch(() => null);
-
-            if (currDigest && currDigest === expectedCopyDigest) alreadyCurrentDigest = currDigest;
-          }
-
-          const finalDigest =
-            alreadyCurrentDigest ??
-            (await atomicReplaceWithCopy(dest.absPath, dest.sourceDir, true));
-
-          record = { ...meta, kind: "copy", treeDigest: finalDigest };
-        } else {
-          const target = dest.symlinkTarget ?? dest.sourceDir;
-
-          await atomicReplaceWithSymlink(dest.absPath, target);
-
-          record =
-            dest.kind === "projection"
-              ? { ...meta, kind: "projection", target, treeDigest: dest.expectedDigest ?? "" }
-              : {
-                  ...meta,
-                  kind: "symlink",
-                  target,
-                  ...(dest.expectedDigest ? { treeDigest: dest.expectedDigest } : {}),
-                };
-        }
+        const record = await materializeDestination(
+          dest,
+          {
+            entryId: dest.entryId,
+            ...(dest.adapter ? { adapter: dest.adapter } : {}),
+            ...(createdDirs.length > 0 ? { createdDirs } : {}),
+          },
+          getExpectedCopyDigest,
+        );
 
         mutatedAny = true;
 

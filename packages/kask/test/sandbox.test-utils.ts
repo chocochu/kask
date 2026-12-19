@@ -35,11 +35,10 @@ export interface TestSandbox {
     argv: string[],
     options?: { cwd?: string; env?: Record<string, string | undefined> },
   ) => InteractiveRun;
-  runSubprocessCliWithSignal: (
+  runSubprocessCli: (
     argv: string[],
-    options: {
-      signalName: "SIGINT" | "SIGTERM";
-      triggerOnStdout: string;
+    options?: {
+      killOnStdout?: { text: string; signalName: "SIGINT" | "SIGTERM" };
       cwd?: string;
       env?: Record<string, string | undefined>;
     },
@@ -369,11 +368,10 @@ export async function createTestSandbox() {
     return interactiveRun;
   }
 
-  function runSubprocessCliWithSignal(
+  function runSubprocessCli(
     argv: string[],
-    options: {
-      signalName: "SIGINT" | "SIGTERM";
-      triggerOnStdout: string;
+    options?: {
+      killOnStdout?: { text: string; signalName: "SIGINT" | "SIGTERM" };
       cwd?: string;
       env?: Record<string, string | undefined>;
     },
@@ -381,8 +379,10 @@ export async function createTestSandbox() {
     const mergedEnv: Record<string, string | undefined> = {
       ...process.env,
       ...env,
-      ...options.env,
+      ...options?.env,
     };
+
+    const killOn = options?.killOnStdout;
 
     return new Promise<{
       stdout: string;
@@ -391,7 +391,7 @@ export async function createTestSandbox() {
       signalCode: NodeJS.Signals | null;
     }>((resolveRun, rejectRun) => {
       const child = spawn(process.execPath, [CLI_SOURCE_ENTRY, ...argv], {
-        cwd: options.cwd ?? root,
+        cwd: options?.cwd ?? root,
         env: mergedEnv,
         stdio: ["ignore", "pipe", "pipe"],
       });
@@ -403,10 +403,10 @@ export async function createTestSandbox() {
       child.stdout.on("data", (chunk: Buffer) => {
         stdout += chunk.toString("utf8");
 
-        if (!signaled && stdout.includes(options.triggerOnStdout)) {
+        if (killOn && !signaled && stdout.includes(killOn.text)) {
           signaled = true;
 
-          child.kill(options.signalName);
+          child.kill(killOn.signalName);
         }
       });
 
@@ -434,7 +434,7 @@ export async function createTestSandbox() {
     makeProject,
     runCli,
     runInteractiveCli,
-    runSubprocessCliWithSignal,
+    runSubprocessCli,
     cleanup,
   };
 

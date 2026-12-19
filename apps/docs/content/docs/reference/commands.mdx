@@ -147,6 +147,8 @@ Activate vault skills, repositories, or `@presets` in the current project (or gl
 
 Deactivate skills or router packs from the current project (or globally with `-g`). Omitting targets in an interactive terminal opens a fuzzy picker over active entries (filtered when `--unpromote` or `--from-pack` is set).
 
+A canonical `<repo>#<skill>` deactivates that skill everywhere it is active: its top-level entry, including a `--name` alias or `--manual` wrapper, and its router pack membership. The public name of a top-level alias or wrapper (`kask unuse <alias>`) deactivates only that entry; `--unpromote` and `--from-pack` change only the pack membership. A target that matches different skills fails with `AMBIGUOUS_REF`, listing each candidate and the `kask unuse <repo>#<skill>` command that selects it.
+
 | Option | Description |
 | --- | --- |
 | `--unpromote` | Remove top-level promotion while keeping the skill inside its router pack |

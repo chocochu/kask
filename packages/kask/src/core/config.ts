@@ -1,7 +1,8 @@
-import { createStore, fileLock } from "@crustjs/store";
+import { createStore, CrustStoreError, fileLock } from "@crustjs/store";
 
 import { KaskConfigSchema, PartialKaskConfigSchema, validateWithSchema } from "../schemas";
 import type { KaskConfig, RuntimeEnv } from "../types";
+import { KaskError } from "./errors";
 import { getConfigPath, getKaskHome } from "./paths";
 
 export function defaultConfig(env: RuntimeEnv = process.env) {
@@ -65,16 +66,14 @@ function mergeConfigWithDefaults(raw: unknown, env: RuntimeEnv) {
   return validateWithSchema(KaskConfigSchema, merged, "config.json", configPath);
 }
 
-function getConfigStore(env: RuntimeEnv = process.env) {
-  const def = defaultConfig(env);
-
+function createConfigStore(env: RuntimeEnv) {
   return createStore({
     dirPath: getKaskHome(env),
     name: "config",
     lock: fileLock(),
     fields: {
-      version: { type: "number", default: 1 },
-      vaultDir: { type: "string", default: def.vaultDir },
+      version: { raw: true },
+      vaultDir: { raw: true },
       agents: { raw: true },
       trust: { raw: true },
       presets: { raw: true },
@@ -83,10 +82,32 @@ function getConfigStore(env: RuntimeEnv = process.env) {
   });
 }
 
-export async function readConfig(env: RuntimeEnv = process.env) {
-  const store = getConfigStore(env);
+async function withConfigStore<T>(
+  env: RuntimeEnv,
+  run: (store: ReturnType<typeof createConfigStore>) => Promise<T>,
+) {
+  try {
+    return await run(createConfigStore(env));
+  } catch (error) {
+    if (!(error instanceof CrustStoreError && error.is("PARSE"))) throw error;
 
-  const raw = await store.read();
+    const configPath = getConfigPath(env);
+
+    const summary =
+      error.cause instanceof Error
+        ? `Malformed JSON in config.json at "${configPath}": ${error.cause.message}.`
+        : `Invalid config.json at "${configPath}": expected a JSON object.`;
+
+    throw new KaskError("INVALID_SCHEMA", summary, {
+      details: { path: configPath },
+      hint: "Fix the JSON, or delete the file to reset all settings and presets to defaults.",
+      cause: error,
+    });
+  }
+}
+
+export async function readConfig(env: RuntimeEnv = process.env) {
+  const raw = await withConfigStore(env, (store) => store.read());
 
   return mergeConfigWithDefaults(raw, env);
 }
@@ -95,24 +116,25 @@ export async function updateConfig(
   updater: (current: KaskConfig) => KaskConfig,
   env: RuntimeEnv = process.env,
 ) {
-  const store = getConfigStore(env);
   const configPath = getConfigPath(env);
   let result!: KaskConfig;
 
-  await store.update((raw) => {
-    const current = mergeConfigWithDefaults(raw, env);
+  await withConfigStore(env, (store) =>
+    store.update((raw) => {
+      const current = mergeConfigWithDefaults(raw, env);
 
-    result = validateWithSchema(KaskConfigSchema, updater(current), "config.json", configPath);
+      result = validateWithSchema(KaskConfigSchema, updater(current), "config.json", configPath);
 
-    return {
-      version: result.version,
-      vaultDir: result.vaultDir,
-      agents: result.agents,
-      trust: result.trust,
-      presets: result.presets,
-      defaults: result.defaults,
-    };
-  });
+      return {
+        version: result.version,
+        vaultDir: result.vaultDir,
+        agents: result.agents,
+        trust: result.trust,
+        presets: result.presets,
+        defaults: result.defaults,
+      };
+    }),
+  );
 
   return result;
 }

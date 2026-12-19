@@ -6,14 +6,16 @@ Multi-skill repositories default to a router pack when activated whole (`kask us
 
 | Operation | Command | Effect |
 | --- | --- | --- |
-| Pack whole repo (generated navigator) | `kask use owner/repo --pack` | Creates generated router `SKILL.md`; keeps previously active flat skills from that repo promoted top-level. |
+| Pack whole repo (generated navigator) | `kask use owner/repo --pack` | Creates generated router `SKILL.md`; keeps previously active flat skills from that repo promoted top-level; `--name` aliases and `--manual` wrappers stay as their own entries. |
 | Pack and fold existing flat skills | `kask use owner/repo --pack --no-promote` | Folds previously active flat skills into `kask-skills/` and removes their top-level links. |
 | Pack with upstream router verbatim | `kask use owner/repo --pack=upstream` | Preserves detected upstream router skill verbatim and appends a fenced member index (aborts if the router skill already contains a `kask-skills` entry or no router was detected). |
 | Add a skill inside pack only | `kask use owner/repo#skill --into-pack` | Adds member to the pack without creating a top-level symlink (creates a generated pack if none is active). |
 | Promote an existing pack member | `kask use owner/repo#skill` | Promotes the member top-level while keeping it in the pack. |
 | Expose a pack member under an alias | `kask use owner/repo#skill --name <alias>` | Adds a top-level alias projection (replacing any upstream-named promotion); the member stays in the pack. `--into-pack` rejects a `--name` that differs from the active pack's name. |
 | Drop top-level promotion only | `kask unuse owner/repo#skill --unpromote` | Removes top-level symlink; keeps member inside the pack. |
-| Remove member from pack | `kask unuse owner/repo#skill --from-pack` | Removes member from the pack (and removes the pack if empty). |
+| Remove member from pack | `kask unuse owner/repo#skill --from-pack` | Removes member from the pack (and removes the pack if empty); a `--name` alias or `--manual` wrapper stays. |
+| Remove only an alias or wrapper | `kask unuse <public-name>` | Removes the top-level `--name` alias or `--manual` wrapper; the member stays in the pack. |
+| Remove a skill everywhere | `kask unuse owner/repo#skill` | Removes the skill's top-level entry (alias or wrapper included) and its pack membership. |
 | Switch pack to flat skills | `kask use owner/repo --flat` | Replaces the pack with individual top-level skill entries. |
 
 Notes:
