@@ -9,10 +9,12 @@ import { digestToDirName } from "../core/paths";
 import {
   extractFrontmatterParts,
   isValidSpecSkillName,
+  MAX_SKILL_DESCRIPTION_LENGTH,
   parseSkillMarkdown,
   prependLeadingCommentsToBody,
   recoverUnquotedColonScalars,
   sanitizeSkillName,
+  truncateSkillDescription,
 } from "../core/spec";
 import { assertTreePresent, putProjection } from "../core/store";
 import type { PackMemberRecord, RouterStrategy, RuntimeEnv } from "../types";
@@ -198,7 +200,7 @@ async function buildGeneratedRouterProjection(options: {
   const namesList = memberSummaries.map((m) => m.name).join(", ");
   let description = `Router pack for ${options.repoLabel} skills (${namesList}). Read this navigator to locate and load the relevant sub-skill from ./kask-skills/<name>/SKILL.md.`;
 
-  if (description.length > 1024) {
+  if (description.length > MAX_SKILL_DESCRIPTION_LENGTH) {
     description = `Router pack for ${options.repoLabel} (${memberSummaries.length} skills). Read this navigator to locate and load the relevant sub-skill from ./kask-skills/<name>/SKILL.md.`;
   }
 
@@ -225,7 +227,9 @@ async function buildGeneratedRouterProjection(options: {
   ];
 
   for (const m of memberSummaries) {
-    const oneLineDesc = m.description.replace(/\s+/g, " ").replaceAll("|", "\\|").trim();
+    const oneLineDesc = truncateSkillDescription(
+      m.description.replace(/\s+/g, " ").trim(),
+    ).replaceAll("|", "\\|");
 
     lines.push(`| \`${m.name}\` | ${oneLineDesc} | \`./kask-skills/${m.name}/SKILL.md\` |`);
   }
@@ -295,7 +299,7 @@ async function buildUpstreamRouterProjection(options: {
     "",
     ...memberSummaries.map(
       (m) =>
-        `- \`${m.name}\`: ${m.description.replace(/\s+/g, " ").trim()} — \`./kask-skills/${m.name}/SKILL.md\``,
+        `- \`${m.name}\`: ${truncateSkillDescription(m.description.replace(/\s+/g, " ").trim())} — \`./kask-skills/${m.name}/SKILL.md\``,
     ),
     "<!-- /kask:router-index -->",
     "",

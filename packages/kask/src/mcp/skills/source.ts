@@ -142,6 +142,7 @@ export function createKaskSkillsSource(options: {
   const immutableCache = new Map<string, LoadSkillResult>();
   const publishedCache = new Map<string, PublishedEntry>();
   const observedProjects = new Set<string>();
+  const warnedFailures = new Map<string, string>();
   const bundledDescriptors = collectBundledDescriptors();
   const bundledByUri = new Map(bundledDescriptors.map((d) => [d.uri, d]));
   const pageSize = options.pageSize ?? PAGE_SIZE;
@@ -157,10 +158,20 @@ export function createKaskSkillsSource(options: {
     });
 
     if (!res.ok) {
-      if (reportFailure) warn(desc.uri, res.reason);
+      if (reportFailure) {
+        const failureKey = `${descriptorIdentity(desc)}\0${res.reason}`;
+
+        if (warnedFailures.get(desc.uri) !== failureKey) {
+          warnedFailures.set(desc.uri, failureKey);
+
+          warn(desc.uri, res.reason);
+        }
+      }
 
       return undefined;
     }
+
+    warnedFailures.delete(desc.uri);
 
     return res.loaded;
   };
@@ -273,6 +284,12 @@ export function createKaskSkillsSource(options: {
   const loadListed = async () => {
     const descriptors = await collectListedDescriptors();
 
+    const listedUris = new Set(descriptors.map((desc) => desc.uri));
+
+    for (const uri of warnedFailures.keys()) {
+      if (!listedUris.has(uri)) warnedFailures.delete(uri);
+    }
+
     const loaded = await mapWithConcurrency(descriptors, LOAD_CONCURRENCY, (desc) =>
       loadAndPublish(desc, true),
     );
@@ -294,7 +311,11 @@ export function createKaskSkillsSource(options: {
     if (!owning) {
       const stale = findLongestPrefixMatch(publishedCache.values(), canonicalUri);
 
-      if (stale) publishedCache.delete(stale.loaded.skill.uri);
+      if (stale) {
+        publishedCache.delete(stale.loaded.skill.uri);
+
+        warnedFailures.delete(stale.loaded.skill.uri);
+      }
 
       return undefined;
     }
@@ -340,7 +361,11 @@ export function createKaskSkillsSource(options: {
 
       const desc = descriptors.get(canonical);
 
-      if (!desc) return undefined;
+      if (!desc) {
+        warnedFailures.delete(canonical);
+
+        return undefined;
+      }
 
       const loaded = await loadAndPublish(desc, true);
 

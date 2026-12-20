@@ -15,7 +15,31 @@ import { canGuide, isJsonOutput, isTerminalSafeArg } from "./interactive";
 
 type MigrateChoice = "apply" | "clean-links";
 
-function printMigrateReport(report: MigrateReport, writeLine: (line: string) => void) {
+interface MigrateScanHintFlags {
+  project?: string | undefined;
+  includeExternal?: boolean | undefined;
+}
+
+function formatMigrateDryRunJsonCommand(scanFlags?: MigrateScanHintFlags) {
+  const parts = ["kask migrate --dry-run --json"];
+
+  if (scanFlags?.project && isTerminalSafeArg(scanFlags.project)) {
+    const needsQuotes = /\s/.test(scanFlags.project);
+    const formatted = needsQuotes ? JSON.stringify(scanFlags.project) : scanFlags.project;
+
+    parts.push(`--project ${formatted}`);
+  }
+
+  if (scanFlags?.includeExternal) parts.push("--include-external");
+
+  return parts.join(" ");
+}
+
+function printMigrateReport(
+  report: MigrateReport,
+  writeLine: (line: string) => void,
+  scanFlags?: MigrateScanHintFlags,
+) {
   writeLine(
     `${bold("Migration mode:")} ${report.mode}${report.cleanLinks ? " + clean-links" : ""}`,
   );
@@ -59,6 +83,28 @@ function printMigrateReport(report: MigrateReport, writeLine: (line: string) => 
         border: false,
       }),
     );
+
+    const warned = report.items.filter((item) => item.warnings && item.warnings.length > 0);
+
+    if (warned.length > 0) {
+      writeLine("");
+
+      for (const item of warned.slice(0, 5)) {
+        for (const warning of item.warnings ?? []) {
+          writeLine(
+            yellow(`warning: ${formatTerminalValue(item.name)}: ${formatTerminalValue(warning)}`),
+          );
+        }
+      }
+
+      if (warned.length > 5) {
+        writeLine(
+          yellow(
+            `warning: ${warned.length - 5} more skill(s) have non-strict SKILL.md frontmatter; run \`${formatMigrateDryRunJsonCommand(scanFlags)}\` for details.`,
+          ),
+        );
+      }
+    }
   }
 
   if (report.legacyLinks.length > 0) {
@@ -191,7 +237,10 @@ export const migrateCommand = defineCommand(
             return preview;
           }
 
-          printMigrateReport(preview, stderr);
+          printMigrateReport(preview, stderr, {
+            project: flags.project,
+            includeExternal: flags["include-external"],
+          });
 
           const choices: Array<{ label: string; value: MigrateChoice; hint: string }> = [];
           const defaults: MigrateChoice[] = [];
@@ -287,8 +336,11 @@ export const migrateCommand = defineCommand(
 
         return report;
       })
-      .print((report, { stdout }) => {
-        printMigrateReport(report, stdout);
+      .print((report, { flags, stdout }) => {
+        printMigrateReport(report, stdout, {
+          project: flags.project,
+          includeExternal: flags["include-external"],
+        });
       }),
 );
 

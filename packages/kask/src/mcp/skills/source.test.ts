@@ -488,4 +488,149 @@ describe("createKaskSkillsSource", () => {
 
     expect(await service.source.read(alphaUri)).toBeUndefined();
   });
+
+  test("caches deterministic rejections on immutable trees and logs warnings once across repeated list calls", async () => {
+    const { root, env } = await createSeededVault();
+
+    const verboseSrc = join(root, "verbose-src");
+
+    await mkdir(verboseSrc, { recursive: true });
+
+    await writeFile(
+      join(verboseSrc, "SKILL.md"),
+      `---\nname: verbose-skill\ndescription: "${"x".repeat(1400)}"\n---\n\n# Verbose\n`,
+    );
+
+    const verboseTree = await putTree(verboseSrc, env);
+
+    const now = new Date().toISOString();
+    const commitSha = "c".repeat(40);
+
+    await writeVaultLock(
+      {
+        version: 1,
+        repos: {
+          "github.com/acme/tools": {
+            source: "https://github.com/acme/tools.git",
+            sourceType: "git",
+            host: "github.com",
+            owner: "acme",
+            repo: "tools",
+            ref: "main",
+            commitSha,
+            selection: "all",
+            availableSkills: ["verbose-skill"],
+            skills: {
+              "verbose-skill": {
+                name: "verbose-skill",
+                sourcePath: "skills/verbose-skill",
+                commitSha,
+                treeDigest: verboseTree.digest,
+                description: "x".repeat(1400),
+                hasScripts: false,
+                hasNativeInvocationFeatures: false,
+                installedAt: now,
+                updatedAt: now,
+              },
+            },
+          },
+        },
+      },
+      env,
+    );
+
+    const warnings: string[] = [];
+
+    const service = createKaskSkillsSource({
+      allowedRoots: [root],
+      mode: "vault",
+      env,
+      onWarning: (path, msg) => warnings.push(`${path}:${msg}`),
+    });
+
+    const first = await service.source.list({});
+
+    const second = await service.source.list({});
+
+    expect(first.skills).toEqual([]);
+    expect(second.skills).toEqual([]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("verbose-skill");
+
+    const mutableDir = join(root, "recoverable-skill");
+
+    await mkdir(mutableDir, { recursive: true });
+
+    const validMd = "---\nname: recoverable-skill\ndescription: Valid\n---\n# OK\n";
+    const brokenMd = `---\nname: recoverable-skill\ndescription: "${"r".repeat(1300)}"\n---\n# Bad\n`;
+
+    await writeFile(join(mutableDir, "SKILL.md"), brokenMd);
+
+    const brokenTree = await putTree(mutableDir, env);
+
+    const setRecoverableLock = (treeDigest: string, description: string) =>
+      writeVaultLock(
+        {
+          version: 1,
+          repos: {
+            "github.com/acme/tools": {
+              source: "https://github.com/acme/tools.git",
+              sourceType: "git",
+              host: "github.com",
+              owner: "acme",
+              repo: "tools",
+              ref: "main",
+              commitSha,
+              selection: "all",
+              availableSkills: ["recoverable-skill"],
+              skills: {
+                "recoverable-skill": {
+                  name: "recoverable-skill",
+                  sourcePath: "skills/recoverable-skill",
+                  commitSha,
+                  treeDigest,
+                  description,
+                  hasScripts: false,
+                  hasNativeInvocationFeatures: false,
+                  installedAt: now,
+                  updatedAt: now,
+                },
+              },
+            },
+          },
+        },
+        env,
+      );
+
+    await setRecoverableLock(brokenTree.digest, "r".repeat(1300));
+
+    const recoveryWarnings: string[] = [];
+
+    const recoveryService = createKaskSkillsSource({
+      allowedRoots: [root],
+      mode: "vault",
+      env,
+      onWarning: (path, msg) => recoveryWarnings.push(`${path}:${msg}`),
+    });
+
+    await recoveryService.source.list({});
+
+    expect(recoveryWarnings).toHaveLength(1);
+
+    await writeFile(join(mutableDir, "SKILL.md"), validMd);
+
+    const validTree = await putTree(mutableDir, env);
+
+    await setRecoverableLock(validTree.digest, "Valid");
+
+    const recovered = await recoveryService.source.list({});
+
+    expect(recovered.skills).toHaveLength(1);
+
+    await setRecoverableLock(brokenTree.digest, "r".repeat(1300));
+
+    await recoveryService.source.list({});
+
+    expect(recoveryWarnings).toHaveLength(2);
+  });
 });

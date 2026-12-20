@@ -444,5 +444,22 @@ describe("MCP skill directory loader", () => {
     });
 
     expect(leadBlankRes.ok).toBe(false);
+
+    const longDescDir = join(root, "long-desc");
+
+    await mkdir(longDescDir, { recursive: true });
+
+    await writeFile(
+      join(longDescDir, "SKILL.md"),
+      `---\nname: long-desc\ndescription: "${"x".repeat(1025)}"\n---\n# Long\n`,
+    );
+
+    const longDescRes = await loadSkillFromDirectory({
+      rootUri: "skill://vault/github.com/acme/repo/long-desc",
+      dir: longDescDir,
+      policy: { kind: "directory" },
+    });
+
+    expect(longDescRes.ok).toBe(false);
   });
 });

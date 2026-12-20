@@ -7,10 +7,14 @@ import { loadPackagedSkills } from "crustjs/skills";
 
 import { makeSkillMd } from "../../test/sandbox.test-utils";
 import {
+  boundLockfileMemberDescription,
+  countCodePoints,
   extractFrontmatterParts,
+  MAX_SKILL_DESCRIPTION_LENGTH,
   parseSkillMarkdown,
   prependLeadingCommentsToBody,
   sanitizeSkillName,
+  truncateSkillDescription,
   validateSkillDirectory,
 } from "./spec";
 
@@ -90,7 +94,55 @@ describe("Spec parser and validator", () => {
       `---\nname: Bad_Name\ndescription: "${"x".repeat(1025)}"\n---\nbody`,
     );
 
-    expect(badParse.errors.length).toBe(2);
+    expect(badParse.errors.length).toBe(1);
+    expect(badParse.warnings.length).toBe(1);
+    expect(badParse.warnings[0]).toContain("exceeds 1024 characters (1025)");
+
+    const longDesc = `${"a".repeat(1200)} tail-keyword`;
+
+    const longParse = parseSkillMarkdown(`---\nname: verbose\ndescription: "${longDesc}"\n---\n`);
+
+    expect(longParse.errors).toEqual([]);
+    expect(longParse.warnings).toHaveLength(1);
+    expect(longParse.parsed?.frontmatter.description).toBe(longDesc);
+
+    const exactParse = parseSkillMarkdown(
+      `---\nname: exact\ndescription: "${"b".repeat(MAX_SKILL_DESCRIPTION_LENGTH)}"\n---\n`,
+    );
+
+    expect(exactParse.errors).toEqual([]);
+    expect(exactParse.warnings).toEqual([]);
+
+    const blockTrailingNewline = parseSkillMarkdown(
+      `---\nname: block\ndescription: |\n  ${"b".repeat(MAX_SKILL_DESCRIPTION_LENGTH)}\n---\n`,
+    );
+
+    expect(blockTrailingNewline.errors).toEqual([]);
+    expect(blockTrailingNewline.warnings).toHaveLength(1);
+    expect(blockTrailingNewline.warnings[0]).toContain("exceeds 1024 characters (1025)");
+
+    const keepChompLf = parseSkillMarkdown(
+      `---\nname: keep-lf\ndescription: |+\n  ${"b".repeat(1023)}\n\n---\n`,
+    );
+
+    expect(keepChompLf.errors).toEqual([]);
+    expect(keepChompLf.warnings).toHaveLength(1);
+    expect(keepChompLf.warnings[0]).toContain("exceeds 1024 characters (1025)");
+
+    const keepChompCrlf = parseSkillMarkdown(
+      `---\r\nname: keep-crlf\r\ndescription: >+\r\n  ${"b".repeat(1023)}\r\n\r\n---\r\n`,
+    );
+
+    expect(keepChompCrlf.errors).toEqual([]);
+    expect(keepChompCrlf.warnings).toHaveLength(1);
+    expect(keepChompCrlf.warnings[0]).toContain("exceeds 1024 characters (1025)");
+
+    const emojiValid = parseSkillMarkdown(
+      `---\nname: emoji\ndescription: "${"😀".repeat(600)}"\n---\n`,
+    );
+
+    expect(emojiValid.errors).toEqual([]);
+    expect(emojiValid.warnings).toEqual([]);
 
     const recoveredParse = parseSkillMarkdown(
       "---\nname: supercomputer\ndescription: Speak as the supercomputer: brief, no narration.\n---\nbody",
@@ -119,7 +171,7 @@ describe("Spec parser and validator", () => {
       expect(validation.valid).toBe(true);
       expect(validation.parsed?.frontmatter.name).toBe(skill.name);
       expect(skill.description.length).toBeGreaterThan(40);
-      expect(skill.description.length).toBeLessThanOrEqual(1024);
+      expect(skill.description.length).toBeLessThanOrEqual(MAX_SKILL_DESCRIPTION_LENGTH);
 
       const skillMd = await readFile(join(skill.sourceDir, "SKILL.md"), "utf8");
 
@@ -200,5 +252,39 @@ describe("Spec parser and validator", () => {
 
       expect([res.parsed, res.errors.length, res.warnings]).toEqual([undefined, 1, []]);
     }
+  });
+
+  test("truncates overlong descriptions by Unicode code points without splitting surrogate pairs", () => {
+    const exact = "a".repeat(MAX_SKILL_DESCRIPTION_LENGTH);
+
+    expect(truncateSkillDescription(exact)).toBe(exact);
+
+    const emojiValid = "😀".repeat(600);
+
+    expect(countCodePoints(emojiValid)).toBe(600);
+    expect(truncateSkillDescription(emojiValid)).toBe(emojiValid);
+
+    const long = `${"a".repeat(1020)}   ${"b".repeat(50)}`;
+    const truncated = truncateSkillDescription(long);
+
+    expect(countCodePoints(truncated)).toBeLessThanOrEqual(MAX_SKILL_DESCRIPTION_LENGTH);
+    expect(truncated).toBe(`${"a".repeat(1020)}...`);
+    expect(truncateSkillDescription(truncated)).toBe(truncated);
+
+    const longEmoji = `${"😀".repeat(1025)}`;
+    const emojiTruncated = truncateSkillDescription(longEmoji);
+
+    expect(countCodePoints(emojiTruncated)).toBe(MAX_SKILL_DESCRIPTION_LENGTH);
+    expect(emojiTruncated).toBe(`${"😀".repeat(1021)}...`);
+    expect(emojiTruncated.isWellFormed()).toBe(true);
+
+    expect(boundLockfileMemberDescription(exact)).toBe(exact);
+
+    const multilineLong = `line1\n  line2  ${"c".repeat(1200)}`;
+    const bounded = boundLockfileMemberDescription(multilineLong);
+
+    expect(bounded.includes("\n")).toBe(false);
+    expect(countCodePoints(bounded)).toBe(MAX_SKILL_DESCRIPTION_LENGTH);
+    expect(bounded.endsWith("...")).toBe(true);
   });
 });

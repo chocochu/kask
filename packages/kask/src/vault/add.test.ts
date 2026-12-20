@@ -9,7 +9,8 @@ import {
   type TestSandbox,
 } from "../../test/sandbox.test-utils";
 import { addToVault } from "./add";
-import { readVaultLock } from "./catalog";
+import { readVaultLock, writeVaultLock } from "./catalog";
+import { DISCOVERY_VERSION } from "./git/tree";
 
 const sandboxes: TestSandbox[] = [];
 
@@ -163,5 +164,94 @@ describe("addToVault selectors, exclusions, and discovery", () => {
     expect((await sb.runCli(["remove", `${repoKey}#ask-team`, "--yes"])).exitCode).toBe(0);
 
     expect(await router()).toBeNull();
+  });
+
+  test("accepts overlong skill descriptions and groups repetitive warnings on add and update", async () => {
+    const sb = await makeSb();
+
+    const longSpecs = [
+      ["alpha", 1300],
+      ["beta", 2400],
+      ["delta", 1500],
+      ["epsilon", 1600],
+      ["gamma", 1700],
+      ["zeta", 1800],
+    ] as const;
+
+    const fixture = await createBareGitSkillRepo(sb.root, "verbose-repo", [
+      { path: "skills/compact/SKILL.md", content: makeSkillMd("compact", "Short description") },
+      ...longSpecs.map(([name, len]) => ({
+        path: `skills/${name}/SKILL.md`,
+        content: makeSkillMd(name, `${name} ${"x".repeat(len - name.length - 1)}`),
+      })),
+    ]);
+
+    const added = await addToVault(fixture.bareDir, { env: sb.env, all: true });
+
+    expect(added.addedSkills).toHaveLength(7);
+
+    const vaultRec = (await readVaultLock(sb.env)).repos[added.repoKey];
+
+    expect(vaultRec?.skills["beta"]?.description.length).toBe(2400);
+
+    const longWarnings = added.warnings.filter((w) => w.includes("exceeding 1024 characters"));
+
+    expect(longWarnings).toEqual([
+      `6 skills in "${added.repoKey}" have SKILL.md frontmatter \`description\` exceeding 1024 characters (up to 2400): alpha, beta, delta, epsilon, gamma (+1 more); keep descriptions to at most 1024 for strict Agent Skills compliance.`,
+    ]);
+
+    await fixture.commitFiles(
+      [
+        {
+          path: "skills/omega/SKILL.md",
+          content: makeSkillMd("omega", `omega ${"y".repeat(2600 - 6)}`),
+        },
+      ],
+      "add omega",
+    );
+
+    const updated = await sb.runCli(["update", added.repoKey, "--json"]);
+
+    expect(updated.exitCode).toBe(0);
+
+    const updateWarnings = (JSON.parse(updated.stdout) as { warnings: string[] }).warnings.filter(
+      (w) => w.includes("exceeding 1024 characters"),
+    );
+
+    expect(updateWarnings).toEqual([
+      `7 skills in "${added.repoKey}" have SKILL.md frontmatter \`description\` exceeding 1024 characters (up to 2600): alpha, beta, delta, epsilon, gamma (+2 more); keep descriptions to at most 1024 for strict Agent Skills compliance.`,
+    ]);
+
+    const vaultBeforeUpgrade = await readVaultLock(sb.env);
+
+    const repoRec = vaultBeforeUpgrade.repos[added.repoKey]!;
+    const compactOnly = repoRec.skills["compact"]!;
+
+    vaultBeforeUpgrade.repos[added.repoKey] = {
+      ...repoRec,
+      discoveryVersion: DISCOVERY_VERSION - 1,
+      availableSkills: ["compact"],
+      skills: { compact: compactOnly },
+    };
+
+    await writeVaultLock(vaultBeforeUpgrade, sb.env);
+
+    const outdated = await sb.runCli(["outdated", added.repoKey, "--json"]);
+
+    expect(outdated.exitCode).toBe(0);
+
+    const outdatedEntry = (JSON.parse(outdated.stdout) as { repos: Array<{ status: string }> })
+      .repos[0];
+
+    expect(outdatedEntry?.status).toBe("update-available");
+
+    const refreshed = await sb.runCli(["update", added.repoKey, "--json"]);
+
+    expect(refreshed.exitCode).toBe(0);
+
+    const refreshedVault = (await readVaultLock(sb.env)).repos[added.repoKey]!;
+
+    expect(refreshedVault.discoveryVersion).toBe(DISCOVERY_VERSION);
+    expect(Object.keys(refreshedVault.skills)).toHaveLength(8);
   });
 });

@@ -30,6 +30,7 @@ import {
   pickFromEligibleSkills,
   type SkillCatalogView,
 } from "./skill-match";
+import { formatAddScriptsWarnings, formatSkillFrontmatterWarnings } from "./warnings";
 import { errorMessage, loadWellKnownIndex } from "./well-known";
 
 export function resolveLocalRepoIdentity(
@@ -379,16 +380,11 @@ export async function addToVault(rawSource: string, options: AddToVaultOptions =
 
     const selectedDiscovered = fetched.skills.filter((s) => targetSkillNames.includes(s.name));
 
-    for (const s of selectedDiscovered) {
-      if (s.hasScripts)
-        warnings.push(
-          `Skill "${fetched.repoKey}#${s.name}" contains a scripts/ directory; inspect scripts with \`kask inspect ${fetched.repoKey}#${s.name}\`.`,
-        );
+    const scriptsSkillNames = selectedDiscovered.filter((s) => s.hasScripts).map((s) => s.name);
 
-      for (const warning of s.warnings)
-        if (!warning.startsWith("Skill contains a scripts/ directory"))
-          warnings.push(`Skill "${fetched.repoKey}#${s.name}": ${warning}`);
-    }
+    warnings.push(...formatAddScriptsWarnings(fetched.repoKey, scriptsSkillNames));
+
+    warnings.push(...formatSkillFrontmatterWarnings(fetched.repoKey, selectedDiscovered));
 
     return await withVaultLock(async () => {
       throwIfAborted(options.signal);

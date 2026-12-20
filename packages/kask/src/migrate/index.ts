@@ -48,6 +48,7 @@ interface MigrateItemPlan {
   description?: string;
   tags?: string[];
   hasNativeInvocationFeatures?: boolean;
+  warnings?: string[];
 }
 
 export interface MigrateReport {
@@ -281,6 +282,9 @@ export async function runMigrate(options: MigrateOptions = {}) {
               description: validation.parsed.frontmatter.description,
               tags: extractSkillTags(validation.parsed.frontmatter),
               hasNativeInvocationFeatures: validation.parsed.hasNativeInvocationFeatures,
+              ...(validation.frontmatterWarnings.length > 0
+                ? { warnings: validation.frontmatterWarnings }
+                : {}),
             });
 
             continue;
@@ -335,6 +339,9 @@ export async function runMigrate(options: MigrateOptions = {}) {
               destinationRepoKey: localRepoKey,
               matchedVaultSkillId: `${localRepoKey}#${skillName}`,
               reason: `Duplicate bytes already scheduled for import as "${localRepoKey}#${skillName}" in this batch.`,
+              ...(validation.frontmatterWarnings.length > 0
+                ? { warnings: validation.frontmatterWarnings }
+                : {}),
             });
 
             continue;
@@ -355,6 +362,9 @@ export async function runMigrate(options: MigrateOptions = {}) {
             description: validation.parsed.frontmatter.description,
             tags: extractSkillTags(validation.parsed.frontmatter),
             hasNativeInvocationFeatures: validation.parsed.hasNativeInvocationFeatures,
+            ...(validation.frontmatterWarnings.length > 0
+              ? { warnings: validation.frontmatterWarnings }
+              : {}),
           });
         }
       }

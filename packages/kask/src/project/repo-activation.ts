@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { formatCanonicalSkillId } from "../core/addressing";
 import { KaskError } from "../core/errors";
 import { getProjectSkillsDir } from "../core/paths";
-import { sanitizeSkillName } from "../core/spec";
+import { boundLockfileMemberDescription, sanitizeSkillName } from "../core/spec";
 import type {
   PackMemberRecord,
   ProjectPackEntry,
@@ -167,7 +167,7 @@ function activateRepoPack(
       previouslyPromotedNames.has(skill.name) &&
       !keptSkillIds.has(formatCanonicalSkillId(repoKey, skill.name)) &&
       !(strategy === "upstream" && skill.name === upstreamRouterSkill),
-    description: skill.description,
+    description: boundLockfileMemberDescription(skill.description),
   }));
 
   const packEntry: ProjectPackEntry = {

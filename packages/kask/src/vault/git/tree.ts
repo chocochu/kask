@@ -3,7 +3,7 @@ import { KaskError } from "../../core/errors";
 import { trimEndChar } from "../../core/text";
 
 export const MAX_DISCOVERY_DEPTH = 5;
-export const DISCOVERY_VERSION = 2;
+export const DISCOVERY_VERSION = 3;
 
 const ALWAYS_SKIP_DIRS = new Set([".git", "node_modules", ".crust", "__pycache__"]);
 const ROOT_BUILD_SKIP_DIRS = new Set(["dist", "target"]);

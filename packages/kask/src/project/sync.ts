@@ -4,6 +4,7 @@ import { computeTreeFileDiff } from "../core/digest";
 import { KaskError, throwIfAborted } from "../core/errors";
 import { getProjectLockPath, getScopeRoot, getTreeDir } from "../core/paths";
 import { reportProgress, runProgress, runStep } from "../core/progress";
+import { boundLockfileMemberDescription } from "../core/spec";
 import { hasTree, verifyTree } from "../core/store";
 import { getOwn } from "../schemas";
 import type { ProjectLock, RuntimeEnv } from "../types";
@@ -144,7 +145,7 @@ export async function syncProject(options?: {
                 member.treeDigest = vaultSkill.treeDigest;
                 member.commitSha = vaultSkill.commitSha;
                 member.sourcePath = vaultSkill.sourcePath;
-                member.description = vaultSkill.description;
+                member.description = boundLockfileMemberDescription(vaultSkill.description);
               }
             }
           }

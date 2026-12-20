@@ -8,7 +8,60 @@ import { trimChar, trimEndChar } from "./text";
 
 const SKILL_NAME_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_SKILL_NAME_LENGTH = 64;
-const MAX_SKILL_DESCRIPTION_LENGTH = 1024;
+export const MAX_SKILL_DESCRIPTION_LENGTH = 1024;
+const LONG_DESCRIPTION_WARNING_PREFIX = `SKILL.md frontmatter \`description\` exceeds ${MAX_SKILL_DESCRIPTION_LENGTH} characters (`;
+
+export function countCodePoints(text: string) {
+  let count = 0;
+
+  for (let i = 0; i < text.length; i += (text.codePointAt(i) ?? 0) > 0xffff ? 2 : 1) {
+    count += 1;
+  }
+
+  return count;
+}
+
+export function formatLongDescriptionWarning(length: number) {
+  return `${LONG_DESCRIPTION_WARNING_PREFIX}${length}); keep it to at most ${MAX_SKILL_DESCRIPTION_LENGTH} for strict Agent Skills compliance.`;
+}
+
+export function parseLongDescriptionWarningLength(warning: string) {
+  if (!warning.startsWith(LONG_DESCRIPTION_WARNING_PREFIX)) return undefined;
+
+  const endIdx = warning.indexOf(")", LONG_DESCRIPTION_WARNING_PREFIX.length);
+
+  if (endIdx === -1) return undefined;
+
+  const parsed = Number(warning.slice(LONG_DESCRIPTION_WARNING_PREFIX.length, endIdx));
+
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+export function truncateCodePoints(text: string, maxLength: number) {
+  if (countCodePoints(text) <= maxLength) return text;
+
+  const target = Math.max(0, maxLength - 3);
+  let count = 0;
+  let end = 0;
+
+  while (end < text.length && count < target) {
+    end += (text.codePointAt(end) ?? 0) > 0xffff ? 2 : 1;
+
+    count += 1;
+  }
+
+  return `${text.slice(0, end).trimEnd()}...`;
+}
+
+export function truncateSkillDescription(description: string) {
+  return truncateCodePoints(description, MAX_SKILL_DESCRIPTION_LENGTH);
+}
+
+export function boundLockfileMemberDescription(description: string) {
+  return countCodePoints(description) <= MAX_SKILL_DESCRIPTION_LENGTH
+    ? description
+    : truncateSkillDescription(description.replace(/\s+/g, " ").trim());
+}
 
 export function isValidSpecSkillName(name: string) {
   return (
@@ -179,15 +232,16 @@ export function parseSkillMarkdown(raw: string) {
   }
 
   let data: unknown;
+  const yamlInput = parts.rawFrontmatter.length > 0 ? `${parts.rawFrontmatter}\n` : "";
 
   try {
-    data = YAML.parse(parts.rawFrontmatter);
+    data = YAML.parse(yamlInput);
   } catch (err) {
     const recovered = recoverUnquotedColonScalars(parts.rawFrontmatter);
 
     if (recovered.fixedKeys.length > 0) {
       try {
-        data = YAML.parse(recovered.text);
+        data = YAML.parse(`${recovered.text}\n`);
 
         warnings.push(
           `SKILL.md frontmatter field(s) (${recovered.fixedKeys.join(", ")}) contain unquoted ": "; quote the value for strict YAML compliance.`,
@@ -226,12 +280,17 @@ export function parseSkillMarkdown(raw: string) {
     );
   }
 
-  if (typeof description !== "string" || description.trim() === "") {
+  const rawDescription = typeof description === "string" ? description : "";
+  const trimmedDescription = rawDescription.trim();
+
+  if (trimmedDescription === "") {
     errors.push("SKILL.md frontmatter requires a non-empty string `description` field.");
-  } else if (description.length > MAX_SKILL_DESCRIPTION_LENGTH) {
-    errors.push(
-      `SKILL.md frontmatter \`description\` exceeds ${MAX_SKILL_DESCRIPTION_LENGTH} characters (${description.length}).`,
-    );
+  } else {
+    const rawCodePoints = countCodePoints(rawDescription);
+
+    if (rawCodePoints > MAX_SKILL_DESCRIPTION_LENGTH) {
+      warnings.push(formatLongDescriptionWarning(rawCodePoints));
+    }
   }
 
   const native = detectNativeInvocationFeatures(record, parts.body);
@@ -239,7 +298,7 @@ export function parseSkillMarkdown(raw: string) {
   const frontmatter: SkillFrontmatter = {
     ...record,
     name: typeof name === "string" ? name : "",
-    description: typeof description === "string" ? description.trim() : "",
+    description: trimmedDescription,
   };
 
   const parsed: ParsedSkill = {

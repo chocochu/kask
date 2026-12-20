@@ -85,7 +85,7 @@ All 6 tools are exposed directly in `tools/list` with MCP annotations (`openWorl
 
 #### `vault_list`
 
-List skills stored in the local vault with compact summaries, `skillUri`, and tree digests (`readOnlyHint: true`).
+List skills stored in the local vault with compact summaries (descriptions bounded to 1,024 characters; use `vault_inspect` for the full text), `skillUri`, and tree digests (`readOnlyHint: true`).
 
 <TypeTable
   type={{
@@ -100,7 +100,7 @@ List skills stored in the local vault with compact summaries, `skillUri`, and tr
 
 Search vault skills by name, tags, description, repository, and `SKILL.md` body (`readOnlyHint: true`). Terms are OR-combined and ranked, so agents should pass every synonym and technology in one query (for example `react motion animation framer spring`). Metadata matches allow prefixes and small typos; body matches are exact terms with a lower weight.
 
-Each match includes `skillUri`, `matchedFields`, `matchedTerms`, and, when the body matched, a one-line `snippet` from `SKILL.md`. When `projectDir` is passed (and inside an allowed root), each match also carries `active` for skills already activated in that project.
+Each match includes a compact summary (descriptions bounded to 1,024 characters; use `vault_inspect` for the full text), `skillUri`, `matchedFields`, `matchedTerms`, and, when the body matched, a one-line `snippet` from `SKILL.md`. When `projectDir` is passed (and inside an allowed root), each match also carries `active` for skills already activated in that project.
 
 <TypeTable
   type={{

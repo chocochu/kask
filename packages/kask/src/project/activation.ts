@@ -3,7 +3,11 @@ import { join } from "node:path";
 import { formatCanonicalSkillId } from "../core/addressing";
 import { KaskError } from "../core/errors";
 import { getProjectSkillsDir } from "../core/paths";
-import { isValidSpecSkillName, sanitizeSkillName } from "../core/spec";
+import {
+  boundLockfileMemberDescription,
+  isValidSpecSkillName,
+  sanitizeSkillName,
+} from "../core/spec";
 import { getOwn } from "../schemas";
 import type {
   DeliveryMode,
@@ -94,7 +98,7 @@ export function activateSkill(ctx: ActivationContext, target: RepoTarget, skillN
         commitSha: skill.commitSha,
         treeDigest: skill.treeDigest,
         promoted: !options.intoPack,
-        description: skill.description,
+        description: boundLockfileMemberDescription(skill.description),
       };
 
       existingPack.members.push(member);
@@ -104,7 +108,7 @@ export function activateSkill(ctx: ActivationContext, target: RepoTarget, skillN
       member.sourcePath = skill.sourcePath;
       member.commitSha = skill.commitSha;
       member.treeDigest = skill.treeDigest;
-      member.description = skill.description;
+      member.description = boundLockfileMemberDescription(skill.description);
 
       if (!options.intoPack) member.promoted = true;
     }
@@ -145,7 +149,7 @@ export function activateSkill(ctx: ActivationContext, target: RepoTarget, skillN
           commitSha: skill.commitSha,
           treeDigest: skill.treeDigest,
           promoted: false,
-          description: skill.description,
+          description: boundLockfileMemberDescription(skill.description),
         },
       ],
       source: repoSource(repoRec),

@@ -126,8 +126,10 @@ export async function loadSkillFromDirectory(options: {
     return options.cache.get(options.immutableKey)!;
   }
 
-  const finish = (result: LoadSkillResult) => {
-    if (result.ok && options.immutableKey && options.cache) {
+  const fail = (reason: string) => ({ ok: false, reason }) satisfies LoadSkillResult;
+
+  const remember = (result: LoadSkillResult) => {
+    if (options.immutableKey && options.cache) {
       options.cache.set(options.immutableKey, result);
     }
 
@@ -136,7 +138,7 @@ export async function loadSkillFromDirectory(options: {
 
   const validated = await resolveValidatedRoot(options.dir, options.policy);
 
-  if (!validated.ok) return finish(validated);
+  if (!validated.ok) return validated;
 
   const { canonicalDir, allowedSymlinkDirs, allowProjectionDirLinks } = validated;
 
@@ -149,7 +151,7 @@ export async function loadSkillFromDirectory(options: {
   const manifestLstat = await lstat(manifestEntryPath).catch(() => null);
 
   if (!manifestLstat || (!manifestLstat.isFile() && !manifestLstat.isSymbolicLink())) {
-    return finish({ ok: false, reason: "SKILL.md is missing" });
+    return fail("SKILL.md is missing");
   }
 
   const manifestResolved = manifestLstat.isSymbolicLink()
@@ -157,7 +159,7 @@ export async function loadSkillFromDirectory(options: {
     : manifestEntryPath;
 
   if (!manifestResolved || !isAllowedTarget(manifestResolved)) {
-    return finish({ ok: false, reason: "SKILL.md target is outside allowed root" });
+    return fail("SKILL.md target is outside allowed root");
   }
 
   const manifestStat = manifestLstat.isSymbolicLink()
@@ -165,17 +167,17 @@ export async function loadSkillFromDirectory(options: {
     : manifestLstat;
 
   if (!manifestStat || !manifestStat.isFile()) {
-    return finish({ ok: false, reason: "SKILL.md is not a regular file" });
+    return fail("SKILL.md is not a regular file");
   }
 
   if (manifestStat.size > SKILL_LIMITS.bytes) {
-    return finish({ ok: false, reason: `SKILL.md exceeds ${SKILL_LIMITS.bytes} byte limit` });
+    return remember(fail(`SKILL.md exceeds ${SKILL_LIMITS.bytes} byte limit`));
   }
 
   const manifestBuf = await readFile(manifestResolved).catch(() => null);
 
   if (!manifestBuf) {
-    return finish({ ok: false, reason: "SKILL.md could not be read" });
+    return fail("SKILL.md could not be read");
   }
 
   const manifestBytes = new Uint8Array(
@@ -198,20 +200,20 @@ export async function loadSkillFromDirectory(options: {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
 
-    return finish({ ok: false, reason: message });
+    return remember({ ok: false, reason: message });
   }
 
   if (
     canonicalizeSkillUri(validatedManifest.uri) !== `${options.rootUri}/SKILL.md` ||
     validatedManifest.resources === "dynamic"
   ) {
-    return finish({ ok: false, reason: "skill URI does not match canonical manifest URI" });
+    return remember({ ok: false, reason: "skill URI does not match canonical manifest URI" });
   }
 
   const manifestMeta = validatedManifest.resources[0];
 
   if (!manifestMeta) {
-    return finish({ ok: false, reason: "manifest resource missing" });
+    return remember({ ok: false, reason: "manifest resource missing" });
   }
 
   const files = new Map<string, LoadedSkillFile>();
@@ -355,13 +357,13 @@ export async function loadSkillFromDirectory(options: {
   await visit(canonicalDir, "", allowProjectionDirLinks);
 
   if (abortedReason) {
-    return finish({ ok: false, reason: abortedReason });
+    return remember({ ok: false, reason: abortedReason });
   }
 
   const manifestFile = files.get(validatedManifest.uri);
 
   if (!manifestFile) {
-    return finish({ ok: false, reason: "SKILL.md not indexed" });
+    return fail("SKILL.md not indexed");
   }
 
   const resources = [...files.values()]
@@ -415,7 +417,7 @@ export async function loadSkillFromDirectory(options: {
     },
   };
 
-  return finish({ ok: true, loaded });
+  return remember({ ok: true, loaded });
 }
 
 export async function readVerifiedSkillFile(loaded: LoadedSkillDir, canonicalUri: string) {

@@ -35,6 +35,7 @@ kask use anthropics/skills --pack=generate
 - The public directory name defaults to `<owner>` when the repository name is literally `skills` or `agent-skills` and unambiguous, otherwise `<owner>-<repo>`. Well-known site sources are named after the site (e.g. `cloudflare`), and upstream packs take the upstream router skill's name. Override with `--name <custom>`.
 - If you already had individual flat skills active from that repo, `kask` keeps them **promoted** top-level so their prompt triggers (`/name`, `$name`, or `/skill:name`, depending on the agent) don't disappear—pass `--no-promote` to fold them inside the pack. A `--name` alias or `--manual` wrapper from that repo stays as its own top-level entry, and its skill joins the pack unpromoted.
 - If a sub-skill uses native invocation-only features (`context: fork`, `$ARGUMENTS` or positional `$1`/`$2`, or `` !`...` ``), `kask` warns and recommends keeping that skill flat/promoted.
+- Member descriptions longer than 1,024 characters are truncated in the router index while the member's `SKILL.md` in `kask-skills/<member>/` stays untouched.
 
 ### Upstream router pack (`--pack=upstream` / `--pack --pack-strategy upstream`)
 

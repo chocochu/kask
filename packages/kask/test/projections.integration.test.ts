@@ -358,4 +358,108 @@ describe("Phase 3: --manual wrappers and --pack=upstream", () => {
     ])
       expect(await computeTreeDigest(getTreeDir(d, sb.env))).toBe(d);
   });
+
+  test("bounds overlong member descriptions in generated and upstream router packs while preserving immutable trees", async () => {
+    const sb = await makeSandbox();
+
+    const longDesc = `Lead | section ${"z".repeat(1800)} trailing-marker`;
+
+    const fixture = await createBareGitSkillRepo(sb.root, "verbose-router-repo", [
+      {
+        path: "skills/ask-guide/SKILL.md",
+        content: makeSkillMd(
+          "ask-guide",
+          "Router for verbose-skill and compact-skill",
+          "Route verbose-skill and compact-skill.\n",
+        ),
+      },
+      {
+        path: "skills/compact-skill/SKILL.md",
+        content: makeSkillMd("compact-skill", "Compact summary", "# Compact\n"),
+      },
+      {
+        path: "skills/verbose-skill/SKILL.md",
+        content: makeSkillMd("verbose-skill", longDesc, "# Verbose\n"),
+      },
+    ]);
+
+    expect((await sb.runCli(["add", fixture.bareDir])).exitCode).toBe(0);
+
+    const proj = await sb.makeProject("verbose-proj", { git: true });
+
+    const run = (argv: string[]) => sb.runCli(argv, { cwd: proj });
+
+    expect(
+      (
+        await run([
+          "use",
+          "_local/verbose-router-repo",
+          "--pack=generate",
+          "--name",
+          "verbose-pack",
+        ])
+      ).exitCode,
+    ).toBe(0);
+
+    const genMd = await readFile(
+      join(proj, ".agents", "skills", "verbose-pack", "SKILL.md"),
+      "utf8",
+    );
+
+    expect(parseSkillMarkdown(genMd)).toMatchObject({ errors: [], warnings: [] });
+
+    const row = genMd.split("\n").find((line) => line.startsWith("| `verbose-skill` |")) ?? "";
+    const cell = row.split(" | ")[1] ?? "";
+
+    expect(cell).toContain("Lead \\| section");
+    expect(cell.endsWith("...")).toBe(true);
+    expect(cell.replaceAll("\\|", "|").length).toBeLessThanOrEqual(1024);
+    expect(cell).not.toContain("trailing-marker");
+
+    const packLock = JSON.parse(
+      await readFile(join(proj, ".agents", "skills-lock.json"), "utf8"),
+    ) as { entries: Array<{ members?: Array<{ name: string; description?: string }> }> };
+
+    const lockedVerbose = packLock.entries[0]?.members?.find((m) => m.name === "verbose-skill");
+
+    expect(lockedVerbose?.description?.length).toBeLessThanOrEqual(1024);
+    expect(lockedVerbose?.description?.endsWith("...")).toBe(true);
+
+    expect((await run(["unuse", "verbose-pack"])).exitCode).toBe(0);
+
+    expect((await run(["use", "_local/verbose-router-repo", "--pack=upstream"])).exitCode).toBe(0);
+
+    const upMd = await readFile(join(proj, ".agents", "skills", "ask-guide", "SKILL.md"), "utf8");
+
+    const upLine = upMd.split("\n").find((line) => line.startsWith("- `verbose-skill`: ")) ?? "";
+
+    expect(upLine).toContain("... — `./kask-skills/verbose-skill/SKILL.md`");
+    expect(upLine).not.toContain("trailing-marker");
+    expect(upLine.length).toBeLessThan(1100);
+
+    expect((await run(["use", "verbose-skill"])).exitCode).toBe(0);
+
+    const flatMd = await readFile(
+      join(proj, ".agents", "skills", "verbose-skill", "SKILL.md"),
+      "utf8",
+    );
+
+    expect(flatMd).toContain("trailing-marker");
+
+    const doc = JSON.parse((await run(["doctor", "--json"])).stdout) as {
+      ok: boolean;
+      issues: Array<{ category: string; severity: string; message: string }>;
+    };
+
+    expect(doc.ok).toBe(true);
+
+    expect(
+      doc.issues.some(
+        (i) =>
+          i.category === "spec" &&
+          i.severity === "warning" &&
+          i.message.includes("exceeds 1024 characters"),
+      ),
+    ).toBe(true);
+  });
 });

@@ -15,6 +15,7 @@ import { StdioJsonRpcClient } from "./stdio-rpc.test-utils";
 
 const BINARY_PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0xfe]);
 const SPRINGS_GUIDE = "# Spring Physics\n\nPrefer critically damped springs.\n";
+const VERBOSE_DESCRIPTION = `Detailed accessibility workflow ${"w".repeat(1400)} xylophone-trigger`;
 
 const MODERN_META = {
   "io.modelcontextprotocol/protocolVersion": "2026-07-28",
@@ -76,6 +77,14 @@ describe("Phase 2: Live stdio MCP server", () => {
           "# Legacy Meta",
           "",
         ].join("\n"),
+      },
+      {
+        path: "skills/verbose-guide/SKILL.md",
+        content: makeSkillMd(
+          "verbose-guide",
+          VERBOSE_DESCRIPTION,
+          "# Verbose Guide\n\nFull instructions live in the body.\n",
+        ),
       },
     ]);
 
@@ -234,16 +243,23 @@ describe("Phase 2: Live stdio MCP server", () => {
       isError?: boolean;
       structuredContent: {
         count: number;
-        skills: Array<{ name: string; repoKey: string; skillUri?: string }>;
+        skills: Array<{ name: string; repoKey: string; description: string; skillUri?: string }>;
       };
     };
 
     expect(vListRes.isError).toBeUndefined();
-    expect(vListRes.structuredContent.count).toBe(3);
+    expect(vListRes.structuredContent.count).toBe(4);
 
     const legacyEntry = vListRes.structuredContent.skills.find((s) => s.name === "legacy-meta")!;
 
     expect(legacyEntry.skillUri).toBeUndefined();
+
+    const verboseEntry = vListRes.structuredContent.skills.find((s) => s.name === "verbose-guide")!;
+
+    expect(verboseEntry.skillUri).toBeUndefined();
+    expect(verboseEntry.description.length).toBeLessThanOrEqual(1024);
+    expect(verboseEntry.description.endsWith("...")).toBe(true);
+    expect(verboseEntry.description).not.toContain("xylophone-trigger");
 
     const motionEntry = vListRes.structuredContent.skills.find((s) => s.name === "react-motion")!;
 
@@ -348,6 +364,59 @@ describe("Phase 2: Live stdio MCP server", () => {
 
     expect(vSearchRes.structuredContent.matches[0]?.name).toBe("rust-async");
     expect(vSearchRes.structuredContent.matches[0]?.skillUri).toMatch(/\/rust-async\/SKILL\.md$/);
+
+    const verboseSearch = await client.request("tools/call", {
+      name: "vault_search",
+      arguments: { query: "xylophone-trigger" },
+    });
+
+    const verboseSearchRes = verboseSearch.result as {
+      structuredContent: {
+        matches: Array<{
+          name: string;
+          description: string;
+          matchedTerms: string[];
+          skillUri?: string;
+        }>;
+      };
+    };
+
+    expect(verboseSearchRes.structuredContent.matches[0]?.name).toBe("verbose-guide");
+    expect(verboseSearchRes.structuredContent.matches[0]?.skillUri).toBeUndefined();
+
+    expect(verboseSearchRes.structuredContent.matches[0]?.description.length).toBeLessThanOrEqual(
+      1024,
+    );
+
+    expect(verboseSearchRes.structuredContent.matches[0]?.description.endsWith("...")).toBe(true);
+
+    const longTokenSearch = await client.request("tools/call", {
+      name: "vault_search",
+      arguments: { query: "wwww" },
+    });
+
+    const longTokenMatch = (
+      longTokenSearch.result as {
+        structuredContent: { matches: Array<{ name: string; matchedTerms: string[] }> };
+      }
+    ).structuredContent.matches.find((m) => m.name === "verbose-guide");
+
+    expect(longTokenMatch?.matchedTerms.length).toBeGreaterThan(0);
+
+    expect(longTokenMatch?.matchedTerms.every((term) => term.length <= 128)).toBe(true);
+
+    const verboseInspect = await client.request("tools/call", {
+      name: "vault_inspect",
+      arguments: { ref: "verbose-guide" },
+    });
+
+    const verboseInspectRes = verboseInspect.result as {
+      structuredContent: { name: string; description: string; skillUri?: string };
+    };
+
+    expect(verboseInspectRes.structuredContent.name).toBe("verbose-guide");
+    expect(verboseInspectRes.structuredContent.skillUri).toBeUndefined();
+    expect(verboseInspectRes.structuredContent.description).toBe(VERBOSE_DESCRIPTION);
 
     const vInspect = await client.request("tools/call", {
       name: "vault_inspect",

@@ -3,6 +3,7 @@ import { declareResult, defineCommand } from "crustjs";
 import { resolveVaultRef } from "../core/addressing";
 import { mapWithConcurrency } from "../core/concurrency";
 import { KaskError } from "../core/errors";
+import { truncateCodePoints, truncateSkillDescription } from "../core/spec";
 import { readProjectLock } from "../project/io";
 import { getOwn } from "../schemas";
 import type { RuntimeEnv } from "../types";
@@ -17,6 +18,7 @@ import { assertAllowedProjectDir } from "./boundary";
 import type { KaskSkillsService } from "./skills/source";
 
 const URI_CHECK_CONCURRENCY = 8;
+const MAX_MCP_MATCHED_TERM_LENGTH = 128;
 
 export function createVaultMcpTools(
   allowedRoots: ReadonlyArray<string>,
@@ -59,7 +61,7 @@ export function createVaultMcpTools(
               name: s.name,
               repoKey: s.repoKey,
               ...(skillUri !== undefined ? { skillUri } : {}),
-              description: s.description,
+              description: truncateSkillDescription(s.description),
               treeDigest: s.treeDigest,
               hasScripts: s.hasScripts,
               hasNativeInvocationFeatures: s.hasNativeInvocationFeatures,
@@ -141,10 +143,16 @@ export function createVaultMcpTools(
               name: m.name,
               repoKey: m.repoKey,
               ...(skillUri !== undefined ? { skillUri } : {}),
-              description: m.description,
+              description: truncateSkillDescription(m.description),
               score: m.score,
               matchedFields: m.matchedFields,
-              matchedTerms: m.matchedTerms,
+              matchedTerms: [
+                ...new Set(
+                  m.matchedTerms.map((term) =>
+                    truncateCodePoints(term, MAX_MCP_MATCHED_TERM_LENGTH),
+                  ),
+                ),
+              ],
               ...(m.snippet ? { snippet: m.snippet } : {}),
               ...(flags.projectDir ? { active: activeIds.has(m.id) } : {}),
               hasScripts: m.hasScripts,

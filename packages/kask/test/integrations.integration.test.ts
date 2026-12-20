@@ -336,4 +336,69 @@ describe("Phase 2: Inventory-first migrate", () => {
     expect(skillIds).toContain("_local/src#beta");
     expect(skillIds.some((id) => /^_local\/src-[0-9a-f]{6}#src$/.test(id))).toBe(true);
   });
+
+  test("surfaces frontmatter warnings when migrating skills with overlong descriptions", async () => {
+    const sb = await makeSandbox();
+
+    const longSkillDir = join(sb.home, ".agents", "skills", "verbose-migrated");
+
+    await mkdir(longSkillDir, { recursive: true });
+
+    const longMd = makeSkillMd("verbose-migrated", `Migrated ${"m".repeat(1400)}`);
+
+    await writeFile(join(longSkillDir, "SKILL.md"), longMd);
+
+    const proj = await sb.makeProject("migrate-warn-proj");
+
+    const dupSkillDir = join(proj, ".agents", "skills", "verbose-migrated");
+
+    await mkdir(dupSkillDir, { recursive: true });
+
+    await writeFile(join(dupSkillDir, "SKILL.md"), longMd);
+
+    for (let i = 1; i <= 5; i += 1) {
+      const extraDir = join(proj, ".agents", "skills", `extra-long-${i}`);
+
+      await mkdir(extraDir, { recursive: true });
+
+      await writeFile(
+        join(extraDir, "SKILL.md"),
+        makeSkillMd(`extra-long-${i}`, `Extra ${i} ${"e".repeat(1300)}`),
+      );
+    }
+
+    const dryJson = await sb.runCli(["migrate", "--dry-run", "--project", proj, "--json"]);
+
+    expect(dryJson.exitCode).toBe(0);
+
+    const items = (
+      JSON.parse(dryJson.stdout) as {
+        items: Array<{ name: string; scope: string; action: string; warnings?: string[] }>;
+      }
+    ).items;
+
+    const globalItem = items.find((i) => i.name === "verbose-migrated" && i.scope === "global");
+    const dupItem = items.find((i) => i.name === "verbose-migrated" && i.scope === "project");
+
+    expect(globalItem?.action).toBe("import-local");
+    expect(globalItem?.warnings?.[0]).toContain("exceeds 1024 characters");
+    expect(dupItem?.action).toBe("already-in-vault");
+    expect(dupItem?.warnings?.[0]).toContain("exceeds 1024 characters");
+
+    const dryHuman = await sb.runCli([
+      "migrate",
+      "--dry-run",
+      "--project",
+      proj,
+      "--include-external",
+    ]);
+
+    expect(dryHuman.exitCode).toBe(0);
+    expect(dryHuman.stdout).toContain("warning: verbose-migrated:");
+    expect(dryHuman.stdout).toContain("exceeds 1024 characters");
+
+    expect(dryHuman.stdout).toContain(
+      `kask migrate --dry-run --json --project ${proj} --include-external`,
+    );
+  });
 });

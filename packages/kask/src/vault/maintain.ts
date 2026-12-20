@@ -18,6 +18,7 @@ import { checkUpstreamHead, needsGitInventoryRefresh } from "./git/index";
 import { DISCOVERY_VERSION } from "./git/tree";
 import { evaluateTrust, isLocalFilesystemLocator } from "./pinned";
 import { detectInstalledRouterSkill } from "./skill-match";
+import { formatSkillFrontmatterWarnings, formatUpdateScriptsWarnings } from "./warnings";
 
 const CHECK_UPDATES_CONCURRENCY = 6;
 const UPDATE_VAULT_CONCURRENCY = 4;
@@ -350,6 +351,9 @@ export async function updateVault(
 
                 const repoUpdates: VaultSkillUpdateDiff[] = [];
                 const repoWarnings: string[] = [...fetched.discoveryWarnings];
+                const warningEntries: Array<{ name: string; warnings: ReadonlyArray<string> }> = [];
+                const newScripts: string[] = [];
+                const updatedScripts: string[] = [];
 
                 for (const name of Object.keys(nextSkills).sort()) {
                   const [prev, next, discovered] = [
@@ -358,14 +362,11 @@ export async function updateVault(
                     discoveredByName.get(name),
                   ];
 
-                  for (const warning of discovered?.warnings ?? [])
-                    if (!warning.startsWith("Skill contains a scripts/ directory"))
-                      repoWarnings.push(`Skill "${repoKey}#${name}": ${warning}`);
+                  if (discovered && discovered.warnings.length > 0)
+                    warningEntries.push({ name, warnings: discovered.warnings });
 
                   if (next.hasScripts && (!prev || prev.treeDigest !== next.treeDigest))
-                    repoWarnings.push(
-                      `Skill "${repoKey}#${name}" contains scripts/ (${prev ? "updated" : "new"}); review before syncing.`,
-                    );
+                    (prev ? updatedScripts : newScripts).push(name);
 
                   if (!prev) {
                     repoUpdates.push({
@@ -400,6 +401,15 @@ export async function updateVault(
                     });
                   }
                 }
+
+                repoWarnings.push(
+                  ...formatUpdateScriptsWarnings(repoKey, [
+                    ["new", newScripts],
+                    ["updated", updatedScripts],
+                  ]),
+                );
+
+                repoWarnings.push(...formatSkillFrontmatterWarnings(repoKey, warningEntries));
 
                 for (const name of Object.keys(repoRec.skills).sort()) {
                   if (Object.hasOwn(nextSkills, name)) continue;
