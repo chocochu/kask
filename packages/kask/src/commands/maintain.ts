@@ -15,6 +15,7 @@ import { readVaultLock } from "../vault/catalog";
 import { checkVaultUpdates, updateVault } from "../vault/maintain";
 import { removeFromVault } from "../vault/remove";
 import { upgradeCommand } from "./activate";
+import { completeVaultRefs, completeVaultRepos } from "./complete";
 import { buildVaultTargetChoices, canGuide, isJsonOutput, isTerminalSafeArg } from "./interactive";
 import { displayRepo, printVaultUpdateDiff, shortCommit } from "./output";
 import { vaultAutoCommand } from "./vault-auto";
@@ -30,6 +31,7 @@ export const outdatedCommand = defineCommand(
       .args({
         name: "repo",
         type: "string",
+        complete: (typed) => completeVaultRepos(typed),
         description: "Optional repository to check (defaults to all vault repos)",
       })
       .action(async ({ args, flags, ctx, signal }) => {
@@ -103,6 +105,7 @@ export const updateCommand = defineCommand(
       .args({
         name: "repo",
         type: "string",
+        complete: (typed) => completeVaultRepos(typed),
         description: "Optional repository to update (defaults to all vault repos)",
       })
       .flags({
@@ -192,6 +195,7 @@ export const removeCommand = defineCommand(
       .args({
         name: "ref",
         type: "string",
+        complete: (typed) => completeVaultRefs(typed),
         description:
           "Repository or skill reference to remove from vault (opens interactive picker if omitted in a terminal)",
       })

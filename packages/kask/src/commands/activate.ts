@@ -12,6 +12,7 @@ import { unuseTargets } from "../project/unuse";
 import { useTargets } from "../project/use";
 import type { RouterStrategy } from "../types";
 import { readVaultLock } from "../vault/catalog";
+import { completeActiveTargets, completeVaultTargets } from "./complete";
 import {
   buildVaultTargetChoices,
   canGuide,
@@ -63,6 +64,7 @@ export const useCommand = defineCommand(
         name: "targets",
         type: "string",
         variadic: true,
+        complete: (typed) => completeVaultTargets(typed),
         description:
           "Skill refs, repo refs, or @preset names to activate (opens interactive picker if omitted in a terminal)",
       })
@@ -235,6 +237,7 @@ export const unuseCommand = defineCommand(
         name: "targets",
         type: "string",
         variadic: true,
+        complete: (typed) => completeActiveTargets(typed),
         description:
           "Skill names, canonical IDs, or repo refs to deactivate (opens interactive picker if omitted in a terminal)",
       })

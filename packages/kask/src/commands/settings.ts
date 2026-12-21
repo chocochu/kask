@@ -1,6 +1,7 @@
 import { table } from "@crustjs/format";
 import { cyan, dim, green } from "@crustjs/style";
 import { defineCommand } from "crustjs";
+import type {} from "crustjs/completion";
 import { z } from "zod";
 
 import { getAgentCapability } from "../agents/capabilities";
@@ -14,11 +15,6 @@ import { PartialKaskConfigSchema } from "../schemas";
 import type { KaskConfig } from "../types";
 
 type Val = string | boolean | string[];
-
-const KEY_ARG = { name: "key", type: "string", required: true, description: "Config key" } as const;
-
-const bad = (msg: string, hint?: string) =>
-  new KaskError("INVALID_ARGS", msg, hint ? { hint } : undefined);
 
 const KEYS = [
   "vaultDir",
@@ -36,6 +32,27 @@ const KEYS = [
 ] as const;
 
 type Key = (typeof KEYS)[number];
+
+const WRITABLE_KEYS = KEYS.filter((key) => key !== "vaultDir");
+
+const GET_KEY_ARG = {
+  name: "key",
+  type: "string",
+  required: true,
+  complete: () => KEYS,
+  description: "Config key",
+} as const;
+
+const WRITE_KEY_ARG = {
+  name: "key",
+  type: "string",
+  required: true,
+  complete: () => WRITABLE_KEYS,
+  description: "Config key",
+} as const;
+
+const bad = (msg: string, hint?: string) =>
+  new KaskError("INVALID_ARGS", msg, hint ? { hint } : undefined);
 
 const LIST_KEYS = new Set<Key>(KEYS.filter((k) => /pinned|disabled|hosts|orgs|repos/.test(k)));
 
@@ -250,7 +267,7 @@ export const configCommand = defineCommand(
         ),
         defineCommand("get", { description: "Read a setting" }, (s) =>
           s
-            .args(KEY_ARG)
+            .args(GET_KEY_ARG)
             .action(async ({ args }) => {
               const key = resolveKey(args.key);
 
@@ -268,7 +285,7 @@ export const configCommand = defineCommand(
         ),
         defineCommand("set", { description: "Update a setting" }, (s) =>
           s
-            .args(KEY_ARG, VALS_ARG)
+            .args(WRITE_KEY_ARG, VALS_ARG)
             .flags({ empty: { type: "boolean", aliases: ["clear"], description: "Clear list" } })
             .action(({ args, flags }) => {
               const key = resolveKey(args.key, true);
@@ -290,7 +307,7 @@ export const configCommand = defineCommand(
         ),
         defineCommand("unset", { description: "Reset a setting to default" }, (s) =>
           s
-            .args(KEY_ARG)
+            .args(WRITE_KEY_ARG)
             .action(({ args }) => {
               const key = resolveKey(args.key, true);
 

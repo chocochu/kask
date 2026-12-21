@@ -118,6 +118,15 @@ For PowerShell, kask doesn't edit your profile: it prints the line to add to `$P
 
 When its output is piped, `kask completion <shell>` prints the script instead, and `kask completion --help` shows the line to add by hand for each shell. `--output-dir <path>` writes every shell's script into a directory instead. `kask implode` removes what `kask completion` added.
 
+Tab completion dynamically reads local `~/.kask/` and project files with no network calls:
+
+- `kask use`: vault skills, repositories, and `@presets`
+- `kask inspect`, `remove`, `list`, `update`, `outdated`, `preset`: matching vault skills, repositories, owners, or preset names
+- `kask unuse`: active skills, router packs, or pack members (respecting `-g`/`--global`, `--project`, `--from-pack`, and `--unpromote`)
+- `kask config` and `kask agents`: config keys and adapter IDs
+
+Existing `kask completion --write` loaders evaluate the script at shell startup and pick up updates automatically on the next session; manually saved static scripts (for example from `--output-dir`) should be regenerated.
+
 ## Customizing Vault Location
 
 By default, `kask` stores downloaded skills, snapshots, and config in `~/.kask/`. Override that path with `KASK_HOME`:

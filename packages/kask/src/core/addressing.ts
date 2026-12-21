@@ -58,6 +58,26 @@ export type ParsedSource =
       skillName: string;
     };
 
+function gitSource(
+  host: string,
+  owner: string,
+  repo: string,
+  locator: string,
+  ref?: string,
+  skillName?: string,
+) {
+  return {
+    kind: "git",
+    repoKey: `${host}/${owner}/${repo}`,
+    host,
+    owner,
+    repo,
+    locator,
+    ...(ref !== undefined ? { ref } : {}),
+    ...(skillName !== undefined ? { skillName } : {}),
+  } satisfies ParsedSource;
+}
+
 function stripGitSuffix(name: string) {
   return name.endsWith(".git") ? name.slice(0, -4) : name;
 }
@@ -107,18 +127,10 @@ function splitRefSuffix(base: string) {
   return { target, ref };
 }
 
+const LOCAL_PATH_RE = /^(?:\.\.?\/|\.\.?$|\/|~[/\\]|file:\/\/|[a-zA-Z]:[\\/])/;
+
 function isLocalPathSpec(base: string) {
-  return (
-    base.startsWith("./") ||
-    base.startsWith("../") ||
-    base === "." ||
-    base === ".." ||
-    base.startsWith("/") ||
-    base.startsWith("~/") ||
-    base.startsWith("~\\") ||
-    base.startsWith("file://") ||
-    /^[a-zA-Z]:[\\/]/.test(base)
-  );
+  return LOCAL_PATH_RE.test(base);
 }
 
 export function parseAddress(rawInput: string, options?: { cwd?: string; env?: RuntimeEnv }) {
@@ -185,18 +197,8 @@ export function parseAddress(rawInput: string, options?: { cwd?: string; env?: R
     if (user && rawHost && owner && rawRepo) {
       const host = rawHost.toLowerCase();
       const repo = stripGitSuffix(rawRepo);
-      const locator = `${user}@${host}:${owner}/${repo}.git`;
 
-      return {
-        kind: "git",
-        repoKey: `${host}/${owner}/${repo}`,
-        host,
-        owner,
-        repo,
-        locator,
-        ...(ref !== undefined ? { ref } : {}),
-        ...(skillName !== undefined ? { skillName } : {}),
-      } satisfies ParsedSource;
+      return gitSource(host, owner, repo, `${user}@${host}:${owner}/${repo}.git`, ref, skillName);
     }
   }
 
@@ -242,16 +244,7 @@ export function parseAddress(rawInput: string, options?: { cwd?: string; env?: R
 
     const cleanUrl = `${url.protocol}//${userInfo}${url.host}/${owner}/${repo}.git`;
 
-    return {
-      kind: "git",
-      repoKey: `${host}/${owner}/${repo}`,
-      host,
-      owner,
-      repo,
-      locator: cleanUrl,
-      ...(ref !== undefined ? { ref } : {}),
-      ...(skillName !== undefined ? { skillName } : {}),
-    } satisfies ParsedSource;
+    return gitSource(host, owner, repo, cleanUrl, ref, skillName);
   }
 
   if (!base.includes("/") && skillName) {
@@ -298,16 +291,14 @@ export function parseAddress(rawInput: string, options?: { cwd?: string; env?: R
       } satisfies ParsedSource;
     }
 
-    return {
-      kind: "git",
-      repoKey: `github.com/${owner}/${repo}`,
-      host: "github.com",
+    return gitSource(
+      "github.com",
       owner,
       repo,
-      locator: `https://github.com/${owner}/${repo}.git`,
-      ...(ref !== undefined ? { ref } : {}),
-      ...(skillName !== undefined ? { skillName } : {}),
-    } satisfies ParsedSource;
+      `https://github.com/${owner}/${repo}.git`,
+      ref,
+      skillName,
+    );
   }
 
   if (parts.length >= 3) {
@@ -323,16 +314,7 @@ export function parseAddress(rawInput: string, options?: { cwd?: string; env?: R
       const repo = stripGitSuffix(last);
       const owner = parts.slice(1, -1).join("/");
 
-      return {
-        kind: "git",
-        repoKey: `${host}/${owner}/${repo}`,
-        host,
-        owner,
-        repo,
-        locator: `https://${host}/${owner}/${repo}.git`,
-        ...(ref !== undefined ? { ref } : {}),
-        ...(skillName !== undefined ? { skillName } : {}),
-      } satisfies ParsedSource;
+      return gitSource(host, owner, repo, `https://${host}/${owner}/${repo}.git`, ref, skillName);
     }
 
     throw new KaskError("INVALID_REF", `Invalid reference "${raw}".`, {
@@ -349,12 +331,46 @@ interface ResolvedVaultTarget {
   skillName?: string;
 }
 
+function parseExactVaultKey(rawRef: string, vault: VaultLock) {
+  const trimmed = rawRef.trim();
+
+  if (!trimmed || trimmed.startsWith("@")) return null;
+
+  const { base, skillName } = splitSkillFragment(trimmed);
+  const exactRepo = getOwn(vault.repos, base);
+
+  if (!exactRepo) return null;
+
+  return {
+    kind: "git",
+    repoKey: base,
+    host: exactRepo.host,
+    owner: exactRepo.owner,
+    repo: exactRepo.repo,
+    locator: exactRepo.source,
+    ...(skillName !== undefined ? { skillName } : {}),
+  } satisfies ParsedSource;
+}
+
 export function resolveVaultRef(
   rawRef: string,
   vault: VaultLock,
   options?: { cwd?: string; env?: RuntimeEnv },
 ) {
-  let parsed: ParsedSource = parseAddress(rawRef, options);
+  let parsed: ParsedSource;
+
+  try {
+    parsed = parseAddress(rawRef, options);
+  } catch (err) {
+    const fallback =
+      err instanceof KaskError && err.code === "INVALID_REF"
+        ? parseExactVaultKey(rawRef, vault)
+        : null;
+
+    if (!fallback) throw err;
+
+    parsed = fallback;
+  }
 
   if (
     parsed.kind === "well-known" &&
@@ -374,16 +390,14 @@ export function resolveVaultRef(
   }
 
   if (parsed.kind === "shorthand") {
-    const matches: Array<{ repoKey: string; skillName: string }> = [];
+    const matches: string[] = [];
 
     for (const [repoKey, repoRec] of Object.entries(vault.repos)) {
       if (parsed.ownerHint && repoRec.owner !== parsed.ownerHint && repoKey !== parsed.ownerHint) {
         continue;
       }
 
-      if (getOwn(repoRec.skills, parsed.skillName)) {
-        matches.push({ repoKey, skillName: parsed.skillName });
-      }
+      if (getOwn(repoRec.skills, parsed.skillName)) matches.push(repoKey);
     }
 
     if (matches.length === 0 && !parsed.ownerHint) {
@@ -397,26 +411,18 @@ export function resolveVaultRef(
           skillName: parsed.skillName,
         } satisfies ResolvedVaultTarget;
       }
-
-      throw new KaskError("NOT_FOUND", `Skill "${rawRef}" was not found in the local vault.`, {
-        hint: VAULT_MISS_HINT,
-      });
     }
 
-    if (matches.length === 1) {
-      const match = matches[0];
-
-      if (match) {
-        return {
-          kind: "skill",
-          repoKey: match.repoKey,
-          skillName: match.skillName,
-        } satisfies ResolvedVaultTarget;
-      }
+    if (matches.length === 1 && matches[0]) {
+      return {
+        kind: "skill",
+        repoKey: matches[0],
+        skillName: parsed.skillName,
+      } satisfies ResolvedVaultTarget;
     }
 
     if (matches.length > 1) {
-      const candidates = matches.map((m) => `${m.repoKey}#${m.skillName}`).sort();
+      const candidates = matches.map((repoKey) => `${repoKey}#${parsed.skillName}`).sort();
 
       throw new KaskError(
         "AMBIGUOUS_REF",

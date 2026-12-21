@@ -17,6 +17,7 @@ import {
   inspectVaultSkill,
   searchVaultSkills,
 } from "../vault/query";
+import { completeVaultGroups, completeVaultSkills } from "./complete";
 import { canGuide, truncateHint } from "./interactive";
 import { displayPath, displayRepo, formatRows, plural } from "./output";
 
@@ -57,6 +58,7 @@ export const listCommand = defineCommand(
       .args({
         name: "group",
         type: "string",
+        complete: (typed) => completeVaultGroups(typed),
         description: "Optional repository or owner filter",
       })
       .action(async ({ args }) => {
@@ -241,6 +243,7 @@ export const inspectCommand = defineCommand(
       .args({
         name: "ref",
         type: "string",
+        complete: (typed) => completeVaultSkills(typed),
         description:
           "Skill reference (<owner>/<repo>#<skill> or unambiguous shorthand; opens interactive picker if omitted in a terminal)",
       })

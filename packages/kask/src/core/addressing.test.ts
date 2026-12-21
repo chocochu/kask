@@ -395,6 +395,53 @@ describe("Canonical addressing", () => {
     expect(() => resolveVaultRef(`${httpsKey}#constructor`, bothVault)).toThrow(/is not installed/);
   });
 
+  test("resolves exact vault keys whose host has no dot (e.g. SSH config aliases)", () => {
+    const sshRepoKey = "github-work/acme/priv";
+
+    const sshVault = {
+      version: 1 as const,
+      repos: {
+        [sshRepoKey]: {
+          source: "git@github-work:acme/priv.git",
+          sourceType: "git" as const,
+          host: "github-work",
+          owner: "acme",
+          repo: "priv",
+          ref: "main",
+          selection: "all" as const,
+          availableSkills: ["deploy"],
+          skills: {
+            deploy: {
+              name: "deploy",
+              sourcePath: "skills/deploy",
+              commitSha: "aaa",
+              treeDigest: `sha256:${"a".repeat(64)}`,
+              description: "Deploy skill",
+              hasScripts: false,
+              hasNativeInvocationFeatures: false,
+              installedAt: "2026-01-01T00:00:00Z",
+              updatedAt: "2026-01-01T00:00:00Z",
+            },
+          },
+        },
+      },
+    };
+
+    expect(resolveVaultRef(sshRepoKey, sshVault)).toEqual({ kind: "repo", repoKey: sshRepoKey });
+
+    expect(resolveVaultRef(`${sshRepoKey}#deploy`, sshVault)).toEqual({
+      kind: "skill",
+      repoKey: sshRepoKey,
+      skillName: "deploy",
+    });
+
+    expect(() => resolveVaultRef(`${sshRepoKey}#missing`, sshVault)).toThrow(/is not installed/);
+
+    expect(() => resolveVaultRef(`${sshRepoKey}#`, sshVault)).toThrow(/Empty skill name/);
+
+    expect(() => resolveVaultRef("unknown-host/acme/priv", sshVault)).toThrow(/Invalid reference/);
+  });
+
   test("keeps repository URLs as git and rejects refs or unsafe paths on well-known sources", () => {
     expect(parseAddress("https://gitlab.com/org/repo").kind).toBe("git");
 

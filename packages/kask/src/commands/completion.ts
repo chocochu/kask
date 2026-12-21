@@ -3,7 +3,15 @@ import { join, resolve } from "node:path";
 
 import { confirm, select } from "@crustjs/prompts";
 import { dim, green } from "@crustjs/style";
-import { type CommandSnapshot, defineCommand, defineExtension } from "crustjs";
+import {
+  type ArgDef,
+  type CommandSnapshot,
+  CrustError,
+  defineCommand,
+  defineExtension,
+  type FlagDef,
+  type OwnedKeyCheckContext,
+} from "crustjs";
 import {
   renderBashCompletion,
   renderFishCompletion,
@@ -14,6 +22,7 @@ import {
 import { KaskError } from "../core/errors";
 import { COMPLETION_LOADERS, planCompletion } from "../setup/completion";
 import { detectUserShell } from "../setup/shell";
+import { runWithCompletionContext } from "./complete";
 import { canGuide } from "./interactive";
 import { homePath } from "./output";
 
@@ -21,11 +30,90 @@ const SHELLS = ["bash", "zsh", "fish", "powershell"] as const;
 
 type Shell = (typeof SHELLS)[number];
 
+const CHOICE_VALUE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.+:@/-]*$/;
+
+function replaceExact(source: string, search: string, replacement: string, label: string) {
+  if (!source.includes(search)) {
+    throw new Error(`Failed to patch ${label} in generated completion script.`);
+  }
+
+  return source.replaceAll(search, replacement);
+}
+
+async function renderBash(root: CommandSnapshot) {
+  let script = await renderBashCompletion(root);
+
+  script = replaceExact(script, "*[!=:]*", "*[!=:@]*", "bash word-join characters");
+
+  script = replaceExact(
+    script,
+    '_init_completion -n "=:"',
+    '_init_completion -n "=:@"',
+    "bash _init_completion wordbreaks",
+  );
+
+  if (script.includes(" __complete -- ")) {
+    script = replaceExact(
+      script,
+      ' __complete -- "$3" "$2" 2>/dev/null)"',
+      ' __complete -- "$3" "$2" "${words[@]:1:cword-1}" 2>/dev/null)"',
+      "bash context forwarding",
+    );
+  }
+
+  return script;
+}
+
+async function renderZsh(root: CommandSnapshot) {
+  let script = await renderZshCompletion(root);
+
+  if (script.includes(" __complete -- ")) {
+    script = replaceExact(
+      script,
+      ' __complete -- "$1" "${(Q)PREFIX}" 2>/dev/null)"})',
+      ' __complete -- "$1" "${(Q)PREFIX}" "${(@Q)words[1,CURRENT-1]}" 2>/dev/null)"})',
+      "zsh context forwarding",
+    );
+  }
+
+  return script;
+}
+
+async function renderFish(root: CommandSnapshot) {
+  let script = await renderFishCompletion(root);
+
+  if (script.includes("(commandline -ct) 2>/dev/null)")) {
+    script = replaceExact(
+      script,
+      "(commandline -ct) 2>/dev/null)",
+      '"$(commandline -ct)" (commandline -xpc) 2>/dev/null)',
+      "fish context forwarding",
+    );
+  }
+
+  return script;
+}
+
+async function renderPowerShell(root: CommandSnapshot) {
+  let script = await renderPowerShellCompletion(root);
+
+  if (script.includes("'__complete' '--'")) {
+    script = replaceExact(
+      script,
+      "'__complete' '--' $def.Complete \"$word\" 2>$null",
+      "'__complete' '--' $def.Complete \"$word\" @words 2>$null",
+      "powershell context forwarding",
+    );
+  }
+
+  return script;
+}
+
 const SCRIPTS = {
-  bash: { file: (bin: string) => bin, render: renderBashCompletion },
-  zsh: { file: (bin: string) => `_${bin}`, render: renderZshCompletion },
-  fish: { file: (bin: string) => `${bin}.fish`, render: renderFishCompletion },
-  powershell: { file: (bin: string) => `${bin}.ps1`, render: renderPowerShellCompletion },
+  bash: { file: (bin: string) => bin, render: renderBash },
+  zsh: { file: (bin: string) => `_${bin}`, render: renderZsh },
+  fish: { file: (bin: string) => `${bin}.fish`, render: renderFish },
+  powershell: { file: (bin: string) => `${bin}.ps1`, render: renderPowerShell },
 } satisfies Record<Shell, unknown>;
 
 const POWERSHELL_LOADER = "kask completion powershell | Out-String | Invoke-Expression";
@@ -45,6 +133,122 @@ const indent = (text: string) =>
     .join("\n");
 
 const completionLines = new WeakMap<object, ReadonlyArray<string>>();
+
+function validateCompleteArg({ definition, name, commandPath }: OwnedKeyCheckContext<ArgDef>) {
+  if (typeof definition.complete !== "function") {
+    throw new CrustError(
+      "DEFINITION",
+      `Argument "<${name}>" of command "${commandPath}" must set "complete" to a function`,
+      { subject: "argument", name, reason: "invalid-owned-key" },
+    );
+  }
+}
+
+function validateCompleteFlag({ definition, name, commandPath }: OwnedKeyCheckContext<FlagDef>) {
+  if (
+    definition.type === "boolean" ||
+    definition.type === "count" ||
+    definition.type === "exclusive"
+  ) {
+    throw new CrustError(
+      "DEFINITION",
+      `Flag "--${name}" of command "${commandPath}" cannot use "complete": "${definition.type}" flags do not take a value`,
+      { subject: "flag", name, reason: "invalid-owned-key" },
+    );
+  }
+
+  if (typeof definition.complete !== "function") {
+    throw new CrustError(
+      "DEFINITION",
+      `Flag "--${name}" of command "${commandPath}" must set "complete" to a function`,
+      { subject: "flag", name, reason: "invalid-owned-key" },
+    );
+  }
+}
+
+function choiceCompleter(choices: ReadonlyArray<string> | undefined) {
+  return choices?.every((value) => CHOICE_VALUE_PATTERN.test(value)) === false
+    ? () => choices
+    : undefined;
+}
+
+function completerAt(root: CommandSnapshot, address: string) {
+  const [, ...path] = address.split(" ");
+  const target = path.pop() ?? "";
+  let current: CommandSnapshot | undefined = root;
+
+  for (const segment of path) {
+    current =
+      current && Object.hasOwn(current.subCommands, segment)
+        ? current.subCommands[segment]
+        : undefined;
+  }
+
+  if (!current) return undefined;
+
+  if (!target.startsWith("--")) {
+    const arg = current.args.find((item) => item.name === target);
+
+    return arg?.complete ?? choiceCompleter(arg?.choices);
+  }
+
+  const flagName = target.slice(2);
+
+  for (const [key, flag] of Object.entries(current.flags)) {
+    if (key === flagName) {
+      return flag.complete ?? choiceCompleter(flag.choices);
+    }
+
+    if (flag.type === "exclusive" && flag.flags && Object.hasOwn(flag.flags, flagName)) {
+      const member = flag.flags[flagName];
+
+      return member?.complete ?? choiceCompleter(member?.choices);
+    }
+  }
+
+  return undefined;
+}
+
+const completeCommand = defineCommand(
+  "__complete",
+  {
+    description: "Print the values of a complete function, one per line",
+    hidden: true,
+  },
+  (cmd) =>
+    cmd
+      .args(
+        {
+          name: "address",
+          type: "string",
+          required: true,
+        },
+        {
+          name: "rest",
+          type: "string",
+          variadic: true,
+        },
+      )
+      .action(async ({ args, rootCommand, stdout }) => {
+        const completer = completerAt(rootCommand, args.address);
+
+        if (!completer) return;
+
+        const [word = "", ...context] = args.rest;
+
+        const values = await runWithCompletionContext(context, () => completer(word));
+
+        const seen = new Set<string>();
+
+        for (const value of values ?? []) {
+          if (!value || /[\r\n\t]/.test(value) || seen.has(value)) continue;
+
+          seen.add(value);
+
+          stdout(value);
+        }
+      }),
+);
 
 const completionCommand = defineCommand(
   "completion",
@@ -202,11 +406,16 @@ const completionCommand = defineCommand(
       }),
 );
 
-export const completion = defineExtension("kask:completion").factory((ext) =>
-  ext.add(completionCommand).build(async ({ snapshot }) =>
-    (await renderAll(snapshot)).map((file) => ({
-      ...file,
-      path: `completions/${file.path}`,
-    })),
-  ),
-);
+export const completion = defineExtension("kask:completion")
+  .owns({
+    args: { complete: validateCompleteArg },
+    flags: { complete: validateCompleteFlag },
+  })
+  .factory((ext) =>
+    ext.add(completionCommand, completeCommand).build(async ({ snapshot }) =>
+      (await renderAll(snapshot)).map((file) => ({
+        ...file,
+        path: `completions/${file.path}`,
+      })),
+    ),
+  );

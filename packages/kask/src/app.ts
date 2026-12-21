@@ -85,6 +85,7 @@ const UPDATE_NOTIFIER_SILENT_COMMANDS = new Set([
   "self-update",
   "implode",
   "completion",
+  "__complete",
   "help",
 ]);
 

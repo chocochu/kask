@@ -9,6 +9,7 @@ import { captureExecute } from "crustjs/testing";
 
 import { readConfig } from "../core/config";
 import { PartialKaskConfigSchema } from "../schemas";
+import { completion } from "./completion";
 import { configCommand } from "./settings";
 
 const tempDirs: string[] = [];
@@ -28,11 +29,15 @@ async function makeCfgEnv(name = "kask-home") {
   await mkdir(env.KASK_HOME, { recursive: true });
 
   const run = (argv: string[], raw = false) =>
-    captureExecute(new Crust("kask").extend(json()).add(configCommand), ["config", ...argv], {
-      cwd: root,
-      env,
-      raw,
-    });
+    captureExecute(
+      new Crust("kask").extend(json()).extend(completion()).add(configCommand),
+      ["config", ...argv],
+      {
+        cwd: root,
+        env,
+        raw,
+      },
+    );
 
   return { kaskHome: env.KASK_HOME, env, run };
 }

@@ -104,6 +104,7 @@ describe("updateNotifier extension", () => {
       { argv: ["hook-reroute", "--command", "npx skills add a/b"], isTTY: true },
       { argv: ["setup", "--shell", "zsh"], isTTY: true },
       { argv: ["completion", "zsh"], isTTY: true },
+      { argv: ["__complete", "--", "kask use targets", ""], isTTY: true },
       { argv: ["implode", "--dry-run"], isTTY: true },
       { argv: ["help"], isTTY: true },
       { argv: ["list"], isTTY: false },

@@ -12,6 +12,7 @@ import { formatTerminalIdentifier } from "../core/text";
 import { getOwn } from "../schemas";
 import { readVaultLock } from "../vault/catalog";
 import { useCommand } from "./activate";
+import { completePresetNames, completeVaultRefs } from "./complete";
 import {
   buildVaultTargetChoices,
   canGuide,
@@ -83,12 +84,14 @@ const presetSetCommand = defineCommand(
           type: "string",
           required: true,
           prompt: "Preset name (without @)",
+          complete: (typed) => completePresetNames(typed),
           description: "Preset name (without leading @)",
         },
         {
           name: "targets",
           type: "string",
           variadic: true,
+          complete: (typed) => completeVaultRefs(typed),
           description:
             "Skill or repository references to include in the preset (opens interactive picker if omitted in a terminal)",
         },
@@ -182,6 +185,7 @@ const presetRemoveCommand = defineCommand(
       .args({
         name: "name",
         type: "string",
+        complete: (typed) => completePresetNames(typed),
         description:
           "Preset name (without leading @; opens interactive picker if omitted in a terminal)",
       })

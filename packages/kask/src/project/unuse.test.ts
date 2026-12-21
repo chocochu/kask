@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { createTestSandbox, makeSkillMd, type TestSandbox } from "../../test/sandbox.test-utils";
 import { addToVault } from "../vault/add";
+import { readVaultLock, writeVaultLock } from "../vault/catalog";
 import { readProjectLock } from "./io";
 import { unuseTargets } from "./unuse";
 import { useTargets } from "./use";
@@ -116,12 +117,90 @@ describe("unuseTargets with a pack member that also has a top-level entry", () =
       },
       hint: "Run one of: `kask unuse _local/other#alpha`, `kask unuse _local/repo#alpha`.",
     });
+  });
+
+  test("exact publicName resolves unambiguously when another skill is aliased with --name", async () => {
+    const { env, projectDir, state } = await setup();
+
+    await unuseTargets(["_local/repo"], { projectDir, env });
+
+    await useTargets(["_local/other#alpha"], { projectDir, name: "other-alpha", env });
+
+    await useTargets(["_local/repo#alpha"], { projectDir, env });
+
+    const res = await unuseTargets(["alpha"], { projectDir, env });
+
+    expect(res.deactivated).toEqual(["_local/repo#alpha"]);
+
+    expect(await state()).toEqual({
+      dirs: ["other-alpha"],
+      entries: [["other-alpha", "_local/other#alpha"]],
+    });
+  });
+
+  test("--from-pack and --unpromote ignore standalone skills and only target pack members", async () => {
+    const { env, projectDir, state } = await setup();
+
+    await unuseTargets(["_local/repo"], { projectDir, env });
+
+    await useTargets(["_local/other#alpha"], { projectDir, env });
+
+    expect(
+      await unuseTargets(["alpha"], { projectDir, fromPack: true, env }).catch((e: unknown) => e),
+    ).toMatchObject({ code: "NOT_FOUND" });
+
+    expect(
+      await unuseTargets(["alpha"], { projectDir, unpromote: true, env }).catch((e: unknown) => e),
+    ).toMatchObject({ code: "NOT_FOUND" });
+
+    expect(await state()).toEqual({
+      dirs: ["alpha"],
+      entries: [["alpha", "_local/other#alpha"]],
+    });
+
+    await useTargets(["_local/repo"], { projectDir, pack: true, env });
+
+    await useTargets(["_local/other"], { projectDir, pack: true, env });
 
     expect(
       await unuseTargets(["alpha"], { projectDir, fromPack: true, env }).catch((e: unknown) => e),
     ).toMatchObject({
       code: "AMBIGUOUS_REF",
-      hint: "Run one of: `kask unuse _local/other#alpha`, `kask unuse _local/repo#alpha --from-pack`.",
+      hint: "Run one of: `kask unuse _local/other#alpha --from-pack`, `kask unuse _local/repo#alpha --from-pack`.",
     });
+  });
+
+  test("deactivates dotless-host SSH alias repos and their pack members", async () => {
+    const { env, projectDir } = await setup();
+
+    const vault = await readVaultLock(env);
+
+    const sshKey = "github-work/acme/priv";
+    const srcRec = vault.repos["_local/repo"]!;
+
+    vault.repos[sshKey] = {
+      ...srcRec,
+      source: "git@github-work:acme/priv.git",
+      sourceType: "git",
+      host: "github-work",
+      owner: "acme",
+      repo: "priv",
+    };
+
+    await writeVaultLock(vault, env);
+
+    await useTargets([sshKey], { projectDir, pack: true, name: "work-pack", env });
+
+    const memberRes = await unuseTargets([`${sshKey}#alpha`], {
+      projectDir,
+      fromPack: true,
+      env,
+    });
+
+    expect(memberRes.deactivated).toEqual([`${sshKey}#alpha (removed from pack)`]);
+
+    const packRes = await unuseTargets([sshKey], { projectDir, env });
+
+    expect(packRes.deactivated).toEqual([sshKey]);
   });
 });

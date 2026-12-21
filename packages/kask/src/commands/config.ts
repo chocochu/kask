@@ -9,6 +9,7 @@ import { inspectAgents } from "../agents/detect";
 import { readConfig, updateConfig } from "../core/config";
 import { KaskError } from "../core/errors";
 import { runStep } from "../core/progress";
+import { completeAdapterAgents, completeDisabledAgents, completePinnedAgents } from "./complete";
 import { canGuide } from "./interactive";
 import { homePath } from "./output";
 
@@ -33,21 +34,25 @@ export const agentsCommand = defineCommand(
         pin: {
           type: "string",
           multiple: true,
+          complete: () => completeAdapterAgents(),
           description: "Pin project or global-only adapter ID(s) to always receive adapter links",
         },
         unpin: {
           type: "string",
           multiple: true,
+          complete: (typed) => completePinnedAgents(typed),
           description: "Remove agent ID(s) from pinned list",
         },
         disable: {
           type: "string",
           multiple: true,
+          complete: () => completeAdapterAgents(),
           description: "Disable detected agent ID(s)",
         },
         enable: {
           type: "string",
           multiple: true,
+          complete: (typed) => completeDisabledAgents(typed),
           description: "Re-enable previously disabled agent ID(s)",
         },
         mode: {

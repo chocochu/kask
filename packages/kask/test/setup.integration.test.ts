@@ -1,10 +1,18 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { lstat, mkdir, readdir, readFile, readlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readdir, readFile, readlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { parse as parseJsonc } from "jsonc-parser/lib/esm/main.js";
 
-import { createTestSandbox, makeSkillMd, type TestSandbox } from "./sandbox.test-utils";
+import {
+  createBareGitSkillRepo,
+  createTestSandbox,
+  makeSkillMd,
+  type TestSandbox,
+} from "./sandbox.test-utils";
+
+const CLI_SOURCE_ENTRY = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 
 const sandboxes: TestSandbox[] = [];
 
@@ -466,6 +474,196 @@ describe("completion", () => {
     expect((await sb.runCli(["completion", "zsh", "--write"])).stdout).toContain("already set up");
 
     expect(await readFile(zshrc, "utf8")).toBe(handWritten);
+  });
+
+  test("emits dynamic __complete hooks across shells, hides __complete from help, and resolves local candidates", async () => {
+    const sb = await makeSandbox();
+
+    const helpRes = await sb.runCli(["--help"]);
+
+    expect(helpRes.exitCode).toBe(0);
+    expect(helpRes.stdout).not.toContain("__complete");
+
+    for (const [shell, expected] of [
+      ["zsh", '{_kask_complete "kask use targets"}'],
+      ["bash", "pos_complete='kask use targets'"],
+      ["fish", '__complete -- "kask use targets"'],
+      ["powershell", "Complete = 'kask use targets'"],
+    ] as const) {
+      const res = await sb.runCli(["completion", shell]);
+
+      expect(res.exitCode).toBe(0);
+      expect(res.stdout).toContain(expected);
+      expect(res.stdout).toContain("kask unuse targets");
+      expect(res.stdout).toContain("kask config get key");
+      expect(res.stdout).toContain("kask agents --pin");
+    }
+
+    const fixture = await createBareGitSkillRepo(sb.root, "tab-repo", [
+      { path: "skills/focus-flow/SKILL.md", content: makeSkillMd("focus-flow", "Focus flow") },
+      { path: "skills/ui-casing/SKILL.md", content: makeSkillMd("ui-casing", "UI casing") },
+    ]);
+
+    expect((await sb.runCli(["add", fixture.bareDir, "--all"])).exitCode).toBe(0);
+
+    expect((await sb.runCli(["preset", "set", "design", "focus-flow"])).exitCode).toBe(0);
+
+    const useAll = await sb.runCli(["__complete", "--", "kask use targets", ""]);
+
+    expect(useAll.exitCode).toBe(0);
+    expect(useAll.stderr).toBe("");
+
+    expect(useAll.stdout.trim().split("\n")).toEqual([
+      "@design",
+      "_local/tab-repo",
+      "focus-flow",
+      "ui-casing",
+    ]);
+
+    const usePreset = await sb.runCli(["__complete", "--", "kask use targets", "@"]);
+
+    expect(usePreset.exitCode).toBe(0);
+    expect(usePreset.stdout.trim().split("\n")).toEqual(["@design"]);
+
+    const useRepoSkills = await sb.runCli(["__complete", "--", "kask use targets", "_local/"]);
+
+    expect(useRepoSkills.exitCode).toBe(0);
+
+    expect(useRepoSkills.stdout.trim().split("\n")).toEqual([
+      "_local/tab-repo",
+      "_local/tab-repo#focus-flow",
+      "_local/tab-repo#ui-casing",
+    ]);
+
+    const proj = await sb.makeProject("tab-proj", { git: true });
+
+    expect((await sb.runCli(["use", "focus-flow"], { cwd: proj })).exitCode).toBe(0);
+
+    const unuseRes = await sb.runCli(["__complete", "--", "kask unuse targets", ""], {
+      cwd: proj,
+    });
+
+    expect(unuseRes.exitCode).toBe(0);
+    expect(unuseRes.stdout.trim().split("\n")).toEqual(["focus-flow"]);
+
+    const getKeys = await sb.runCli(["__complete", "--", "kask config get key", ""]);
+
+    const setKeys = await sb.runCli(["__complete", "--", "kask config set key", ""]);
+
+    expect(getKeys.stdout.trim().split("\n")).toContain("vaultDir");
+    expect(setKeys.stdout.trim().split("\n")).not.toContain("vaultDir");
+    expect(setKeys.stdout.trim().split("\n")).toContain("defaults.copy");
+
+    const staticChoice = await sb.runCli(["__complete", "--", "kask agents --mode", ""]);
+
+    expect(staticChoice.exitCode).toBe(0);
+    expect(staticChoice.stdout).toBe("");
+  });
+});
+
+describe("Live bash dynamic completion", () => {
+  let sb: TestSandbox | undefined;
+  let exitCode = -1;
+  let stderr = "";
+  let lines: string[] = [];
+
+  beforeAll(async () => {
+    sb = await createTestSandbox();
+
+    const fixture = await createBareGitSkillRepo(sb.root, "shell-repo", [
+      { path: "skills/focus-flow/SKILL.md", content: makeSkillMd("focus-flow", "Focus flow") },
+      { path: "skills/ui-casing/SKILL.md", content: makeSkillMd("ui-casing", "UI casing") },
+    ]);
+
+    await sb.runCli(["add", fixture.bareDir, "--all"]);
+
+    await sb.runCli(["preset", "set", "design", "focus-flow"]);
+
+    await sb.runCli(["preset", "set", "frontend", "ui-casing"]);
+
+    const proj = await sb.makeProject("bash-proj", { git: true });
+
+    await sb.runCli(["use", "_local/shell-repo", "--pack"], { cwd: proj });
+
+    await sb.runCli(["use", "focus-flow"], { cwd: proj });
+
+    await sb.runCli(["use", "ui-casing", "-g"], { cwd: proj });
+
+    const binDir = join(sb.root, "bin");
+
+    await mkdir(binDir, { recursive: true });
+
+    const kaskShim = join(binDir, "kask");
+
+    await writeFile(
+      kaskShim,
+      `#!/bin/sh\nexec "${process.execPath}" "${CLI_SOURCE_ENTRY}" "$@"\n`,
+      "utf8",
+    );
+
+    await chmod(kaskShim, 0o755);
+
+    const bashScriptRes = await sb.runCli(["completion", "bash"]);
+
+    const compPath = join(sb.root, "kask.bash");
+
+    await writeFile(compPath, bashScriptRes.stdout, "utf8");
+
+    const probe = [
+      `source "${compPath}"`,
+      `COMP_WORDBREAKS=$' \\t\\n"\\'@><=;|&(:'`,
+      `run_case() { COMP_LINE="$1"; shift; COMP_WORDS=("$@"); COMP_CWORD=$(( ${"${#COMP_WORDS[@]}"} - 1 )); _kask; printf '%s\\n' "${"${COMPREPLY[*]}"}"; }`,
+      `run_case 'kask use @des' kask use @ des`,
+      `run_case 'kask use @f' kask use @ f`,
+      `run_case 'kask use focus-flow @des' kask use focus-flow @ des`,
+      `run_case 'kask inspect _loc' kask inspect _loc`,
+      `run_case 'kask unuse -g ' kask unuse -g ''`,
+      `run_case 'kask unuse --unpromote ' kask unuse --unpromote ''`,
+      `run_case 'kask unuse --from-pack ' kask unuse --from-pack ''`,
+    ].join("\n");
+
+    const proc = Bun.spawn(["bash", "--norc", "--noprofile", "-c", probe], {
+      cwd: proj,
+      env: {
+        ...sb.env,
+        PATH: `${binDir}:${sb.env.PATH ?? "/usr/bin:/bin"}`,
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+
+    const [out, err, code] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+
+    exitCode = code;
+
+    stderr = err;
+
+    lines = out.trimEnd().split("\n");
+  });
+
+  afterAll(async () => {
+    if (sb) {
+      await sb.cleanup();
+    }
+  });
+
+  test("preserves Bash 5 @ presets, owner prefixes, and scoped unuse flags", () => {
+    expect(exitCode).toBe(0);
+    expect(stderr).toBe("");
+
+    expect(lines).toEqual([
+      "@design",
+      "@frontend",
+      "@design",
+      "_local/shell-repo#focus-flow _local/shell-repo#ui-casing",
+      "ui-casing",
+      "focus-flow",
+      "focus-flow ui-casing",
+    ]);
   });
 });
 

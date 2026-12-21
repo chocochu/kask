@@ -86,7 +86,7 @@ function findLockMatches(
           }
         }
       }
-    } else if (entry.kind === "skill") {
+    } else if (entry.kind === "skill" && !options.unpromote && !options.fromPack) {
       const skillId =
         resolvedRepoKey && resolvedSkillName
           ? formatCanonicalSkillId(resolvedRepoKey, resolvedSkillName)
@@ -113,11 +113,7 @@ function findLockMatches(
     }
   }
 
-  if (!options.unpromote && !options.fromPack) return matches;
-
-  const memberIds = new Set(matches.filter((m) => m.kind === "pack-member").map((m) => m.id));
-
-  return matches.filter((m) => m.kind !== "skill" || !memberIds.has(m.id));
+  return matches;
 }
 
 export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: UnuseOptions = {}) {
@@ -209,6 +205,23 @@ export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: U
             }
           } catch (err) {
             if (err instanceof KaskError && err.code === "AMBIGUOUS_REF") throw err;
+
+            const trimmed = target.trim();
+            const hashIdx = trimmed.indexOf("#");
+            const base = hashIdx === -1 ? trimmed : trimmed.slice(0, hashIdx);
+            const skillName = hashIdx === -1 ? undefined : trimmed.slice(hashIdx + 1).trim();
+
+            if (
+              base &&
+              (hashIdx === -1 || Boolean(skillName)) &&
+              lock.entries.some((e) =>
+                e.kind === "pack" ? e.id === base : e.id.startsWith(`${base}#`),
+              )
+            ) {
+              resolvedRepoKey = base;
+
+              resolvedSkillName = skillName;
+            }
           }
 
           let matches = findLockMatches(
@@ -233,7 +246,7 @@ export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: U
                 options,
               );
             } catch (err) {
-              if (err instanceof KaskError && err.code === "AMBIGUOUS_REF") {
+              if (!(err instanceof KaskError)) {
                 throw err;
               }
             }
@@ -251,6 +264,18 @@ export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: U
           }
 
           const isWholeRepoRemoval = Boolean(resolvedRepoKey && !resolvedSkillName);
+
+          if (!isWholeRepoRemoval) {
+            const byPublicName = matches.filter(
+              (m) =>
+                (m.kind === "skill" || m.kind === "pack-whole") &&
+                lock.entries[m.entryIndex]?.publicName === target,
+            );
+
+            if (byPublicName.length === 1) {
+              matches = byPublicName;
+            }
+          }
 
           const matchedIds = [...new Set(matches.map((m) => m.id))].sort();
 
@@ -273,13 +298,7 @@ export async function unuseTargets(rawTargets: ReadonlyArray<string>, options: U
             );
           }
 
-          const byPublicName = matches.filter(
-            (m) => m.kind === "skill" && lock.entries[m.entryIndex]?.publicName === target,
-          );
-
-          const sortedMatches = (byPublicName.length > 0 ? byPublicName : [...matches]).sort(
-            (a, b) => b.entryIndex - a.entryIndex,
-          );
+          const sortedMatches = [...matches].sort((a, b) => b.entryIndex - a.entryIndex);
 
           for (const match of sortedMatches) {
             const entry = lock.entries[match.entryIndex];
