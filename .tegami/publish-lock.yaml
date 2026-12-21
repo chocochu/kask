@@ -1,6 +1,6 @@
 core:changelogs:
-  - content: "---\npackages:\n  \"@chocockc/kask\":\n    type: patch\n---\n\n## Improvements\n\n- `kask add`, `kask update`, and `kask migrate` now accept skills whose `SKILL.md` frontmatter `description` exceeds 1,024 Unicode characters with a non-strict spec warning instead of skipping them, keeping upstream files untouched in `~/.kask/store/trees/` and surfacing warnings in `kask doctor` for active top-level skills (flat, promoted, `--name` alias, and `--manual`). Existing vaults report stale git skill inventories on `kask outdated` and `kask vault auto`, and refresh them on `kask update` or `kask vault auto --apply` (`discoveryVersion: 3`).\n- Repetitive per-skill frontmatter and `scripts/` warnings in a single repository are now grouped into concise summary lines during `kask add` and `kask update`.\n- Model-visible skill summaries in MCP `vault_list` / `vault_search`, router pack indexes (`--pack=generate` and `--pack=upstream`), and `skills-lock.json` pack member summaries now cap rendered descriptions at 1,024 characters while keeping full descriptions indexed for search and returned by `kask inspect` / `vault_inspect`.\n- `kask mcp` now caches deterministic SEP-2640 manifest rejections on immutable store trees and logs each rejection warning once instead of repeating it on every `skills/list` call.\n"
-    filename: 2026-12-20-lenient-long-descriptions.md
+  - content: "---\npackages:\n  \"@chocockc/kask\":\n    type: minor\n---\n\n## Dynamic shell tab completion\n\n- Shell tab completion for Bash, Zsh, Fish, and PowerShell now dynamically completes local vault skills, repositories, and `@presets` for `kask use`; matching vault skills, repositories, owners, and preset names for `inspect`, `remove`, `list`, `update`, `outdated`, and `preset`; scope- and flag-aware active targets (`-g`/`--global`, `--project`, `--from-pack`, `--unpromote`) for `kask unuse`; setting keys for `kask config`; and adapter IDs for `kask agents`.\n- Completions read local `~/.kask/` and `.agents/skills-lock.json` files directly via CrustJS's hidden `__complete` hook with no network calls. Existing `kask completion --write` loaders pick up updates automatically on the next shell session; manually saved static completion files should be regenerated.\n- Fixed `resolveVaultRef` and `kask unuse` to accept exact vault repository keys with dotless hosts (such as SSH config aliases), prevented `kask unuse --from-pack` and `--unpromote` from matching or removing standalone skills, and preferred exact top-level `publicName` matches in `kask unuse` when another skill shares the same underlying name under a `--name` alias.\n"
+    filename: 2026-12-21-dynamic-tab-completion.md
     v: 0.0.0
 core:packages:
   - id: npm:kask-workspace
@@ -8,7 +8,7 @@ core:packages:
   - id: npm:kask-docs
     updated: false
   - changelogIds:
-      - 2026-12-20-lenient-long-descriptions.md
+      - 2026-12-21-dynamic-tab-completion.md
     id: npm:@chocockc/kask
     updated: true
 npm:packages:
