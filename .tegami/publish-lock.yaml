@@ -1,6 +1,6 @@
 core:changelogs:
-  - content: "---\npackages:\n  \"@chocockc/kask\":\n    type: patch\n---\n\n### Clean up dangling Codex skill links\n\n- `kask migrate` now scans Codex's legacy `~/.codex/skills` directory (or `$CODEX_HOME/skills`), so `--clean-links` removes dangling symlinks there too.\n- Relative links inside a symlinked agent directory, such as a `~/.codex` managed by dotfiles, are no longer mistaken for dangling links.\n- `kask gc` now lists each pruned entry by skill name and points to `kask migrate --clean-links` when agent skill folders contain broken links.\n"
-    filename: 2026-12-23-codex-legacy-links.md
+  - content: "---\npackages:\n  \"@chocockc/kask\":\n    type: patch\n---\n\n### Clean up abandoned temp folders\n\n- `kask gc` now also removes temporary download and staging folders that interrupted runs left behind more than a day ago.\n- `kask gc` now reports how much disk space it freed, or would free with `--dry-run`.\n"
+    filename: 2026-12-23-gc-temp-folders.md
     v: 0.0.0
 core:packages:
   - id: npm:kask-workspace
@@ -8,7 +8,7 @@ core:packages:
   - id: npm:kask-docs
     updated: false
   - changelogIds:
-      - 2026-12-23-codex-legacy-links.md
+      - 2026-12-23-gc-temp-folders.md
     id: npm:@chocockc/kask
     updated: true
 npm:packages:
