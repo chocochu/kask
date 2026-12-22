@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
@@ -62,6 +63,7 @@ async function checkMcpServer() {
     timeout: 20_000,
   });
 
+  const closed = once(child, "close");
   let errorText = "";
 
   child.stderr.on("data", (chunk: Buffer) => {
@@ -100,6 +102,10 @@ async function checkMcpServer() {
   const { skills } = await request(3, "skills/list");
 
   child.stdin.end();
+
+  const [exitCode] = await closed;
+
+  expectEqual("MCP server exit code after stdin closes", exitCode, 0);
 
   expectEqual("MCP tool count", tools.length, 6);
 
