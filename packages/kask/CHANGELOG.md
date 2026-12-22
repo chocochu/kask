@@ -1,3 +1,10 @@
+## @chocockc/kask@0.6.2
+
+### Clean up abandoned temp folders
+
+- `kask gc` now also removes temporary download and staging folders that interrupted runs left behind more than a day ago.
+- `kask gc` now reports how much disk space it freed, or would free with `--dry-run`.
+
 ## @chocockc/kask@0.6.1
 
 ### Clean up dangling Codex skill links
