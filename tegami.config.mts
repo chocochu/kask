@@ -67,12 +67,6 @@ class CrustPublishTask extends PackagePublishTask<NpmPackage> {
       return { type: "skipped" } satisfies PackagePublishTaskResult;
     }
 
-    const buildRes = await runProcess("bun", ["run", "build"], pkg.path, true);
-
-    if (buildRes.exitCode !== 0) {
-      throw new Error(`Failed to build ${pkg.name}@${pkg.version} (exit ${buildRes.exitCode}).`);
-    }
-
     const publintRes = await runProcess("bun", ["run", "publint"], pkg.path, true);
 
     if (publintRes.exitCode !== 0) {

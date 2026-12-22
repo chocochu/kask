@@ -1,0 +1,92 @@
+name: Build binaries
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin-arm64
+            runner: macos-15
+          - target: darwin-x64
+            runner: macos-15-intel
+          - target: linux-x64
+            runner: ubuntu-24.04
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+          - target: linux-x64-musl
+            runner: ubuntu-24.04
+          - target: linux-arm64-musl
+            runner: ubuntu-24.04-arm
+          - target: windows-x64
+            runner: windows-2025
+          - target: windows-arm64
+            runner: windows-11-arm
+    env:
+      BUN_VERSION: 1.5.0
+      TARGET: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: ${{ endsWith(matrix.target, '-musl') && format('docker run --rm -v /home/runner/work:/home/runner/work -w {0} -e BUN_VERSION -e TARGET node:24-alpine sh -eu {1}', github.workspace, '{0}') || 'bash' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        if: ${{ !endsWith(matrix.target, '-musl') }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Setup Bun
+        if: ${{ !endsWith(matrix.target, '-musl') }}
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Build and package
+        run: |
+          if [ -f /etc/alpine-release ]; then
+            apk add -q git libgcc libstdc++ tar
+            npm install --global "bun@$BUN_VERSION"
+          fi
+
+          bun install --frozen-lockfile
+          bun run build
+
+          stage="packages/kask/.crust"
+          exe=""
+          npm_bin="build-output/npm/bin"
+          case "$TARGET" in windows-*) exe=".exe"; npm_bin="build-output/npm" ;; esac
+
+          # Keep macOS tar from adding ._ metadata files, which crust combine rejects.
+          export COPYFILE_DISABLE=1
+          mkdir -p build-output/artifacts build-output/download build-output/unpacked
+          cp -R "$stage/$TARGET/bin/." "$stage/$TARGET/LICENSE" build-output/download/
+          mv "build-output/download/kask-bun-$TARGET$exe" "build-output/download/kask$exe"
+          tar -czf "build-output/artifacts/kask-$TARGET.tar.gz" -C build-output/download .
+          tar -czf "build-output/artifacts/stage-$TARGET.tar.gz" -C "$stage" .
+
+          tar -xzf "build-output/artifacts/kask-$TARGET.tar.gz" -C build-output/unpacked
+          bun packages/kask/test/smoke.ts build-output/unpacked
+
+          npm install --global --install-links --prefix build-output/npm "./$stage/$TARGET" "./$stage/root"
+          bun packages/kask/test/smoke.ts "$npm_bin"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: binaries-${{ matrix.target }}
+          path: build-output/artifacts/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

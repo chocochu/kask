@@ -19,7 +19,7 @@ Local-first skill package manager and MCP server for AI coding agents, built wit
 
 ## Requirements & Install
 
-Requires `git` and [Node.js](https://nodejs.org) >= 24. The `kask` binary runs on Node even when installed with `bun add -g`.
+Requires `git`. The npm package also needs [Node.js](https://nodejs.org) >= 24 to launch the bundled binary; direct downloads do not. Available for macOS, Linux (glibc and musl/Alpine), and Windows, on x64 and arm64. Alpine also needs `apk add libgcc libstdc++`.
 
 ```sh
 # npm
@@ -35,7 +35,25 @@ bun add -g @chocockc/kask
 npx @chocockc/kask --help
 ```
 
-Update later with `kask self-update`, which uses whichever package manager you installed with. Uninstall everything with `kask implode`.
+Or download a standalone binary from [GitHub Releases](https://github.com/chocochu/kask/releases), with no Node.js needed. Keep the `skills` and `completions` folders beside it:
+
+```sh
+mkdir -p ~/.local/share/kask ~/.local/bin
+curl -fsSL https://github.com/chocochu/kask/releases/latest/download/kask-darwin-arm64.tar.gz | tar -xz -C ~/.local/share/kask
+ln -sf ~/.local/share/kask/kask ~/.local/bin/kask
+```
+
+Replace `darwin-arm64` with `darwin-x64`, `linux-x64`, `linux-arm64`, `linux-x64-musl`, or `linux-arm64-musl` as needed. To update, run the `curl` command again.
+
+On Windows, use PowerShell, then add the folder to your `PATH` (use `windows-arm64` on ARM):
+
+```powershell
+mkdir "$env:LOCALAPPDATA\kask" -Force
+curl.exe -fsSLo "$env:TEMP\kask.tar.gz" https://github.com/chocochu/kask/releases/latest/download/kask-windows-x64.tar.gz
+tar -xzf "$env:TEMP\kask.tar.gz" -C "$env:LOCALAPPDATA\kask"
+```
+
+Update a package-manager install with `kask self-update`. Uninstall everything with `kask implode`.
 
 Set up shell tab completion with `kask completion` (guided in a terminal), or `kask completion <bash|zsh|fish> --write` to add it to your shell startup file (fish: its completions directory); piped, `kask completion <shell>` prints the script (including `powershell`), and `--output-dir <path>` writes every shell's script into a directory.
 

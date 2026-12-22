@@ -30,7 +30,17 @@ const EPHEMERAL_CACHE_RE =
 export const KASK_NPM_PACKAGE = "@chocockc/kask";
 
 const PACKAGED_KASK_ENTRY_RE =
-  /(?:^|[\\/])node_modules[\\/](?:@chocockc[\\/])?kask[\\/]|(?:^|[\\/])\.pnpm[\\/].*kask/i;
+  /(?:^|[\\/])node_modules[\\/](?:@chocockc[\\/])?kask(?:-(?:darwin|linux|windows)-[a-z0-9-]+)?[\\/]|(?:^|[\\/])\.pnpm[\\/].*kask/i;
+
+const BUN_VIRTUAL_ENTRY_RE = /^(?:\/\$bunfs\/|[A-Z]:[\\/]~BUN[\\/])/i;
+
+export function isStandaloneBinary() {
+  return BUN_VIRTUAL_ENTRY_RE.test(process.argv[1] ?? "");
+}
+
+export function getCliEntryPath() {
+  return isStandaloneBinary() ? process.execPath : process.argv[1];
+}
 
 interface ResolvedCliLaunch {
   command: string;
@@ -109,7 +119,7 @@ async function isInstalledOnPath(entry: string, env: RuntimeEnv) {
 }
 
 export async function resolveCliLaunch(env: RuntimeEnv = process.env) {
-  const entry = process.argv[1];
+  const entry = getCliEntryPath();
 
   if (entry && (await isInstalledOnPath(entry, env))) {
     return {

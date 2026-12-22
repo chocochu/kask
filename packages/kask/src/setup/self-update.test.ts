@@ -26,6 +26,16 @@ describe("classifyInstall", () => {
       "yarn",
     ],
     ["npm global", `${NPM_ROOT}/${KASK_BIN}`, "npm"],
+    [
+      "npm global platform binary",
+      `${NPM_ROOT}/@chocockc/kask-darwin-arm64/bin/kask-bun-darwin-arm64`,
+      "npm",
+    ],
+    [
+      "bun global platform binary",
+      "/home/me/.bun/install/global/node_modules/@chocockc/kask-linux-x64/bin/kask-bun-linux-x64",
+      "bun",
+    ],
     ["npx cache", `/Users/me/.npm/_npx/deadbeef/node_modules/${KASK_BIN}`, "ephemeral"],
     [
       "pnpm dlx cache",

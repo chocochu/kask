@@ -7,7 +7,8 @@ icon: download
 ## Requirements
 
 - `git` (used for shallow, no-checkout repository fetches and `ls-remote` update checks)
-- **Node.js >= 24**, whichever package manager you install with (the `kask` binary runs on Node, even when installed with `bun add -g`)
+- macOS, Linux (glibc or musl), or Windows, on x64 or arm64 (Alpine also needs `apk add libgcc libstdc++`)
+- **Node.js >= 24** for package-manager installs, including `bun add -g` (it launches the bundled binary; standalone downloads do not need it)
 
 Developing and building from source additionally requires [Bun](https://bun.sh) >= 1.5.
 
@@ -37,6 +38,26 @@ Or run on demand without installing globally:
 npx @chocockc/kask --help
 ```
 
+### Standalone binary
+
+Or download a standalone binary from [GitHub Releases](https://github.com/chocochu/kask/releases), with no Node.js needed. Keep the `skills` and `completions` folders beside it:
+
+```sh
+mkdir -p ~/.local/share/kask ~/.local/bin
+curl -fsSL https://github.com/chocochu/kask/releases/latest/download/kask-darwin-arm64.tar.gz | tar -xz -C ~/.local/share/kask
+ln -sf ~/.local/share/kask/kask ~/.local/bin/kask
+```
+
+Replace `darwin-arm64` with `darwin-x64`, `linux-x64`, `linux-arm64`, `linux-x64-musl`, or `linux-arm64-musl` as needed. To update, run the `curl` command again.
+
+On Windows, use PowerShell, then add the folder to your `PATH` (use `windows-arm64` on ARM):
+
+```powershell
+mkdir "$env:LOCALAPPDATA\kask" -Force
+curl.exe -fsSLo "$env:TEMP\kask.tar.gz" https://github.com/chocochu/kask/releases/latest/download/kask-windows-x64.tar.gz
+tar -xzf "$env:TEMP\kask.tar.gz" -C "$env:LOCALAPPDATA\kask"
+```
+
 ## Updating
 
 Update `kask` itself with:
@@ -47,7 +68,7 @@ kask self-update
 
 `kask self-update` checks npm for the latest version and, if yours is older, re-runs the global install with the package manager you originally used (`npm install -g`, `pnpm add -g`, `bun add -g`, or `yarn global add`). It works this out from where the running `kask` lives on disk. Pass `--dry-run` to see what it detected and the exact command without running it.
 
-It can't update a `kask` started through `npx`/`bunx`/`pnpm dlx` (use `npx @chocockc/kask@latest` instead), a source checkout (use `git pull && bun install`), or a copy installed as a project dependency (update it with that project's package manager). In those cases it exits with `SELF_UPDATE_FAILED` and tells you what to run.
+It can't update a `kask` started through `npx`/`bunx`/`pnpm dlx` (use `npx @chocockc/kask@latest` instead), a source checkout (use `git pull && bun install`), a copy installed as a project dependency (update it with that project's package manager), or a standalone binary (download the new version). In those cases it exits with `SELF_UPDATE_FAILED` and tells you what to run.
 
 This updates the CLI only. To refresh skills in your vault, use [`kask update`](/docs/reference/commands#kask-update-repo).
 
@@ -76,7 +97,7 @@ bun install
 
 Choose how you want to link or run the CLI locally:
 
-<Tabs items={["Link source with Bun", "Build & run Node bundle", "Run directly from source"]} groupId="source-run" persist>
+<Tabs items={["Link source with Bun", "Build & run the binary", "Run directly from source"]} groupId="source-run" persist>
   <Tab value="Link source with Bun">
     Links `packages/kask/src/cli.ts` globally via Bun (`bin.kask` points at the TypeScript entry):
 
@@ -85,8 +106,8 @@ Choose how you want to link or run the CLI locally:
     kask --help
     ```
   </Tab>
-  <Tab value="Build & run Node bundle">
-    Builds the standalone Node >= 24 package into `packages/kask/.crust/root/`:
+  <Tab value="Build & run the binary">
+    Builds the binary for this machine and its npm launcher into `packages/kask/.crust/`:
 
     ```sh
     bun run build
