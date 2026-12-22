@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { lstat, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
@@ -159,6 +159,51 @@ describe("Phase 2: Inventory-first migrate", () => {
         .then(() => true)
         .catch(() => false),
     ).toBe(false);
+  });
+
+  test("cleans dangling links in Codex's legacy skills directory and keeps everything else", async () => {
+    const sb = await makeSandbox();
+
+    const globalSkills = join(sb.home, ".agents", "skills");
+    const codexHome = join(sb.home, "dotfiles", "config", "codex");
+    const codexSkills = join(codexHome, "skills");
+
+    await mkdir(join(globalSkills, "live"), { recursive: true });
+
+    await mkdir(join(codexSkills, ".system"), { recursive: true });
+
+    await mkdir(join(codexSkills, "own-skill"), { recursive: true });
+
+    await symlink(codexHome, join(sb.home, ".codex"));
+
+    await symlink("../../../../.agents/skills/live", join(codexSkills, "live"));
+
+    await symlink("../../../../.agents/skills/removed", join(codexSkills, "removed"));
+
+    const gcRes = await sb.runCli(["gc"]);
+
+    expect(gcRes.exitCode).toBe(0);
+    expect(gcRes.stdout).toContain("1 broken skill link in agent folders:");
+    expect(gcRes.stdout).toContain("kask migrate --clean-links");
+
+    expect((await readdir(codexSkills)).sort()).toEqual([
+      ".system",
+      "live",
+      "own-skill",
+      "removed",
+    ]);
+
+    const res = await sb.runCli(["migrate", "--clean-links", "--json"]);
+
+    expect(res.exitCode).toBe(0);
+
+    expect(JSON.parse(res.stdout).applied.cleanedLinks).toEqual([
+      join(sb.home, ".codex", "skills", "removed"),
+    ]);
+
+    expect((await readdir(codexSkills)).sort()).toEqual([".system", "live", "own-skill"]);
+
+    expect((await sb.runCli(["gc"])).stdout).not.toContain("broken skill link");
   });
 
   test("coexists cleanly with externally managed CLI skills across migrate, status, and doctor", async () => {

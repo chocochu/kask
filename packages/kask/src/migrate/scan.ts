@@ -11,6 +11,7 @@ import {
   getHomeDir,
   getKaskHome,
 } from "../core/paths";
+import { resolveCodexHome } from "../setup/fs";
 import type { RuntimeEnv } from "../types";
 
 export interface DiscoveredLockfileSource {
@@ -320,9 +321,15 @@ export async function scanLegacyAgentSymlinks(env: RuntimeEnv) {
 
   const seenDirs = new Set<string>();
 
-  for (const cap of AGENT_CAPABILITIES) {
-    const dir = resolveAgentGlobalSkillsDir(cap, env);
+  const agentSkillDirs = [
+    { agent: "codex", dir: join(resolveCodexHome(env), "skills") },
+    ...AGENT_CAPABILITIES.map((cap) => ({
+      agent: cap.id,
+      dir: resolveAgentGlobalSkillsDir(cap, env),
+    })),
+  ];
 
+  for (const { agent, dir } of agentSkillDirs) {
     if (!dir) continue;
 
     const absDir = resolve(dir);
@@ -350,7 +357,7 @@ export async function scanLegacyAgentSymlinks(env: RuntimeEnv) {
       let isDangling = false;
 
       try {
-        canonicalTarget = await realpath(resolvedTarget);
+        canonicalTarget = await realpath(linkPath);
       } catch (err) {
         const code = (err as NodeJS.ErrnoException)?.code;
 
@@ -379,7 +386,7 @@ export async function scanLegacyAgentSymlinks(env: RuntimeEnv) {
 
       if (isDangling || pointsToGlobalAgents) {
         candidates.push({
-          agent: cap.id,
+          agent,
           linkPath,
           target,
           dangling: isDangling,

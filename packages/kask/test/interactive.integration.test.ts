@@ -297,6 +297,8 @@ describe("Guided interactive modes, prompts, confirmation & nextSteps", () => {
 
     const gcRun = trackRun(sb.runInteractiveCli(["gc"], { cwd: proj }));
 
+    await gcRun.waitFor(/sql-ops\s+tree sha256/);
+
     await gcRun.waitFor(/Delete 1 unreferenced tree/);
 
     gcRun.type("y");
@@ -307,6 +309,7 @@ describe("Guided interactive modes, prompts, confirmation & nextSteps", () => {
 
     expect(gcRes.exitCode).toBe(0);
     expect(gcRes.stdout).toContain("Pruned 1 tree(s)");
+    expect(gcRes.stdout).toMatch(/sql-ops\s+tree sha256/);
   });
 
   test("guided migrate, agents --configure, preset set/remove, and upgrade confirm work interactively", async () => {

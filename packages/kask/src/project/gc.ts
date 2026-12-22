@@ -1,25 +1,49 @@
-import { stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { readFile, stat } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 
 import { throwIfAborted } from "../core/errors";
-import { getHomeDir } from "../core/paths";
+import { getHomeDir, getProjectionDir, getTreeDir } from "../core/paths";
 import { reportProgress, runProgress, runStep } from "../core/progress";
+import { parseSkillMarkdown } from "../core/spec";
 import {
   listStoredProjections,
   listStoredTrees,
   removeStoredProjection,
   removeStoredTree,
 } from "../core/store";
+import { scanLegacyAgentSymlinks } from "../migrate/scan";
 import type { RuntimeEnv } from "../types";
 import { readKnownProjects, readVaultLock, withVaultLock } from "../vault/catalog";
 import { readProjectLock, readProjectState } from "./io";
 
-interface GcResult {
+export interface GcResult {
   dryRun: boolean;
   keptTrees: number;
   keptProjections: number;
   prunedTrees: string[];
   prunedProjections: string[];
+  prunedNames: Record<string, string>;
+  danglingAgentLinks: Array<{ dir: string; count: number }>;
+}
+
+async function readSkillName(dir: string) {
+  const raw = await readFile(join(dir, "SKILL.md"), "utf8").catch(() => "");
+
+  return parseSkillMarkdown(raw).parsed?.frontmatter.name;
+}
+
+async function countDanglingAgentLinks(env: RuntimeEnv) {
+  const counts = new Map<string, number>();
+
+  for (const link of await scanLegacyAgentSymlinks(env)) {
+    if (!link.dangling) continue;
+
+    const dir = dirname(link.linkPath);
+
+    counts.set(dir, (counts.get(dir) ?? 0) + 1);
+  }
+
+  return [...counts].map(([dir, count]) => ({ dir, count }));
 }
 
 export async function runGarbageCollect(options?: {
@@ -127,6 +151,16 @@ export async function runGarbageCollect(options?: {
     const prunedTrees: string[] = [...unreferencedTrees];
     const prunedProjections: string[] = [...unreferencedProjections];
     const pruneTotal = prunedTrees.length + prunedProjections.length;
+    const prunedNames: Record<string, string> = {};
+
+    for (const [digest, dir] of [
+      ...prunedTrees.map((digest) => [digest, getTreeDir(digest, env)] as const),
+      ...prunedProjections.map((digest) => [digest, getProjectionDir(digest, env)] as const),
+    ]) {
+      const name = await readSkillName(dir);
+
+      if (name) prunedNames[digest] = name;
+    }
 
     if (!dryRun && pruneTotal > 0) {
       await runProgress(
@@ -159,6 +193,8 @@ export async function runGarbageCollect(options?: {
       keptProjections: allProjections.length - prunedProjections.length,
       prunedTrees,
       prunedProjections,
+      prunedNames,
+      danglingAgentLinks: await countDanglingAgentLinks(env),
     } satisfies GcResult;
   }, env);
 }

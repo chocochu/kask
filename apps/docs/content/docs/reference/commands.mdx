@@ -117,6 +117,8 @@ Check or update remote vault snapshots once (the default, ideal for `cron`, `lau
 
 Prune unreferenced immutable trees and projections from `~/.kask/store/`. In an interactive terminal without `--dry-run`, previews unreferenced entries and asks for confirmation before deleting.
 
+Lists each pruned entry by skill name. If agent skill folders contain broken links, it reports how many and where, but leaves them for `kask migrate --clean-links` to remove.
+
 | Option | Description |
 | --- | --- |
 | `--dry-run` | Show what would be pruned without deleting store entries |

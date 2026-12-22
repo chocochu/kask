@@ -6,6 +6,7 @@ import { bold, cyan, dim, green, yellow } from "@crustjs/style";
 import { AGENT_CAPABILITIES } from "../agents/capabilities";
 import { getHomeDir } from "../core/paths";
 import { displayRepo, formatTerminalValue, sanitizeTerminalLine } from "../core/text";
+import type { GcResult } from "../project/gc";
 import type { useTargets } from "../project/use";
 import type { VaultSkillUpdateDiff } from "../vault/maintain";
 
@@ -135,6 +136,33 @@ export function agentName(id: string) {
 
 export function plural(count: number, singular: string, pluralForm = `${singular}s`) {
   return `${count} ${count === 1 ? singular : pluralForm}`;
+}
+
+export function formatPrunedEntries(result: GcResult) {
+  const describe = (kind: string) => (digest: string) => {
+    const name = formatTerminalValue(result.prunedNames[digest] ?? "(unnamed)");
+
+    return [name, `${kind} ${digest.slice(0, 19)}`] as const;
+  };
+
+  return formatRows(
+    [
+      ...result.prunedTrees.map(describe("tree")),
+      ...result.prunedProjections.map(describe("projection")),
+    ].sort((a, b) => a[0].localeCompare(b[0])),
+  );
+}
+
+export function formatDanglingLinksHint(links: GcResult["danglingAgentLinks"]) {
+  const total = links.reduce((sum, { count }) => sum + count, 0);
+
+  return [
+    `${yellow(plural(total, "broken skill link"))} in agent folders:`,
+    formatRows(
+      links.map(({ dir, count }) => [formatTerminalValue(homePath(dir)), String(count)] as const),
+    ),
+    `Run ${cyan("kask migrate --clean-links")} to remove ${total === 1 ? "it" : "them"}.`,
+  ].join("\n");
 }
 
 export function printActivation(

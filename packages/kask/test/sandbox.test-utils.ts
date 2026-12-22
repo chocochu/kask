@@ -99,6 +99,7 @@ export async function createTestSandbox() {
     NO_COLOR: "1",
     NO_UPDATE_NOTIFIER: "1",
     XDG_CONFIG_HOME: join(home, ".config"),
+    CODEX_HOME: join(home, ".codex"),
   };
 
   async function makeProject(name: string, options?: { git?: boolean }) {

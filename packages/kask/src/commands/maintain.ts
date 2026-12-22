@@ -17,7 +17,13 @@ import { removeFromVault } from "../vault/remove";
 import { upgradeCommand } from "./activate";
 import { completeVaultRefs, completeVaultRepos } from "./complete";
 import { buildVaultTargetChoices, canGuide, isJsonOutput, isTerminalSafeArg } from "./interactive";
-import { displayRepo, printVaultUpdateDiff, shortCommit } from "./output";
+import {
+  displayRepo,
+  formatDanglingLinksHint,
+  formatPrunedEntries,
+  printVaultUpdateDiff,
+  shortCommit,
+} from "./output";
 import { vaultAutoCommand } from "./vault-auto";
 
 export const outdatedCommand = defineCommand(
@@ -386,7 +392,7 @@ export const gcCommand = defineCommand(
           }
 
           stderr(
-            `Would prune ${preview.prunedTrees.length} tree(s) and ${preview.prunedProjections.length} projection(s) (keeping ${preview.keptTrees} tree(s), ${preview.keptProjections} projection(s)).`,
+            `Would prune ${preview.prunedTrees.length} tree(s) and ${preview.prunedProjections.length} projection(s) (keeping ${preview.keptTrees} tree(s), ${preview.keptProjections} projection(s)):\n${formatPrunedEntries(preview)}`,
           );
 
           const ask = await ctx.confirm;
@@ -422,6 +428,12 @@ export const gcCommand = defineCommand(
       .print((result) => {
         const verb = result.dryRun ? "Would prune" : "Pruned";
 
-        return `${green(verb)} ${result.prunedTrees.length} tree(s) and ${result.prunedProjections.length} projection(s) (kept ${result.keptTrees} tree(s), ${result.keptProjections} projection(s)).`;
+        const summary = `${green(verb)} ${result.prunedTrees.length} tree(s) and ${result.prunedProjections.length} projection(s) (kept ${result.keptTrees} tree(s), ${result.keptProjections} projection(s))`;
+        const entries = formatPrunedEntries(result);
+        const report = entries ? `${summary}:\n${entries}` : `${summary}.`;
+
+        return result.danglingAgentLinks.length > 0
+          ? `${report}\n\n${formatDanglingLinksHint(result.danglingAgentLinks)}`
+          : report;
       }),
 );

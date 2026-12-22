@@ -70,7 +70,7 @@ kask migrate --apply --include-external
 <Step>
 ### Clean up dangling legacy symlinks (optional)
 
-As a separate explicit step, remove **dangling** legacy symlinks across global agent skill directories (`~/.claude/skills`, `~/.cursor/skills`, and other known agents). Live symlinks are never deleted:
+As a separate explicit step, remove **dangling** legacy symlinks across global agent skill directories (`~/.claude/skills`, `~/.cursor/skills`, `~/.codex/skills`, and other known agents). Live symlinks are never deleted:
 
 ```sh
 kask migrate --clean-links
