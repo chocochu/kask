@@ -1,27 +1,34 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
 import manifest from "../package.json" with { type: "json" };
 
-const target = process.argv[2];
+const installDir = process.argv[2];
 
-if (!target) throw new Error("Usage: bun packages/kask/test/smoke.ts <path-to-kask>");
+if (!installDir) {
+  throw new Error("Usage: bun packages/kask/test/smoke.ts <directory-containing-kask>");
+}
 
 const root = mkdtempSync(join(tmpdir(), "kask-smoke-"));
-const binDir = join(root, "bin");
-const command = join(binDir, "kask");
+const skillDir = join(root, "source", "smoke-skill");
+const projectDir = join(root, "project");
+const isWindows = process.platform === "win32";
 
-mkdirSync(binDir);
-
-symlinkSync(resolve(target), command);
+const inherited = Object.fromEntries(
+  ["ComSpec", "PATHEXT", "SystemRoot", "TEMP"].flatMap((key) =>
+    process.env[key] ? [[key, process.env[key]]] : [],
+  ),
+);
 
 const env = {
+  ...inherited,
   HOME: join(root, "home"),
+  USERPROFILE: join(root, "home"),
   KASK_HOME: join(root, "kask"),
-  PATH: `${binDir}${delimiter}${process.env.PATH}`,
+  PATH: `${resolve(installDir)}${delimiter}${process.env.PATH}`,
   NO_COLOR: "1",
   NO_UPDATE_NOTIFIER: "1",
 };
@@ -33,7 +40,13 @@ function expectEqual(label: string, actual: unknown, expected: unknown) {
 }
 
 function runKask(...args: string[]) {
-  const result = spawnSync(command, args, { cwd: root, env, encoding: "utf8", timeout: 20_000 });
+  const result = spawnSync("kask", args, {
+    cwd: projectDir,
+    env,
+    encoding: "utf8",
+    shell: isWindows,
+    timeout: 20_000,
+  });
 
   expectEqual(`kask ${args.join(" ")} exit code (${result.stderr})`, result.status, 0);
 
@@ -41,7 +54,12 @@ function runKask(...args: string[]) {
 }
 
 async function checkMcpServer() {
-  const child = spawn(command, ["mcp", "--allow-root", root], { cwd: root, env, timeout: 20_000 });
+  const child = spawn("kask", ["mcp", "--allow-root", root], {
+    cwd: projectDir,
+    env,
+    shell: isWindows,
+    timeout: 20_000,
+  });
   let errorText = "";
 
   child.stderr.on("data", (chunk: Buffer) => {
@@ -92,7 +110,43 @@ async function checkMcpServer() {
   expectEqual("MCP stderr", errorText, "");
 }
 
+function checkSkillLifecycle() {
+  runKask("add", join(root, "source"), "--json");
+
+  runKask("use", "smoke-skill", "--json");
+
+  for (const agentDir of [".agents", ".claude"]) {
+    const activated = readFileSync(
+      join(projectDir, agentDir, "skills", "smoke-skill", "SKILL.md"),
+      "utf8",
+    );
+
+    expectEqual(`${agentDir} skill content`, activated.includes("name: smoke-skill"), true);
+  }
+
+  expectEqual("doctor", JSON.parse(runKask("doctor", "--json")).ok, true);
+
+  runKask("unuse", "smoke-skill", "--json");
+
+  runKask("remove", "smoke-skill", "--yes", "--json");
+
+  expectEqual("gc", JSON.parse(runKask("gc", "--yes", "--json")).prunedTrees.length, 1);
+}
+
 try {
+  mkdirSync(skillDir, { recursive: true });
+
+  mkdirSync(projectDir);
+
+  mkdirSync(join(root, "home", ".claude"), { recursive: true });
+
+  writeFileSync(join(root, "home", ".claude", "settings.json"), "{}");
+
+  writeFileSync(
+    join(skillDir, "SKILL.md"),
+    "---\nname: smoke-skill\ndescription: Checks a built kask\n---\n\n# Smoke\n",
+  );
+
   expectEqual("version", runKask("--version").trim(), `kask v${manifest.version}`);
 
   const setup = JSON.parse(runKask("setup", "--skills", "--json"));
@@ -103,9 +157,11 @@ try {
 
   expectEqual("MCP launch command", mcpConfig.mcpServers.kask.command, "kask");
 
+  checkSkillLifecycle();
+
   await checkMcpServer();
 
-  console.log(`✓ ${target}`);
+  console.log(`✓ ${installDir}`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

@@ -4,3 +4,4 @@ dist/
 .crust.lock/
 .DS_Store
 *.log
+build-output/

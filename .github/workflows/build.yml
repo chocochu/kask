@@ -10,7 +10,9 @@ jobs:
   build:
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
         include:
           - target: darwin-arm64
@@ -21,41 +23,52 @@ jobs:
             runner: ubuntu-24.04
           - target: linux-arm64
             runner: ubuntu-24.04-arm
+          - target: linux-x64-musl
+            runner: ubuntu-24.04
+          - target: linux-arm64-musl
+            runner: ubuntu-24.04-arm
+          - target: windows-x64
+            runner: windows-2025
+          - target: windows-arm64
+            runner: windows-11-arm
+    env:
+      BUN_VERSION: 1.5.0
+      TARGET: ${{ matrix.target }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Node.js
+        if: ${{ !endsWith(matrix.target, '-musl') }}
         uses: actions/setup-node@v4
         with:
           node-version: 24
 
       - name: Setup Bun
+        if: ${{ !endsWith(matrix.target, '-musl') }}
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.5.0
+          bun-version: ${{ env.BUN_VERSION }}
 
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      - name: Build and smoke-test
+        if: ${{ !endsWith(matrix.target, '-musl') }}
+        shell: bash
+        run: .github/build-binary.sh "$TARGET"
 
-      - name: Build
-        run: bun run build
-
-      - name: Smoke-test the binary
-        run: bun packages/kask/test/smoke.ts packages/kask/.crust/${{ matrix.target }}/bin/kask-bun-${{ matrix.target }}
-
-      - name: Smoke-test an npm install
+      - name: Build and smoke-test on Alpine
+        if: ${{ endsWith(matrix.target, '-musl') }}
         run: |
-          npm install --global --install-links --prefix "$RUNNER_TEMP/npm" ./packages/kask/.crust/${{ matrix.target }} ./packages/kask/.crust/root
-          bun packages/kask/test/smoke.ts "$RUNNER_TEMP/npm/bin/kask"
+          docker run --rm -v "$PWD:/repo" -w /repo -e BUN_VERSION -e TARGET node:24-alpine sh -euc '
+            apk add -q bash git libgcc libstdc++ tar
+            npm install --global "bun@$BUN_VERSION"
+            .github/build-binary.sh "$TARGET"
+          '
 
-      - name: Archive stage
-        run: COPYFILE_DISABLE=1 tar -czf stage-${{ matrix.target }}.tar.gz -C packages/kask/.crust .
-
-      - name: Upload stage
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: stage-${{ matrix.target }}
-          path: stage-${{ matrix.target }}.tar.gz
+          name: binaries-${{ matrix.target }}
+          path: build-output/artifacts/*.tar.gz
+          if-no-files-found: error
           compression-level: 0
           retention-days: 7

@@ -21,7 +21,7 @@ Run from the repository root:
 - `bun run knip` — `knip --no-progress --treat-config-hints-as-errors` (unused files, exports, types, and dependencies across all workspaces; `knip.json`).
 - `bun run test` — Run `bun test packages/kask --parallel --no-orphans --timeout=15000`.
 - `bun run build` — Build the AOT binary for this machine into `packages/kask/.crust/` (AOT cannot cross-compile; CI builds each platform in `build.yml` and `publish.yml` joins them with `crust combine`).
-- `bun packages/kask/test/smoke.ts <path-to-kask>` — Smoke-test a built or installed `kask`.
+- `.github/build-binary.sh <target>` — Build, package, and smoke-test the release archive and npm install for this machine (what CI runs per platform).
 - `bun run publint` — Build and validate `packages/kask/.crust/root` with `publint --strict`.
 - `bun run release` — Run [Tegami](https://tegami.fuma-nama.dev) (`tegami.config.mts`) for changelogs, versioning, and publishing (`version`, `publish`, `ci`, `npm pretrust`, `pr preview`).
 - `bun packages/kask/src/cli.ts <args>` — Run the CLI directly from source.

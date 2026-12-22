@@ -69,19 +69,19 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Download platform stages
+      - name: Download binaries
         uses: actions/download-artifact@v4
         with:
-          pattern: stage-*
-          path: ${{ runner.temp }}/stages
+          pattern: binaries-*
+          path: ${{ runner.temp }}/binaries
           merge-multiple: true
 
       - name: Combine platform stages
         run: |
-          for archive in "$RUNNER_TEMP"/stages/*.tar.gz; do
-            mkdir "${archive%.tar.gz}"
-            tar -xzf "$archive" -C "${archive%.tar.gz}"
-            rm "$archive"
+          for archive in "$RUNNER_TEMP"/binaries/stage-*.tar.gz; do
+            stage="$RUNNER_TEMP/stages/$(basename "$archive" .tar.gz)"
+            mkdir -p "$stage"
+            tar -xzf "$archive" -C "$stage"
           done
           cd packages/kask && bunx crust combine "$RUNNER_TEMP"/stages/*
 
@@ -103,15 +103,9 @@ jobs:
         if: steps.release.outputs.exists != 'true'
         run: |
           gh release view "$TAG" > /dev/null 2>&1 || exit 0
-          downloads="$RUNNER_TEMP/downloads"
-          mkdir "$downloads"
-          for platform in darwin-arm64 darwin-x64 linux-x64 linux-arm64; do
-            cp "packages/kask/.crust/$platform/LICENSE" "packages/kask/.crust/$platform/bin/"
-            mv "packages/kask/.crust/$platform/bin/kask-bun-$platform" "packages/kask/.crust/$platform/bin/kask"
-            tar -czf "$downloads/kask-$platform.tar.gz" -C "packages/kask/.crust/$platform/bin" .
-          done
-          (cd "$downloads" && sha256sum *.tar.gz > SHA256SUMS)
-          gh release upload "$TAG" "$downloads"/*
+          cd "$RUNNER_TEMP/binaries"
+          sha256sum kask-*.tar.gz > SHA256SUMS
+          gh release upload "$TAG" kask-*.tar.gz SHA256SUMS
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
           TAG: ${{ steps.release.outputs.tag }}

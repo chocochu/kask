@@ -19,7 +19,7 @@ Local-first skill package manager and MCP server for AI coding agents, built wit
 
 ## Requirements & Install
 
-Requires `git`. The npm package also needs [Node.js](https://nodejs.org) >= 24 to launch the bundled binary; direct downloads do not. Available for macOS and Linux (glibc), on x64 and arm64.
+Requires `git`. The npm package also needs [Node.js](https://nodejs.org) >= 24 to launch the bundled binary; direct downloads do not. Available for macOS, Linux (glibc and musl/Alpine), and Windows, on x64 and arm64. Alpine also needs `apk add libgcc libstdc++`.
 
 ```sh
 # npm
@@ -43,7 +43,15 @@ curl -fsSL https://github.com/chocochu/kask/releases/latest/download/kask-darwin
 ln -sf ~/.local/share/kask/kask ~/.local/bin/kask
 ```
 
-Replace `darwin-arm64` with `darwin-x64`, `linux-x64`, or `linux-arm64` as needed. To update, run the `curl` command again.
+Replace `darwin-arm64` with `darwin-x64`, `linux-x64`, `linux-arm64`, `linux-x64-musl`, or `linux-arm64-musl` as needed. To update, run the `curl` command again.
+
+On Windows, use PowerShell, then add the folder to your `PATH` (use `windows-arm64` on ARM):
+
+```powershell
+mkdir "$env:LOCALAPPDATA\kask" -Force
+curl.exe -fsSLo "$env:TEMP\kask.tar.gz" https://github.com/chocochu/kask/releases/latest/download/kask-windows-x64.tar.gz
+tar -xzf "$env:TEMP\kask.tar.gz" -C "$env:LOCALAPPDATA\kask"
+```
 
 Update a package-manager install with `kask self-update`. Uninstall everything with `kask implode`.
 

@@ -17,7 +17,7 @@ Local-first skill package manager and MCP server for AI coding agents, built wit
 
 ## Requirements & Install
 
-Requires `git`. The npm package also needs [Node.js](https://nodejs.org) >= 24 to launch the bundled binary; direct downloads do not. Available for macOS and Linux (glibc), on x64 and arm64.
+Requires `git`. The npm package also needs [Node.js](https://nodejs.org) >= 24 to launch the bundled binary; direct downloads do not. Available for macOS, Linux (glibc and musl/Alpine), and Windows, on x64 and arm64. Alpine also needs `apk add libgcc libstdc++`.
 
 ```sh
 # npm
