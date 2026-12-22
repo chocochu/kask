@@ -1,4 +1,4 @@
-import { dirname, isAbsolute, relative, sep } from "node:path";
+import { basename, dirname, isAbsolute, relative, sep } from "node:path";
 
 import { padEnd, stringWidth, truncate as formatTruncate } from "@crustjs/format";
 import { bold, cyan, dim, green, yellow } from "@crustjs/style";
@@ -138,6 +138,23 @@ export function plural(count: number, singular: string, pluralForm = `${singular
   return `${count} ${count === 1 ? singular : pluralForm}`;
 }
 
+export function formatBytes(bytes: number) {
+  const units = ["B", "kB", "MB", "GB"];
+  let value = bytes;
+
+  while (value >= 999.95 && units.length > 1) {
+    value /= 1000;
+
+    units.shift();
+  }
+
+  return `${Number(value.toFixed(1))} ${units[0]}`;
+}
+
+export function summarizePruned(result: GcResult) {
+  return `${result.prunedTrees.length} tree(s), ${result.prunedProjections.length} projection(s), and ${result.prunedTempDirs.length} abandoned temp folder(s)`;
+}
+
 export function formatPrunedEntries(result: GcResult) {
   const describe = (kind: string) => (digest: string) => {
     const name = formatTerminalValue(result.prunedNames[digest] ?? "(unnamed)");
@@ -145,12 +162,17 @@ export function formatPrunedEntries(result: GcResult) {
     return [name, `${kind} ${digest.slice(0, 19)}`] as const;
   };
 
-  return formatRows(
-    [
-      ...result.prunedTrees.map(describe("tree")),
-      ...result.prunedProjections.map(describe("projection")),
-    ].sort((a, b) => a[0].localeCompare(b[0])),
-  );
+  const storeEntries = [
+    ...result.prunedTrees.map(describe("tree")),
+    ...result.prunedProjections.map(describe("projection")),
+  ].sort((a, b) => a[0].localeCompare(b[0]));
+
+  return formatRows([
+    ...storeEntries,
+    ...result.prunedTempDirs.map(
+      (dir) => [formatTerminalValue(basename(dir)), "abandoned temp folder"] as const,
+    ),
+  ]);
 }
 
 export function formatDanglingLinksHint(links: GcResult["danglingAgentLinks"]) {

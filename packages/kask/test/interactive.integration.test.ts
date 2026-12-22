@@ -299,7 +299,7 @@ describe("Guided interactive modes, prompts, confirmation & nextSteps", () => {
 
     await gcRun.waitFor(/sql-ops\s+tree sha256/);
 
-    await gcRun.waitFor(/Delete 1 unreferenced tree/);
+    await gcRun.waitFor(/Delete 1 tree/);
 
     gcRun.type("y");
 

@@ -85,12 +85,15 @@ export async function createTestSandbox() {
   const home = join(root, "home");
   const kaskHome = join(root, "kask-home");
   const binDir = join(root, "empty-bin");
+  const tempDir = join(root, "tmp");
 
   await mkdir(home, { recursive: true });
 
   await mkdir(kaskHome, { recursive: true });
 
   await mkdir(binDir, { recursive: true });
+
+  await mkdir(tempDir, { recursive: true });
 
   const env: Record<string, string> = {
     HOME: home,
@@ -100,6 +103,7 @@ export async function createTestSandbox() {
     NO_UPDATE_NOTIFIER: "1",
     XDG_CONFIG_HOME: join(home, ".config"),
     CODEX_HOME: join(home, ".codex"),
+    TMPDIR: tempDir,
   };
 
   async function makeProject(name: string, options?: { git?: boolean }) {

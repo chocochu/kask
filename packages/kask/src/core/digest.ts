@@ -3,7 +3,6 @@ import {
   chmod,
   lstat,
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
   readlink,
@@ -12,10 +11,10 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { KaskError } from "./errors";
+import { makeWorkDir } from "./temp";
 import { trimEndChars } from "./text";
 
 const HFS_IGNORABLE_RE = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g;
@@ -269,7 +268,7 @@ export async function computeMaterializedCopyDigest(
     return computeTreeDigest(sourceDir);
   }
 
-  const stage = await mkdtemp(join(tmpdir(), "kask-copy-digest-"));
+  const stage = await makeWorkDir("copy-digest");
 
   try {
     const { digest } = await copySkillTree(sourceDir, stage, { dereferenceExternal: true });

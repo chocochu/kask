@@ -19,10 +19,12 @@ import { completeVaultRefs, completeVaultRepos } from "./complete";
 import { buildVaultTargetChoices, canGuide, isJsonOutput, isTerminalSafeArg } from "./interactive";
 import {
   displayRepo,
+  formatBytes,
   formatDanglingLinksHint,
   formatPrunedEntries,
   printVaultUpdateDiff,
   shortCommit,
+  summarizePruned,
 } from "./output";
 import { vaultAutoCommand } from "./vault-auto";
 
@@ -361,7 +363,7 @@ export const vaultCommand = defineCommand(
 export const gcCommand = defineCommand(
   "gc",
   {
-    description: "Prune unreferenced immutable trees and projections from ~/.kask/store/",
+    description: "Prune unreferenced store entries and temp folders abandoned by interrupted runs",
   },
   (cmd) =>
     cmd
@@ -369,7 +371,7 @@ export const gcCommand = defineCommand(
       .flags({
         "dry-run": {
           type: "boolean",
-          description: "Show what would be pruned without deleting store entries",
+          description: "Show what would be pruned without deleting anything",
         },
         project: {
           type: "path",
@@ -387,18 +389,18 @@ export const gcCommand = defineCommand(
             signal,
           });
 
-          if (preview.prunedTrees.length === 0 && preview.prunedProjections.length === 0) {
-            return { ...preview, dryRun: false };
-          }
+          const previewEntries = formatPrunedEntries(preview);
+
+          if (!previewEntries) return { ...preview, dryRun: false };
 
           stderr(
-            `Would prune ${preview.prunedTrees.length} tree(s) and ${preview.prunedProjections.length} projection(s) (keeping ${preview.keptTrees} tree(s), ${preview.keptProjections} projection(s)):\n${formatPrunedEntries(preview)}`,
+            `Would prune ${summarizePruned(preview)} (keeping ${preview.keptTrees} tree(s), ${preview.keptProjections} projection(s)):\n${previewEntries}`,
           );
 
           const ask = await ctx.confirm;
 
           await ask(
-            `Delete ${preview.prunedTrees.length} unreferenced tree(s) and ${preview.prunedProjections.length} projection(s) from ~/.kask/store/?`,
+            `Delete ${summarizePruned(preview)}, freeing ${formatBytes(preview.prunedBytes)}?`,
           );
         }
 
@@ -411,7 +413,7 @@ export const gcCommand = defineCommand(
         if (
           canGuide(flags) &&
           result.dryRun &&
-          (result.prunedTrees.length > 0 || result.prunedProjections.length > 0) &&
+          formatPrunedEntries(result) &&
           (flags.project === undefined || flags.project.every(isTerminalSafeArg))
         ) {
           const steps = await ctx.nextSteps;
@@ -419,7 +421,7 @@ export const gcCommand = defineCommand(
           steps.add(
             gcCommand,
             flags.project?.length ? { flags: { project: flags.project } } : undefined,
-            "Delete the unreferenced store entries",
+            "Delete the unused files",
           );
         }
 
@@ -428,9 +430,12 @@ export const gcCommand = defineCommand(
       .print((result) => {
         const verb = result.dryRun ? "Would prune" : "Pruned";
 
-        const summary = `${green(verb)} ${result.prunedTrees.length} tree(s) and ${result.prunedProjections.length} projection(s) (kept ${result.keptTrees} tree(s), ${result.keptProjections} projection(s))`;
+        const summary = `${green(verb)} ${summarizePruned(result)} (kept ${result.keptTrees} tree(s), ${result.keptProjections} projection(s))`;
         const entries = formatPrunedEntries(result);
-        const report = entries ? `${summary}:\n${entries}` : `${summary}.`;
+
+        const report = entries
+          ? `${summary}:\n${entries}\n${result.dryRun ? "Would free" : "Freed"} ${formatBytes(result.prunedBytes)} of disk space.`
+          : `${summary}.`;
 
         return result.danglingAgentLinks.length > 0
           ? `${report}\n\n${formatDanglingLinksHint(result.danglingAgentLinks)}`

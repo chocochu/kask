@@ -1,9 +1,9 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { KaskError, throwIfAborted } from "../../core/errors";
 import { reportProgress } from "../../core/progress";
+import { makeWorkDir } from "../../core/temp";
 import type { KaskConfig, RuntimeEnv, VaultRepoRecord } from "../../types";
 import { assertValidPinnedLocator, isGitRepositoryPath } from "../pinned";
 import { checkWellKnownUpstream } from "../site-pins";
@@ -226,7 +226,7 @@ export async function fetchGitRepoToTemp(
     assertSafeGitRef(ref);
   }
 
-  const workDir = await mkdtemp(join(tmpdir(), "kask-fetch-"));
+  const workDir = await makeWorkDir("fetch");
 
   const emptyDir = join(workDir, "empty");
   const bareRepoDir = join(workDir, "repo.git");

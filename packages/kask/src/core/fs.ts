@@ -1,4 +1,4 @@
-import { lstat, readlink, realpath, symlink } from "node:fs/promises";
+import { lstat, readdir, readlink, realpath, symlink } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 import { writeFile } from "atomically";
@@ -9,6 +9,22 @@ export async function writeTextFileAtomic(filePath: string, content: string) {
 
 export async function writeJsonAtomic(filePath: string, data: unknown) {
   await writeTextFileAtomic(filePath, `${JSON.stringify(data, null, 2)}\n`);
+}
+
+export async function measureDiskUsage(path: string): Promise<number> {
+  const st = await lstat(path).catch(() => null);
+
+  if (!st) return 0;
+
+  let bytes = st.blocks === undefined ? st.size : st.blocks * 512;
+
+  if (st.isDirectory()) {
+    for (const name of await readdir(path).catch(() => [] as string[])) {
+      bytes += await measureDiskUsage(join(path, name));
+    }
+  }
+
+  return bytes;
 }
 
 export async function createDirSymlink(target: string, linkPath: string) {

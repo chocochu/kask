@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
 import { throwIfAborted } from "../core/errors";
+import { measureDiskUsage } from "../core/fs";
 import { getHomeDir, getProjectionDir, getTreeDir } from "../core/paths";
 import { reportProgress, runProgress, runStep } from "../core/progress";
 import { parseSkillMarkdown } from "../core/spec";
@@ -10,7 +11,9 @@ import {
   listStoredTrees,
   removeStoredProjection,
   removeStoredTree,
+  safeRemoveDir,
 } from "../core/store";
+import { listAbandonedTempDirs } from "../core/temp";
 import { scanLegacyAgentSymlinks } from "../migrate/scan";
 import type { RuntimeEnv } from "../types";
 import { readKnownProjects, readVaultLock, withVaultLock } from "../vault/catalog";
@@ -23,6 +26,8 @@ export interface GcResult {
   prunedTrees: string[];
   prunedProjections: string[];
   prunedNames: Record<string, string>;
+  prunedTempDirs: string[];
+  prunedBytes: number;
   danglingAgentLinks: Array<{ dir: string; count: number }>;
 }
 
@@ -150,8 +155,15 @@ export async function runGarbageCollect(options?: {
 
     const prunedTrees: string[] = [...unreferencedTrees];
     const prunedProjections: string[] = [...unreferencedProjections];
-    const pruneTotal = prunedTrees.length + prunedProjections.length;
+
+    const prunedTempDirs = await listAbandonedTempDirs(env);
+
+    const pruneTotal = prunedTrees.length + prunedProjections.length + prunedTempDirs.length;
     const prunedNames: Record<string, string> = {};
+
+    let prunedBytes = 0;
+
+    for (const dir of prunedTempDirs) prunedBytes += await measureDiskUsage(dir);
 
     for (const [digest, dir] of [
       ...prunedTrees.map((digest) => [digest, getTreeDir(digest, env)] as const),
@@ -160,12 +172,14 @@ export async function runGarbageCollect(options?: {
       const name = await readSkillName(dir);
 
       if (name) prunedNames[digest] = name;
+
+      prunedBytes += await measureDiskUsage(dir);
     }
 
     if (!dryRun && pruneTotal > 0) {
       await runProgress(
         pruneTotal,
-        "Pruning unreferenced store entries",
+        "Pruning unused files",
         async (tracker) => {
           for (const digest of prunedTrees) {
             throwIfAborted(signal);
@@ -182,8 +196,14 @@ export async function runGarbageCollect(options?: {
               removeStoredProjection(digest, env),
             );
           }
+
+          for (const dir of prunedTempDirs) {
+            throwIfAborted(signal);
+
+            await tracker.track(`Removing ${dir}`, () => safeRemoveDir(dir));
+          }
         },
-        pruneTotal === 1 ? "Pruned store entry" : "Pruned store entries",
+        pruneTotal === 1 ? "Pruned unused item" : "Pruned unused items",
       );
     }
 
@@ -194,6 +214,8 @@ export async function runGarbageCollect(options?: {
       prunedTrees,
       prunedProjections,
       prunedNames,
+      prunedTempDirs,
+      prunedBytes,
       danglingAgentLinks: await countDanglingAgentLinks(env),
     } satisfies GcResult;
   }, env);

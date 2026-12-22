@@ -57,7 +57,7 @@ kask install --frozen                        # restores exact digests; fails on 
 ```sh
 kask status                                  # active entries, linked adapters, drift vs vault
 kask doctor                                  # read-only check: spec, links, ownership, drift
-kask gc --dry-run                            # preview unreferenced store trees/projections
+kask gc --dry-run                            # preview unreferenced store entries and abandoned temp folders
 ```
 
 ## Addressing Rules

@@ -87,7 +87,7 @@ async function replaceExistingStoreDir(stageDir: string, finalDir: string, env: 
   await safeRemoveDir(backupDir).catch(() => {});
 }
 
-async function safeRemoveDir(dir: string) {
+export async function safeRemoveDir(dir: string) {
   await makeWritableRecursive(dir);
 
   await rm(dir, { recursive: true, force: true });

@@ -1,9 +1,9 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { KaskError, throwIfAborted } from "../core/errors";
 import { putTree } from "../core/store";
+import { makeWorkDir } from "../core/temp";
 import {
   normalizeWellKnownSegments,
   WELL_KNOWN_OWNER,
@@ -129,7 +129,7 @@ export async function fetchPinnedWellKnownTree(
 
   const entry = await resolvePinnedEntry(source, options?.assertUrl, options?.signal);
 
-  const workDir = await mkdtemp(join(tmpdir(), "kask-well-known-"));
+  const workDir = await makeWorkDir("well-known");
 
   try {
     const skillDir = join(workDir, "skill");
@@ -151,7 +151,7 @@ async function latestLegacyDigests(
   assertUrl?: AssertUrl,
   signal?: AbortSignal,
 ) {
-  const workDir = await mkdtemp(join(tmpdir(), "kask-well-known-"));
+  const workDir = await makeWorkDir("well-known");
 
   try {
     const digests = new Map<string, string>();

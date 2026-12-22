@@ -1,5 +1,4 @@
-import { lstat, mkdtemp, readdir, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { lstat, readdir, rm, stat } from "node:fs/promises";
 import { basename, join, relative, resolve } from "node:path";
 
 import type { ParsedSource } from "../core/addressing";
@@ -9,6 +8,7 @@ import { getTreeDir, toPosixPath } from "../core/paths";
 import { reportProgress, runProgress } from "../core/progress";
 import { extractSkillTags, validateSkillDirectory } from "../core/spec";
 import { putTree, verifyTree } from "../core/store";
+import { makeWorkDir } from "../core/temp";
 import { getOwn } from "../schemas";
 import type { KaskConfig, RuntimeEnv, SpecValidationResult, VaultSkillRecord } from "../types";
 import { fetchGitRepoToTemp } from "./git/index";
@@ -242,7 +242,7 @@ async function fetchWellKnownSource(
   const wanted = index.entries.filter((e) => (!only || only.has(e.name)) && !excluded.has(e.name));
   const cachedByDigest = new Map(Object.values(options.known ?? {}).map((s) => [s.commitSha, s]));
 
-  const workDir = await mkdtemp(join(tmpdir(), "kask-well-known-"));
+  const workDir = await makeWorkDir("well-known");
 
   const cleanup = () => rm(workDir, { recursive: true, force: true });
   const loadCtxBase = { workDir, cachedByDigest, env, assertUrl };

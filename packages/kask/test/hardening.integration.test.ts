@@ -1,5 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmod, lstat, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 
 import { parse as parseToml } from "smol-toml";
@@ -217,6 +227,61 @@ describe("Pre-launch security, ownership, and setup hardening", () => {
 
     expect(ambigUnuse.exitCode).toBe(1);
     expect(JSON.parse(ambigUnuse.stderr).code).toBe("AMBIGUOUS_REF");
+  });
+
+  test("gc removes only kask temp folders abandoned for over a day", async () => {
+    const sb = await makeSandbox();
+
+    const temp = join(sb.root, "tmp");
+    const staging = join(sb.kaskHome, "store", ".tmp");
+    const twoDaysAgo = Date.now() - 2 * 24 * 60 * 60 * 1000;
+    const oldStage = `tree-1-${twoDaysAgo}-abc`;
+    const freshStage = `corrupt-1-${Date.now()}-abc`;
+    const keptTemp = ["kask-fetch-Fresh1", "kask-fetch-linked", "kask-test-Old111"];
+
+    for (const dir of [
+      join(temp, "kask-fetch-Old111", "tree"),
+      join(temp, "kask-fetch-Fresh1"),
+      join(temp, "kask-test-Old111"),
+      join(sb.root, "elsewhere"),
+      join(staging, oldStage),
+      join(staging, freshStage),
+    ]) {
+      await mkdir(dir, { recursive: true });
+    }
+
+    await writeFile(join(staging, oldStage, "SKILL.md"), "x".repeat(50_000), { mode: 0o444 });
+
+    await symlink(join(sb.root, "elsewhere"), join(temp, "kask-fetch-linked"));
+
+    for (const dir of [
+      join(temp, "kask-fetch-Old111"),
+      join(temp, "kask-test-Old111"),
+      join(sb.root, "elsewhere"),
+      join(staging, freshStage),
+    ]) {
+      await utimes(dir, new Date(twoDaysAgo), new Date(twoDaysAgo));
+    }
+
+    const abandoned = [join(temp, "kask-fetch-Old111"), join(staging, oldStage)].sort();
+
+    const dryRun = await sb.runCli(["gc", "--dry-run", "--json"]);
+
+    expect(JSON.parse(dryRun.stdout).prunedTempDirs).toEqual(abandoned);
+    expect(JSON.parse(dryRun.stdout).prunedBytes).toBeGreaterThanOrEqual(50_000);
+
+    expect((await readdir(temp)).sort()).toEqual([...keptTemp, "kask-fetch-Old111"].sort());
+
+    const pruned = await sb.runCli(["gc"]);
+
+    expect(pruned.exitCode).toBe(0);
+    expect(pruned.stdout).toContain("2 abandoned temp folder(s)");
+    expect(pruned.stdout).toContain("kask-fetch-Old111");
+    expect(pruned.stdout).toMatch(/Freed [\d.]+ kB of disk space\./);
+
+    expect((await readdir(temp)).sort()).toEqual(keptTemp);
+
+    expect(await readdir(staging)).toEqual([freshStage]);
   });
 
   test("preserves dry-run on migrate --clean-links, guards Codex TOML & shared hook groups, and aligns reroute parity", async () => {

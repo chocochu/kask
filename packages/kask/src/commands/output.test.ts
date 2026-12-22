@@ -8,7 +8,7 @@ import { captureExecute } from "crustjs/testing";
 
 import { createApp } from "../app";
 import { isTerminalSafeArg, truncateHint } from "./interactive";
-import { formatRows, printFileDiff, printVaultUpdateDiff } from "./output";
+import { formatBytes, formatRows, printFileDiff, printVaultUpdateDiff } from "./output";
 
 const tempDirs: string[] = [];
 
@@ -24,6 +24,20 @@ const runRaw = (argv: string[], env: Record<string, string | undefined> = proces
     raw: true,
     env: { ...env, FORCE_COLOR: undefined, NO_COLOR: "1", NO_UPDATE_NOTIFIER: "1" },
   });
+
+describe("formatBytes", () => {
+  test("picks the largest unit that keeps the value under 1000", () => {
+    expect([0, 999, 1000, 999_949, 999_950, 3_670_016, 5e12].map(formatBytes)).toEqual([
+      "0 B",
+      "999 B",
+      "1 kB",
+      "999.9 kB",
+      "1 MB",
+      "3.7 MB",
+      "5000 GB",
+    ]);
+  });
+});
 
 describe("terminal escape sanitization", () => {
   test("sanitizes formatters, errors, status, doctor, and presets while keeping --json raw", async () => {
