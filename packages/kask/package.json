@@ -36,7 +36,7 @@
   },
   "scripts": {
     "test": "bun test --parallel --no-orphans --timeout=15000",
-    "build": "bunx crust build --no-typecheck",
+    "build": "bunx crust build --no-typecheck --target host",
     "publint": "bunx publint .crust/root --strict",
     "release": "bunx crust publish"
   },
@@ -70,7 +70,14 @@
     "node": ">=24"
   },
   "crust": {
-    "runtime": "node",
-    "artifact": "package"
+    "runtime": "bun",
+    "artifact": "binary",
+    "targets": [
+      "bun-darwin-arm64",
+      "bun-darwin-x64",
+      "bun-linux-x64",
+      "bun-linux-arm64"
+    ],
+    "aot": true
   }
 }

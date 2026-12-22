@@ -20,7 +20,8 @@ Run from the repository root:
 - `bun run typecheck` — `bun check --no-script -p packages/kask/tsconfig.src.json` (Bun 1.5 built-in TypeScript checker).
 - `bun run knip` — `knip --no-progress --treat-config-hints-as-errors` (unused files, exports, types, and dependencies across all workspaces; `knip.json`).
 - `bun run test` — Run `bun test packages/kask --parallel --no-orphans --timeout=15000`.
-- `bun run build` — Build `packages/kask` via `crust build --no-typecheck`.
+- `bun run build` — Build the AOT binary for this machine into `packages/kask/.crust/` (AOT cannot cross-compile; CI builds each platform in `build.yml` and `publish.yml` joins them with `crust combine`).
+- `bun packages/kask/test/smoke.ts <path-to-kask>` — Smoke-test a built or installed `kask`.
 - `bun run publint` — Build and validate `packages/kask/.crust/root` with `publint --strict`.
 - `bun run release` — Run [Tegami](https://tegami.fuma-nama.dev) (`tegami.config.mts`) for changelogs, versioning, and publishing (`version`, `publish`, `ci`, `npm pretrust`, `pr preview`).
 - `bun packages/kask/src/cli.ts <args>` — Run the CLI directly from source.
@@ -30,7 +31,7 @@ Run from the repository root:
 `oxlint.config.ts` enforces type-aware TypeScript checks and `@interfere/landmines` rules as errors:
 
 - **TypeScript & ESM**: `strict: true`, `verbatimModuleSyntax: true`, extensionless relative imports (`moduleResolution: "bundler"`).
-- **Node-compatible runtime**: `packages/kask` builds for `crust.runtime: "node"` (`engines.node >= 24`); use standard Node/ESM APIs in `src/` production code (no `Bun.*` or `import.meta.dir`).
+- **Bun AOT binaries**: `packages/kask` ships as standalone executables (`crust.artifact: "binary"`, `crust.aot`) for the platforms in `crust.targets`; only the npm launcher needs Node >= 24. Keep `src/` production code on standard Node/ESM APIs (no `Bun.*` or `import.meta.dir`). `process.argv[1]` is virtual inside a binary: use `getCliEntryPath()`.
 - **No comments & no explicit return types**: `landmines/no-comments` and `landmines/no-explicit-return-types` are enabled—write self-documenting code and rely on inferred return types unless an interface/type alias is needed.
 - **Clean structure & error handling**: Respect `max-file-lines`, `max-files-per-directory`, `padding-between-statements`, `no-silent-catch`, `no-parameter-branch`, `no-prefix-cluster`, and `no-imported-mutation`.
 - **Testing rules**: Keep unit tests colocated (`colocated-tests`) and reserve `test/` for cross-functional tests (`test-dir-only-cross-functional`). Follow `test-file-names`, `no-test-doubles`, `no-fixed-sleep`, `no-unsignaled-poll`, `no-conditional-expect`, `no-cold-start-in-test`, `no-cold-import-in-test`, and `declared-test-inputs`.

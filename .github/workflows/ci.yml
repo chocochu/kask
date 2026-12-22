@@ -33,52 +33,11 @@ jobs:
       - name: Run repository checks
         run: bun run check
 
-      - name: Smoke-test Node 24 staged bundle
-        run: |
-          TMP="$(mktemp -d)"
-          trap 'rm -rf "$TMP"' EXIT
-          node packages/kask/.crust/root/bin/kask.js --version
-          node packages/kask/.crust/root/bin/kask.js --help >/dev/null
-          HOME="$TMP/home" KASK_HOME="$TMP/kask" node packages/kask/.crust/root/bin/kask.js setup --skills --dry-run --json >/dev/null
-          HOME="$TMP/home" KASK_HOME="$TMP/kask" node -e '
-            import("node:child_process").then(({ spawn }) => new Promise((resolve, reject) => {
-              const child = spawn(process.execPath, ["packages/kask/.crust/root/bin/kask.js", "mcp", "--allow-root", process.argv[1]], { stdio: ["pipe", "pipe", "pipe"] });
-              let buf = "", errText = "";
-              const replies = new Map();
-              const timer = setTimeout(() => { child.kill(); reject(new Error("MCP smoke timed out: " + errText)); }, 10000);
-              const send = (msg) => child.stdin.write(JSON.stringify(msg) + "\n");
-              child.stderr.on("data", (d) => { errText += d.toString(); });
-              child.stdout.on("data", (d) => {
-                buf += d.toString();
-                for (let i = buf.indexOf("\n"); i !== -1; i = buf.indexOf("\n")) {
-                  const line = buf.slice(0, i).trim();
-                  buf = buf.slice(i + 1);
-                  if (!line) continue;
-                  const msg = JSON.parse(line);
-                  if (msg.id !== undefined) replies.set(msg.id, msg);
-                  if (msg.id === 1) {
-                    send({ jsonrpc: "2.0", method: "notifications/initialized" });
-                    send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
-                    send({ jsonrpc: "2.0", id: 3, method: "skills/list" });
-                  }
-                  if (replies.has(2) && replies.has(3)) {
-                    clearTimeout(timer);
-                    const tools = replies.get(2)?.result?.tools ?? [];
-                    const skills = replies.get(3)?.result?.skills ?? [];
-                    child.stdin.end();
-                    if (tools.length !== 6) return reject(new Error(`Expected 6 tools, got ${tools.length}`));
-                    if (!skills.some((s) => s.uri === "skill://kask/SKILL.md")) return reject(new Error("Missing bundled kask skill"));
-                    if (errText) return reject(new Error("Unexpected MCP stderr: " + errText));
-                    resolve();
-                  }
-                }
-              });
-              child.on("error", reject);
-              send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "ci-smoke", version: "1.0.0" } } });
-            })).catch((err) => { console.error(err); process.exit(1); });
-          ' "$TMP"
-
       - name: Typecheck and build docs
         run: |
           bun run --cwd apps/docs typecheck
           bun run --cwd apps/docs build
+
+  build:
+    name: Build
+    uses: ./.github/workflows/build.yml
