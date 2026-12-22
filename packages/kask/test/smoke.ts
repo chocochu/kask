@@ -15,6 +15,7 @@ if (!installDir) {
 const root = mkdtempSync(join(tmpdir(), "kask-smoke-"));
 const skillDir = join(root, "source", "smoke-skill");
 const projectDir = join(root, "project");
+const command = "kask";
 const isWindows = process.platform === "win32";
 
 const inherited = Object.fromEntries(
@@ -40,7 +41,7 @@ function expectEqual(label: string, actual: unknown, expected: unknown) {
 }
 
 function runKask(...args: string[]) {
-  const result = spawnSync("kask", args, {
+  const result = spawnSync(command, args, {
     cwd: projectDir,
     env,
     encoding: "utf8",
@@ -54,12 +55,13 @@ function runKask(...args: string[]) {
 }
 
 async function checkMcpServer() {
-  const child = spawn("kask", ["mcp", "--allow-root", root], {
+  const child = spawn(command, ["mcp", "--allow-root", root], {
     cwd: projectDir,
     env,
     shell: isWindows,
     timeout: 20_000,
   });
+
   let errorText = "";
 
   child.stderr.on("data", (chunk: Buffer) => {
